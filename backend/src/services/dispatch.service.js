@@ -1,0 +1,769 @@
+const { nextDispatchId } = require("../utils/businessIds");
+const { PrismaClient } = require('@prisma/client');
+const prisma = new PrismaClient();
+const ApiError = require('../utils/ApiError');
+const { emitSyncEvent } = require('../realtime/socket');
+
+async function nextInvoiceNumber(tx) {
+  const year = new Date().getFullYear();
+  const prefix = `INV-${year}-`;
+  const client = tx || prisma;
+  const count = await client.invoice.count({
+    where: { invoiceNumber: { startsWith: prefix } },
+  });
+  return `${prefix}${String(count + 1).padStart(6, "0")}`;
+}
+
+function toPublic(d) {
+  if (!d) return null;
+  const mappedItems = d.items
+    ? d.items.map((i) => ({
+        id: i.id,
+        inventoryId: i.inventoryId,
+        productName: i.productName,
+        batchNumber: i.batchNumber,
+        requestedQuantity: i.requestedQuantity,
+        inDate: i.inventory?.inDate || null,
+        inventory: i.inventory || null,
+        stockBusinessId: i.inventory?.businessId || i.stockBusinessId || null,
+      }))
+    : [];
+
+  return {
+    id: d.id,
+    businessId: d.businessId,
+    warehouseId: d.warehouseId,
+    customerId: d.customerId,
+    customer: d.customer
+      ? {
+          id: d.customer.id,
+          name: d.customer.businessName || d.customer.name || 'Customer',
+          businessName: d.customer.businessName,
+          contactPerson: d.customer.contactPerson,
+          businessPhone: d.customer.businessPhone,
+          phone: d.customer.businessPhone,
+          email: d.customer.businessEmail,
+          code: d.customer.code || null,
+        }
+      : null,
+    dispatchLocation: d.dispatchLocation || null,
+    status: d.status,
+    requestedDispatchDate: d.requestedDispatchDate,
+    customerInvoiceNumber: d.customerInvoiceNumber || null,
+    dispatchInvoiceNumber: d.dispatchInvoiceNumber || null,
+    invoiceNumber: d.invoice ? d.invoice.invoiceNumber : (d.customerInvoiceNumber || null),
+    invoice: d.invoice || null,
+    inDate: mappedItems[0]?.inDate || null,
+    notes: d.notes,
+    rejectionReason: d.rejectionReason,
+    cancellationNote: d.cancellationNote,
+    cancellationReason: d.cancellationNote,
+    cancelledBy: d.cancelledBy || null,
+    cancelledByRole: d.cancelledByRole || null,
+    requestedAt: d.requestedAt,
+    approvedAt: d.approvedAt,
+    rejectedAt: d.rejectedAt,
+    completedAt: d.completedAt,
+    cancelledAt: d.cancelledAt,
+    dispatchDate: d.dispatchDate,
+    items: mappedItems,
+    createdAt: d.createdAt,
+    updatedAt: d.updatedAt,
+  };
+}
+
+function dispatchInvNum(data) {
+  return data.dispatchInvoiceNumber || data.dispatchInvoiceNo || null;
+}
+
+async function validateItems(warehouseId, customerId, items) {
+  if (!Array.isArray(items) || items.length === 0) {
+    throw ApiError.badRequest('At least one item is required');
+  }
+  const enriched = [];
+  for (const it of items) {
+    if (!it.requestedQuantity || Number(it.requestedQuantity) <= 0) {
+      throw ApiError.badRequest('Requested quantity must be greater than 0');
+    }
+    const inv = await prisma.inventory.findFirst({
+      where: { id: it.inventoryId, warehouseId, customerId, isDeleted: false },
+    });
+    if (!inv) {
+      throw ApiError.badRequest(`Inventory not found or does not belong to customer: ${it.inventoryId}`);
+    }
+    if (inv.approvalStatus !== 'APPROVED') {
+      throw ApiError.badRequest(
+        `Stock batch "${inv.batchNumber}" (${inv.productName}) is ${inv.approvalStatus} and cannot be dispatched yet`
+      );
+    }
+    if (inv.availableQuantity < it.requestedQuantity) {
+      throw ApiError.badRequest(
+        `Insufficient available quantity for product "${inv.productName}". Available: ${inv.availableQuantity}`
+      );
+    }
+    enriched.push({ item: it, inventory: inv });
+  }
+  return enriched;
+}
+
+function requestedDate(data) {
+  return data.requestedDispatchDate ? new Date(data.requestedDispatchDate) : null;
+}
+
+function invNum(data) {
+  return data.customerInvoiceNumber || data.invoiceNumber || null;
+}
+
+function isBeforeRequestedDate(requested) {
+  if (!requested) return true;
+  const now = new Date();
+  const req = new Date(requested);
+  now.setHours(0, 0, 0, 0);
+  req.setHours(0, 0, 0, 0);
+  return now < req;
+}
+
+async function createByCustomer(customerId, warehouseId, data) {
+  const enriched = await validateItems(warehouseId, customerId, data.items);
+  const customer = await prisma.customer.findUnique({
+    where: { id: customerId },
+    select: { perCartonPerDayRate: true },
+  });
+  const lockedRate = customer?.perCartonPerDayRate != null ? Number(customer.perCartonPerDayRate) : 10;
+
+  const created = await prisma.$transaction(async (tx) => {
+    const businessId = await nextDispatchId(tx);
+    const dr = await tx.dispatchRequest.create({
+      data: {
+        businessId,
+        warehouseId,
+        customerId,
+        dispatchLocation: data.dispatchLocation || null,
+        requestedDispatchDate: requestedDate(data),
+        customerInvoiceNumber: invNum(data),
+        dispatchInvoiceNumber: dispatchInvNum(data) || invNum(data),
+        notes: data.notes || null,
+        status: 'PENDING',
+        createdBy: customerId,
+        updatedBy: customerId,
+      },
+    });
+
+    for (const { item, inventory } of enriched) {
+      const reserved = await tx.inventory.updateMany({
+        where: {
+          id: inventory.id,
+          warehouseId,
+          customerId,
+          isDeleted: false,
+          approvalStatus: 'APPROVED',
+          availableQuantity: { gte: item.requestedQuantity },
+        },
+        data: {
+          availableQuantity: { decrement: item.requestedQuantity },
+        },
+      });
+
+      if (reserved.count === 0) {
+        throw ApiError.badRequest(
+          `Insufficient available quantity for product "${inventory.productName}". Please refresh and try again.`
+        );
+      }
+
+      await tx.dispatchRequestItem.create({
+        data: {
+          dispatchRequestId: dr.id,
+          inventoryId: inventory.id,
+          productName: inventory.productName,
+          batchNumber: inventory.batchNumber,
+          requestedQuantity: item.requestedQuantity,
+          perCartonPerDayRate: lockedRate,
+        },
+      });
+    }
+  
+    return dr;
+  });
+ const result = await getById(warehouseId, created.id);
+emitSyncEvent({ warehouseId, customerId, entity: 'DISPATCH', action: 'CREATED', recordId: created.id });
+emitSyncEvent({ warehouseId, customerId, entity: 'INVENTORY', action: 'UPDATED', recordId: created.id });
+return result;
+  return getById(warehouseId, created.id);
+}
+
+async function updateByCustomer(customerId, warehouseId, id, data) {
+  const existing = await prisma.dispatchRequest.findFirst({
+    where: { id, warehouseId, customerId, isDeleted: false },
+    include: { items: true },
+  });
+  if (!existing) throw ApiError.notFound('Dispatch request not found');
+  if (['DISPATCHED', 'COMPLETED', 'CANCELLED', 'REJECTED'].includes(existing.status)) {
+    throw ApiError.badRequest('This request cannot be edited');
+  }
+  if (!isBeforeRequestedDate(existing.requestedDispatchDate)) {
+    throw ApiError.badRequest('Edit not allowed on or after the requested dispatch date');
+  }
+
+  const updates = {
+    updatedBy: customerId,
+    notes: data.notes !== undefined ? data.notes : existing.notes,
+  };
+
+  if (data.customerInvoiceNumber !== undefined || data.invoiceNumber !== undefined) {
+    updates.customerInvoiceNumber = invNum(data);
+  }
+  if (data.dispatchInvoiceNumber !== undefined || data.dispatchInvoiceNo !== undefined) {
+    updates.dispatchInvoiceNumber = dispatchInvNum(data);
+  }
+  const newReq = requestedDate(data);
+  if (newReq) updates.requestedDispatchDate = newReq;
+
+  if (data.items) {
+    await prisma.$transaction(async (tx) => {
+      for (const oldItem of existing.items) {
+        await tx.inventory.update({
+          where: { id: oldItem.inventoryId },
+          data: { availableQuantity: { increment: oldItem.requestedQuantity } },
+        });
+      }
+
+      await tx.dispatchRequestItem.deleteMany({ where: { dispatchRequestId: id } });
+
+      for (const it of data.items) {
+        const inv = await tx.inventory.findFirst({
+          where: { id: it.inventoryId, warehouseId, customerId, isDeleted: false },
+        });
+        if (!inv) {
+          throw ApiError.badRequest(`Inventory not found: ${it.inventoryId}`);
+        }
+        const reserved = await tx.inventory.updateMany({
+          where: {
+            id: inv.id,
+            isDeleted: false,
+            availableQuantity: { gte: it.requestedQuantity },
+          },
+          data: { availableQuantity: { decrement: it.requestedQuantity } },
+        });
+        if (reserved.count === 0) {
+          throw ApiError.badRequest(`Insufficient available quantity for product "${inv.productName}"`);
+        }
+
+        await tx.dispatchRequestItem.create({
+          data: {
+            dispatchRequestId: id,
+            inventoryId: inv.id,
+            productName: inv.productName,
+            batchNumber: inv.batchNumber,
+            requestedQuantity: it.requestedQuantity,
+          },
+        });
+      }
+      await tx.dispatchRequest.update({ where: { id }, data: updates });
+    });
+  } else {
+    await prisma.dispatchRequest.update({ where: { id }, data: updates });
+  }
+const result = await getById(warehouseId, id);
+emitSyncEvent({ warehouseId, customerId, entity: 'DISPATCH', action: 'UPDATED', recordId: id });
+return result;
+  return getById(warehouseId, id);
+}
+
+async function cancelByCustomer(customerId, warehouseId, id, reason) {
+  await prisma.$transaction(async (tx) => {
+    const existing = await tx.dispatchRequest.findFirst({
+      where: { id, warehouseId, customerId, isDeleted: false },
+      include: { items: true },
+    });
+    if (!existing) throw ApiError.notFound('Dispatch request not found');
+    if (existing.status !== 'PENDING') {
+      throw ApiError.badRequest('Only PENDING requests can be cancelled by customer');
+    }
+
+    const locked = await tx.dispatchRequest.updateMany({
+      where: { id, warehouseId, customerId, status: 'PENDING', isDeleted: false },
+      data: {
+        status: 'CANCELLED',
+        cancellationNote: reason || null,
+        cancelledBy: customerId,
+        cancelledByRole: 'CUSTOMER',
+        cancelledAt: new Date(),
+        updatedBy: customerId,
+      },
+    });
+    if (locked.count === 0) {
+      throw ApiError.badRequest('Dispatch request status changed concurrently, please retry');
+    }
+
+    for (const it of existing.items) {
+      await tx.inventory.update({
+        where: { id: it.inventoryId },
+        data: { availableQuantity: { increment: it.requestedQuantity } },
+      });
+    }
+  });
+const result = await getById(warehouseId, id);
+emitSyncEvent({ warehouseId, customerId, entity: 'DISPATCH', action: 'CANCELLED', recordId: id });
+emitSyncEvent({ warehouseId, customerId, entity: 'INVENTORY', action: 'UPDATED', recordId: id });
+return result;
+  return getById(warehouseId, id);
+}
+
+async function cancelByWarehouse(warehouseId, id, actor, reason) {
+  const actorId = actor?.id || (typeof actor === "string" ? actor : null);
+
+  await prisma.$transaction(async (tx) => {
+    const existing = await tx.dispatchRequest.findFirst({
+      where: { id, warehouseId, isDeleted: false },
+      include: { items: true },
+    });
+    if (!existing) throw ApiError.notFound("Dispatch request not found");
+    if (["DISPATCHED", "COMPLETED", "CANCELLED", "REJECTED"].includes(existing.status)) {
+      throw ApiError.badRequest("Completed, dispatched, rejected, or already cancelled requests cannot be cancelled");
+    }
+
+    const updated = await tx.dispatchRequest.updateMany({
+      where: { id, warehouseId, status: existing.status, isDeleted: false },
+      data: {
+        status: "CANCELLED",
+        cancellationNote: reason || null,
+        cancelledBy: actorId,
+        cancelledByRole: "WAREHOUSE_ADMIN",
+        cancelledAt: new Date(),
+        updatedBy: actorId,
+      },
+    });
+    if (updated.count === 0) {
+      throw ApiError.badRequest("Dispatch request status changed concurrently, please retry");
+    }
+
+    if (["PENDING", "APPROVED"].includes(existing.status)) {
+      for (const it of existing.items) {
+        await tx.inventory.update({
+          where: { id: it.inventoryId },
+          data: { availableQuantity: { increment: it.requestedQuantity } },
+        });
+        if (existing.status === "APPROVED") {
+          await tx.inventoryTransaction.create({
+            data: {
+              inventoryId: it.inventoryId,
+              type: "ADJUSTMENT",
+              quantity: it.requestedQuantity,
+              reason: `Dispatch cancelled (${existing.businessId || existing.id})`,
+              referenceId: existing.id,
+              performedBy: actorId,
+            },
+          });
+        }
+      }
+    }
+  });
+const result = await getById(warehouseId, id);
+emitSyncEvent({ warehouseId, customerId: result.customerId, entity: 'DISPATCH', action: 'CANCELLED', recordId: id });
+emitSyncEvent({ warehouseId, customerId: result.customerId, entity: 'INVENTORY', action: 'UPDATED', recordId: id });
+return result;
+  return getById(warehouseId, id);
+}
+
+async function approve(warehouseId, id, actor) {
+  const actorId = actor?.id || (typeof actor === "string" ? actor : null);
+
+  await prisma.$transaction(async (tx) => {
+    const locked = await tx.dispatchRequest.updateMany({
+      where: { id, warehouseId, status: "PENDING", isDeleted: false },
+      data: {
+        status: "APPROVED",
+        approvedAt: new Date(),
+        updatedBy: actorId,
+      },
+    });
+    if (locked.count === 0) {
+      const current = await tx.dispatchRequest.findFirst({
+        where: { id, warehouseId, isDeleted: false },
+        select: { status: true },
+      });
+      if (!current) throw ApiError.notFound("Dispatch request not found");
+      throw ApiError.badRequest(`Cannot approve dispatch in ${current.status} status`);
+    }
+
+    const existing = await tx.dispatchRequest.findFirst({
+      where: { id, warehouseId, isDeleted: false },
+      include: { items: true },
+    });
+
+    for (const it of existing.items) {
+      await tx.inventoryTransaction.create({
+        data: {
+          inventoryId: it.inventoryId,
+          type: "DISPATCH",
+          quantity: it.requestedQuantity,
+          reason: `Dispatch approved (${existing.businessId || existing.id})`,
+          referenceId: existing.id,
+          performedBy: actorId,
+        },
+      });
+    }
+  });
+  const result = await getById(warehouseId, id);
+emitSyncEvent({ warehouseId, customerId: result.customerId, entity: 'DISPATCH', action: 'APPROVED', recordId: id });
+return result;
+  return getById(warehouseId, id);
+}
+
+async function reject(warehouseId, id, actor, reason) {
+  const actorId = actor?.id || (typeof actor === 'string' ? actor : null);
+
+  await prisma.$transaction(async (tx) => {
+    const existing = await tx.dispatchRequest.findFirst({
+      where: { id, warehouseId, isDeleted: false },
+      include: { items: true },
+    });
+    if (!existing) throw ApiError.notFound('Dispatch request not found');
+    if (existing.status !== 'PENDING') throw ApiError.badRequest('Only PENDING requests can be rejected');
+
+    const locked = await tx.dispatchRequest.updateMany({
+      where: { id, warehouseId, status: 'PENDING', isDeleted: false },
+      data: {
+        status: 'REJECTED',
+        rejectionReason: reason || null,
+        rejectedAt: new Date(),
+        updatedBy: actorId,
+      },
+    });
+    if (locked.count === 0) {
+      throw ApiError.badRequest('Dispatch request status changed concurrently, please retry');
+    }
+
+    for (const it of existing.items) {
+      await tx.inventory.update({
+        where: { id: it.inventoryId },
+        data: { availableQuantity: { increment: it.requestedQuantity } },
+      });
+    }
+  });
+const result = await getById(warehouseId, id);
+emitSyncEvent({ warehouseId, customerId: result.customerId, entity: 'DISPATCH', action: 'REJECTED', recordId: id });
+emitSyncEvent({ warehouseId, customerId: result.customerId, entity: 'INVENTORY', action: 'UPDATED', recordId: id });
+return result;
+  return getById(warehouseId, id);
+}
+
+async function complete(warehouseId, id, actor, data = {}) {
+  const actorId = actor?.id || (typeof actor === 'string' ? actor : null);
+  const existing = await prisma.dispatchRequest.findFirst({
+    where: { id, warehouseId, isDeleted: false },
+    include: {
+      items: { include: { inventory: true } },
+      customer: { select: { perCartonPerDayRate: true } },
+    },
+  });
+  if (!existing) throw ApiError.notFound('Dispatch request not found');
+  if (existing.status !== 'APPROVED') {
+    throw ApiError.badRequest('Only APPROVED dispatch requests can be marked completed');
+  }
+
+  const actualDispatchDate = data.dispatchDate ? new Date(data.dispatchDate) : new Date();
+  const additionalCharges = Array.isArray(data.additionalCharges) ? data.additionalCharges : [];
+  const gstPercent = Number(data.gstPercent != null ? data.gstPercent : 18);
+
+  const customerRate = existing.customer?.perCartonPerDayRate != null
+    ? Number(existing.customer.perCartonPerDayRate)
+    : 10;
+
+  const items = existing.items.map((it) => {
+    const inDate = it.inventory?.inDate || it.inventory?.createdAt || existing.requestedAt || new Date();
+    const diffMs = Math.max(0, actualDispatchDate.getTime() - new Date(inDate).getTime());
+    const storageDays = Math.max(1, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
+    const billableWeeks = Math.max(1, Math.ceil(storageDays / 7));
+    const billableDays = billableWeeks * 7;
+
+    const appliedRate = it.perCartonPerDayRate != null
+      ? Number(it.perCartonPerDayRate)
+      : (data.rate != null ? Number(data.rate) : customerRate);
+
+    const subtotal = +(appliedRate * (it.requestedQuantity || 1) * billableWeeks).toFixed(2);
+
+    return {
+      productName: it.productName || 'Item',
+      batchNumber: it.batchNumber || null,
+      quantity: it.requestedQuantity || 1,
+      inDate: new Date(inDate),
+      dispatchDate: actualDispatchDate,
+      storageDays,
+      billableWeeks,
+      billableDays,
+      rate: appliedRate,
+      subtotal: isNaN(subtotal) ? 0 : subtotal,
+      stockBusinessId: it.inventory?.businessId || it.stockBusinessId || null,
+      dispatchBusinessId: existing.businessId || null,
+    };
+  });
+
+  const dayStart = new Date(actualDispatchDate);
+  dayStart.setHours(0, 0, 0, 0);
+  const dayEnd = new Date(actualDispatchDate);
+  dayEnd.setHours(23, 59, 59, 999);
+
+  let targetInvoiceNumber = null;
+
+  await prisma.$transaction(async (tx) => {
+    let existingInv = await tx.invoice.findFirst({
+      where: {
+        warehouseId,
+        customerId: existing.customerId,
+        isDeleted: false,
+        dispatchDate: { gte: dayStart, lte: dayEnd },
+        status: 'UNPAID',
+      },
+      include: { items: true, additionalCharges: true },
+    });
+
+    const itemsSubtotal = +items.reduce((s, i) => s + i.subtotal, 0).toFixed(2);
+    const addlTotal = +additionalCharges.reduce((s, c) => s + Number(c.amount || 0), 0).toFixed(2);
+
+    if (existingInv) {
+      targetInvoiceNumber = existingInv.invoiceNumber;
+      for (const item of items) {
+        await tx.invoiceItem.create({ data: { invoiceId: existingInv.id, ...item } });
+      }
+      const newItemsTotal = +(Number(existingInv.subtotal) + itemsSubtotal).toFixed(2);
+      const newAddlTotal = +(Number(existingInv.additionalChargesTotal) + addlTotal).toFixed(2);
+      for (const c of additionalCharges) {
+        const normalizedName = (c.name || "Additional Charge").replace(/charege/i, "Charge").trim();
+        const existingCharge = await tx.invoiceAdditionalCharge.findFirst({
+          where: { invoiceId: existingInv.id, name: normalizedName },
+        });
+        if (existingCharge) {
+          await tx.invoiceAdditionalCharge.update({
+            where: { id: existingCharge.id },
+            data: { amount: { increment: Number(c.amount || 0) } },
+          });
+        } else {
+          await tx.invoiceAdditionalCharge.create({
+            data: { invoiceId: existingInv.id, name: normalizedName, amount: Number(c.amount || 0) },
+          });
+        }
+      }
+      const gp = Number(existingInv.gstPercent);
+      const taxable = +(newItemsTotal + newAddlTotal).toFixed(2);
+      const gstAmount = +(taxable * (gp / 100)).toFixed(2);
+      const grandTotal = +(taxable + gstAmount).toFixed(2);
+      await tx.invoice.update({
+        where: { id: existingInv.id },
+        data: {
+          subtotal: newItemsTotal,
+          additionalChargesTotal: newAddlTotal,
+          gstAmount,
+          grandTotal,
+          updatedBy: actorId,
+        },
+      });
+    } else {
+      const invoiceNumber = await nextInvoiceNumber(tx);
+      targetInvoiceNumber = invoiceNumber;
+      const taxable = +(itemsSubtotal + addlTotal).toFixed(2);
+      const gstAmount = +(taxable * (gstPercent / 100)).toFixed(2);
+      const grandTotal = +(taxable + gstAmount).toFixed(2);
+      const inv = await tx.invoice.create({
+        data: {
+          invoiceNumber,
+          warehouseId,
+          customerId: existing.customerId,
+          dispatchRequestId: existing.id,
+          dispatchDate: actualDispatchDate,
+          subtotal: itemsSubtotal,
+          gstPercent,
+          gstAmount,
+          additionalChargesTotal: addlTotal,
+          grandTotal,
+          status: 'UNPAID',
+          createdBy: actorId,
+          updatedBy: actorId,
+        },
+      });
+      for (const item of items) {
+        await tx.invoiceItem.create({ data: { invoiceId: inv.id, ...item } });
+      }
+      for (const c of additionalCharges) {
+        await tx.invoiceAdditionalCharge.create({ data: { invoiceId: inv.id, name: c.name, amount: c.amount } });
+      }
+    }
+
+    await tx.dispatchRequest.update({
+      where: { id },
+      data: {
+        status: 'DISPATCHED',
+        completedAt: new Date(),
+        dispatchDate: actualDispatchDate,
+        customerInvoiceNumber: targetInvoiceNumber,
+        updatedBy: actorId,
+      },
+    });
+  });
+const result = await getById(warehouseId, id);
+emitSyncEvent({ warehouseId, customerId: result.customerId, entity: 'DISPATCH', action: 'DISPATCHED', recordId: id });
+emitSyncEvent({ warehouseId, customerId: result.customerId, entity: 'INVENTORY', action: 'UPDATED', recordId: id });
+emitSyncEvent({ warehouseId, customerId: result.customerId, entity: 'INVOICE', action: 'CREATED', recordId: result.invoiceId || id });
+return result;
+  return getById(warehouseId, id);
+}
+
+async function getById(warehouseId, id) {
+  const d = await prisma.dispatchRequest.findFirst({
+    where: { id, warehouseId, isDeleted: false },
+    include: { items: { include: { inventory: true } }, customer: true, invoice: true },
+  });
+  if (!d) throw ApiError.notFound('Dispatch request not found');
+  const pub = toPublic(d);
+
+  if (d.status === 'DISPATCHED' && (!pub.invoice || !pub.invoiceNumber) && d.dispatchDate) {
+    const dayStart = new Date(Date.UTC(d.dispatchDate.getUTCFullYear(), d.dispatchDate.getUTCMonth(), d.dispatchDate.getUTCDate()));
+    const dayEnd = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000);
+    const merged = await prisma.invoice.findFirst({
+      where: {
+        customerId: d.customerId,
+        warehouseId,
+        isDeleted: false,
+        dispatchDate: { gte: dayStart, lt: dayEnd },
+      },
+      select: { id: true, invoiceNumber: true, status: true, grandTotal: true },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (merged) {
+      pub.invoice = merged;
+      pub.invoiceNumber = merged.invoiceNumber;
+      pub.invoiceStatus = merged.status;
+      pub.invoiceId = merged.id;
+    }
+  } else if (d.invoice) {
+    pub.invoiceNumber = d.invoice.invoiceNumber;
+    pub.invoiceStatus = d.invoice.status;
+    pub.invoiceId = d.invoice.id;
+  }
+
+  return pub;
+}
+
+async function bulkApproveAndDispatch(warehouseId, ids, actor, data = {}) {
+  const results = { total: ids.length, approved: 0, dispatched: 0, failed: 0, errors: [] };
+  for (const id of ids) {
+    try {
+      const cur = await prisma.dispatchRequest.findFirst({ where: { id, warehouseId, isDeleted: false } });
+      if (!cur) throw new Error('not found');
+      if (cur.status === 'PENDING') {
+        await approve(warehouseId, id, actor);
+        results.approved++;
+      }
+      const cur2 = await prisma.dispatchRequest.findFirst({ where: { id } });
+      if (cur2 && cur2.status === 'APPROVED') {
+        await complete(warehouseId, id, actor, data);
+        results.dispatched++;
+      }
+    } catch (err) {
+      results.failed++;
+      results.errors.push({ id, error: err.message });
+    }
+  }
+  return results;
+}
+
+async function list(warehouseId, { where = {}, skip = 0, take = 50, orderBy } = {}) {
+  const finalWhere = { ...where, warehouseId, isDeleted: false };
+  const [items, total] = await Promise.all([
+    prisma.dispatchRequest.findMany({
+      where: finalWhere,
+      skip,
+      take,
+      orderBy: orderBy || { createdAt: 'desc' },
+      include: {
+        items: { include: { inventory: true } },
+        customer: true,
+        invoice: true,
+      },
+    }),
+    prisma.dispatchRequest.count({ where: finalWhere }),
+  ]);
+  return { items: items.map(toPublic), total };
+}
+
+async function listForCustomer(customerId, { where = {}, skip = 0, take = 50, orderBy } = {}) {
+  const finalWhere = { ...where, customerId, isDeleted: false };
+  const [items, total] = await Promise.all([
+    prisma.dispatchRequest.findMany({
+      where: finalWhere,
+      skip,
+      take,
+      orderBy: orderBy || { createdAt: 'desc' },
+      include: {
+        items: { include: { inventory: true } },
+        invoice: true,
+      },
+    }),
+    prisma.dispatchRequest.count({ where: finalWhere }),
+  ]);
+  return { items: items.map(toPublic), total };
+}
+
+async function getCustomerDispatchesGrouped(customerId, { tab, page = 1, limit = 50 } = {}) {
+  const skip = (Math.max(1, page) - 1) * limit;
+  const ongoingStatuses = ['PENDING', 'APPROVED'];
+  const pastStatuses = ['DISPATCHED', 'COMPLETED', 'CANCELLED', 'REJECTED'];
+
+  const include = {
+    items: { include: { inventory: true } },
+    invoice: true,
+  };
+
+  if (tab === 'ongoing') {
+    const where = { customerId, isDeleted: false, status: { in: ongoingStatuses } };
+    const [items, total] = await Promise.all([
+      prisma.dispatchRequest.findMany({ where, skip, take: limit, orderBy: { createdAt: 'desc' }, include }),
+      prisma.dispatchRequest.count({ where }),
+    ]);
+    return { ongoing: items.map(toPublic), total };
+  }
+
+  if (tab === 'past') {
+    const where = { customerId, isDeleted: false, status: { in: pastStatuses } };
+    const [items, total] = await Promise.all([
+      prisma.dispatchRequest.findMany({ where, skip, take: limit, orderBy: { createdAt: 'desc' }, include }),
+      prisma.dispatchRequest.count({ where }),
+    ]);
+    return { past: items.map(toPublic), total };
+  }
+
+  const [ongoingItems, pastItems] = await Promise.all([
+    prisma.dispatchRequest.findMany({
+      where: { customerId, isDeleted: false, status: { in: ongoingStatuses } },
+      take: limit,
+      orderBy: { createdAt: 'desc' },
+      include,
+    }),
+    prisma.dispatchRequest.findMany({
+      where: { customerId, isDeleted: false, status: { in: pastStatuses } },
+      take: limit,
+      orderBy: { createdAt: 'desc' },
+      include,
+    }),
+  ]);
+
+  return {
+    ongoing: ongoingItems.map(toPublic),
+    past: pastItems.map(toPublic),
+  };
+}
+
+module.exports = {
+  createByCustomer,
+  updateByCustomer,
+  cancelByCustomer,
+  cancelByWarehouse,
+  approve,
+  reject,
+  complete,
+  getById,
+  list,
+  listForCustomer,
+  getCustomerDispatchesGrouped,
+  bulkApproveAndDispatch,
+};

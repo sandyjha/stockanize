@@ -1,0 +1,632 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model Role {
+  id          String   @id @default(uuid())
+  name        UserRole @unique
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  users       User[]
+
+  @@map("roles")
+}
+
+model User {
+  id                     String         @id @default(uuid())
+  email                  String         @unique
+  passwordHash           String         @map("password_hash")
+  fullName               String         @map("full_name")
+  mobile                 String?
+  fcmToken               String?        @map("fcm_token") @db.VarChar(500)
+  status                 Status         @default(ACTIVE)
+  mustChangePassword     Boolean        @default(false) @map("must_change_password")
+  roleId                 String         @map("role_id")
+  warehouseId            String?        @map("warehouse_id")
+  customerId             String?        @map("customer_id")
+  lastLoginAt            DateTime?      @map("last_login_at")
+  passwordResetToken     String?        @map("password_reset_token") @db.Text
+  passwordResetExpiresAt DateTime?      @map("password_reset_expires_at")
+  isDeleted              Boolean        @default(false) @map("is_deleted")
+  deletedAt              DateTime?      @map("deleted_at")
+  createdBy              String?        @map("created_by")
+  updatedBy              String?        @map("updated_by")
+  createdAt              DateTime       @default(now()) @map("created_at")
+  updatedAt              DateTime       @updatedAt @map("updated_at")
+  refreshTokens          RefreshToken[]
+  notifications          Notification[]
+  customer               Customer?      @relation("CustomerUser", fields: [customerId], references: [id])
+  role                   Role           @relation(fields: [roleId], references: [id], onDelete: NoAction)
+  warehouse              Warehouse?     @relation("WarehouseAdmins", fields: [warehouseId], references: [id])
+
+  @@index([roleId])
+  @@index([warehouseId])
+  @@index([customerId])
+  @@index([email])
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  token     String   @unique(length: 191) @db.VarChar(1000)
+  revoked   Boolean  @default(false)
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+model Warehouse {
+  id                     String            @id @default(uuid())
+  name                   String
+  logoUrl                String?           @map("logo_url")
+  contactPersonName      String            @map("contact_person_name")
+  email                  String            @unique
+  mobile                 String            @map("mobile")
+  alternateContactNumber String?           @map("alternate_contact_number")
+  address                String
+  freeTrialEnabled       Boolean           @default(false) @map("free_trial_enabled")
+  trialStartDate         DateTime?         @map("trial_start_date")
+  trialEndDate           DateTime?         @map("trial_end_date")
+  status                 Status            @default(ACTIVE)
+  isDeleted              Boolean           @default(false) @map("is_deleted")
+  deletedAt              DateTime?         @map("deleted_at")
+  createdBy              String?           @map("created_by")
+  updatedBy              String?           @map("updated_by")
+  createdAt              DateTime          @default(now()) @map("created_at")
+  updatedAt              DateTime          @updatedAt @map("updated_at")
+  customers              Customer[]
+  dispatchRequests       DispatchRequest[]
+  productMasters         ProductMaster[]
+  chargeMasters          ChargeMaster[]
+  inventory              Inventory[]
+  invoices               Invoice[]
+  platformInvoices       PlatformInvoice[]
+  admins                 User[]            @relation("WarehouseAdmins")
+  profile                WarehouseProfile?
+  categories             CategoryMaster[]
+  companies              CompanyMaster[]
+
+  @@index([status])
+  @@index([email])
+  @@map("warehouses")
+}
+
+model WarehouseProfile {
+  id             String    @id @default(uuid())
+  warehouseId    String    @unique @map("warehouse_id")
+  gstNumber      String?   @map("gst_number")
+  panNumber      String?   @map("pan_number")
+  companyName    String?   @map("company_name")
+  billingAddress String?   @map("billing_address")
+  city           String?
+  state          String?
+  country        String?
+  pincode        String?
+  timezone       String    @default("Asia/Kolkata")
+  currency       String    @default("INR")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  warehouse      Warehouse @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+
+  @@map("warehouse_profiles")
+}
+
+model Customer {
+  id                  String            @id @default(uuid())
+  warehouseId         String            @map("warehouse_id")
+  businessName        String            @map("business_name")
+  businessLogoUrl     String?           @map("business_logo_url")
+  contactPerson       String            @map("contact_person")
+  businessEmail       String            @map("business_email")
+  businessPhone       String            @map("business_phone")
+  businessCategory    String?           @map("business_category")
+  address             String
+  perCartonPerDayRate Decimal           @map("per_carton_per_day_rate") @db.Decimal(12, 4)
+  status              Status            @default(ACTIVE)
+  isDeleted           Boolean           @default(false) @map("is_deleted")
+  deletedAt           DateTime?         @map("deleted_at")
+  createdBy           String?           @map("created_by")
+  updatedBy           String?           @map("updated_by")
+  createdAt           DateTime          @default(now()) @map("created_at")
+  updatedAt           DateTime          @updatedAt @map("updated_at")
+  profile             CustomerProfile?
+  warehouse           Warehouse         @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+  dispatchRequests    DispatchRequest[]
+  invoices            Invoice[]
+  inventory           Inventory[]
+  notifications       Notification[]
+  users               User[]            @relation("CustomerUser")
+
+  @@unique([warehouseId, businessEmail])
+  @@index([warehouseId])
+  @@index([status])
+  @@map("customers")
+}
+
+model CustomerProfile {
+  id         String   @id @default(uuid())
+  customerId String   @unique @map("customer_id")
+  gstNumber  String?  @map("gst_number")
+  panNumber  String?  @map("pan_number")
+  city       String?
+  state      String?
+  country    String?
+  pincode    String?
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@map("customer_profiles")
+}
+
+model Inventory {
+  id                String                 @id @default(uuid())
+  businessId        String?                @unique @map("business_id")
+  warehouseId       String                 @map("warehouse_id")
+  customerId        String?                @map("customer_id")
+  productName       String                 @map("product_name")
+  companyName       String                 @map("company_name")
+  batchNumber       String                 @map("batch_number")
+  cartonQuantity    Int                    @map("carton_quantity")
+  availableQuantity Int                    @map("available_quantity")
+  inDate            DateTime               @map("in_date")
+  approvalStatus    StockApprovalStatus    @default(PENDING_APPROVAL) @map("approval_status")
+  approvedBy        String?                @map("approved_by")
+  approvedAt        DateTime?              @map("approved_at")
+  rejectedBy        String?                @map("rejected_by")
+  rejectedAt        DateTime?              @map("rejected_at")
+  rejectionReason   String?                @map("rejection_reason")
+  isDeleted         Boolean                @default(false) @map("is_deleted")
+  deletedAt         DateTime?              @map("deleted_at")
+  createdBy         String?                @map("created_by")
+  updatedBy         String?                @map("updated_by")
+  createdAt         DateTime               @default(now()) @map("created_at")
+  updatedAt         DateTime               @updatedAt @map("updated_at")
+  dispatchItems     DispatchRequestItem[]
+  warehouse         Warehouse              @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+  customer          Customer?              @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  transactions      InventoryTransaction[]
+
+  @@index([warehouseId])
+  @@index([customerId])
+  @@index([batchNumber])
+  @@index([approvalStatus])
+  @@map("inventory")
+}
+
+model InventoryTransaction {
+  id          String          @id @default(uuid())
+  inventoryId String          @map("inventory_id")
+  type        TransactionType
+  quantity    Int
+  reason      String?
+  referenceId String?         @map("reference_id")
+  performedBy String?         @map("performed_by")
+  createdAt   DateTime        @default(now()) @map("created_at")
+  inventory   Inventory       @relation(fields: [inventoryId], references: [id], onDelete: Cascade)
+
+  @@index([inventoryId])
+  @@map("inventory_transactions")
+}
+
+model Notification {
+  id          String           @id @default(uuid())
+  userId      String?          @map("user_id")
+  customerId  String?          @map("customer_id")
+  warehouseId String?          @map("warehouse_id")
+  type        NotificationType
+  title       String
+  body        String           @db.Text
+  referenceId String?          @map("reference_id")
+  isRead      Boolean          @default(false) @map("is_read")
+  createdAt   DateTime         @default(now()) @map("created_at")
+  user        User?            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  customer    Customer?        @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+  @@index([customerId, isRead])
+  @@map("notifications")
+}
+
+model DispatchRequest {
+  id                    String                @id @default(uuid())
+  businessId            String?               @unique @map("business_id")
+  warehouseId           String                @map("warehouse_id")
+  customerId            String                @map("customer_id")
+  status                DispatchStatus        @default(PENDING)
+  notes                 String?
+  dispatchLocation      String?               @map("dispatch_location") @db.Text
+  requestedAt           DateTime              @default(now()) @map("requested_at")
+  approvedAt            DateTime?             @map("approved_at")
+  rejectedAt            DateTime?             @map("rejected_at")
+  completedAt           DateTime?             @map("completed_at")
+  cancelledAt           DateTime?             @map("cancelled_at")
+  dispatchDate          DateTime?             @map("dispatch_date")
+  rejectionReason       String?               @map("rejection_reason")
+  isDeleted             Boolean               @default(false) @map("is_deleted")
+  deletedAt             DateTime?             @map("deleted_at")
+  createdBy             String?               @map("created_by")
+  updatedBy             String?               @map("updated_by")
+  createdAt             DateTime              @default(now()) @map("created_at")
+  updatedAt             DateTime              @updatedAt @map("updated_at")
+  customerInvoiceNumber String?               @map("customer_invoice_number")
+  dispatchInvoiceNumber String?               @map("dispatch_invoice_number")
+  requestedDispatchDate DateTime?             @map("requested_dispatch_date")
+  cancelledBy           String?               @map("cancelled_by")
+  cancelledByRole       String?               @map("cancelled_by_role")
+  cancellationNote      String?               @map("cancellation_note")
+  items                 DispatchRequestItem[]
+  customer              Customer              @relation(fields: [customerId], references: [id], onDelete: NoAction)
+  warehouse             Warehouse             @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+  invoice               Invoice?              @relation("DispatchInvoice")
+
+  @@index([warehouseId])
+  @@index([customerId])
+  @@index([status])
+  @@map("dispatch_requests")
+}
+
+model DispatchRequestItem {
+  id                String          @id @default(uuid())
+  dispatchRequestId String          @map("dispatch_request_id")
+  inventoryId       String          @map("inventory_id")
+  productName       String          @map("product_name")
+  batchNumber       String          @map("batch_number")
+  requestedQuantity Int             @map("requested_quantity")
+  perCartonPerDayRate Decimal?        @map("per_carton_per_day_rate") @db.Decimal(12, 4)
+  createdAt         DateTime        @default(now()) @map("created_at")
+  updatedAt         DateTime        @updatedAt @map("updated_at")
+  dispatchRequest   DispatchRequest @relation(fields: [dispatchRequestId], references: [id], onDelete: Cascade)
+  inventory         Inventory       @relation(fields: [inventoryId], references: [id], onDelete: NoAction)
+
+  @@index([dispatchRequestId])
+  @@index([inventoryId])
+  @@map("dispatch_request_items")
+}
+
+model Invoice {
+  id                     String                    @id @default(uuid())
+  invoiceNumber          String                    @unique @map("invoice_number")
+  warehouseId            String                    @map("warehouse_id")
+  customerId             String                    @map("customer_id")
+  dispatchRequestId      String?                   @unique @map("dispatch_request_id")
+  issueDate              DateTime                  @default(now()) @map("issue_date")
+  dueDate                DateTime?                 @map("due_date")
+  subtotal               Decimal                   @db.Decimal(14, 2)
+  gstPercent             Decimal                   @map("gst_percent") @db.Decimal(5, 2)
+  gstAmount              Decimal                   @map("gst_amount") @db.Decimal(14, 2)
+  additionalChargesTotal Decimal                   @default(0.00) @map("additional_charges_total") @db.Decimal(14, 2)
+  grandTotal             Decimal                   @map("grand_total") @db.Decimal(14, 2)
+  status                 InvoiceStatus             @default(UNPAID)
+  paidAt                 DateTime?                 @map("paid_at")
+  paymentReference       String?                   @map("payment_reference")
+  isDeleted              Boolean                   @default(false) @map("is_deleted")
+  deletedAt              DateTime?                 @map("deleted_at")
+  createdBy              String?                   @map("created_by")
+  updatedBy              String?                   @map("updated_by")
+  createdAt              DateTime                  @default(now()) @map("created_at")
+  updatedAt              DateTime                  @updatedAt @map("updated_at")
+  dispatchDate           DateTime?                 @map("actual_dispatch_date")
+  additionalCharges      InvoiceAdditionalCharge[]
+  items                  InvoiceItem[]
+  customer               Customer                  @relation(fields: [customerId], references: [id], onDelete: NoAction)
+  dispatchRequest        DispatchRequest?          @relation("DispatchInvoice", fields: [dispatchRequestId], references: [id])
+  warehouse              Warehouse                 @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+  payments               Payment[]
+
+  @@index([warehouseId])
+  @@index([customerId])
+  @@index([status])
+  @@map("invoices")
+}
+
+model InvoiceItem {
+  stockBusinessId    String?
+  dispatchBusinessId String?
+  id                 String   @id @default(uuid())
+  invoiceId          String   @map("invoice_id")
+  productName        String   @map("product_name")
+  batchNumber        String   @map("batch_number")
+  quantity           Int
+  inDate             DateTime @map("in_date")
+  dispatchDate       DateTime @map("dispatch_date")
+  storageDays        Int      @map("storage_days")
+  billableDays       Int      @default(7) @map("billable_days")
+  billableWeeks      Int      @default(1) @map("billable_weeks")
+  rate               Decimal  @db.Decimal(12, 4)
+  subtotal           Decimal  @db.Decimal(14, 2)
+  createdAt          DateTime @default(now()) @map("created_at")
+  invoice            Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId])
+  @@map("invoice_items")
+}
+
+model InvoiceAdditionalCharge {
+  id        String   @id @default(uuid())
+  invoiceId String   @map("invoice_id")
+  name      String
+  amount    Decimal  @db.Decimal(14, 2)
+  createdAt DateTime @default(now()) @map("created_at")
+  invoice   Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId])
+  @@map("invoice_additional_charges")
+}
+
+model Payment {
+  id         String   @id @default(uuid())
+  invoiceId  String   @map("invoice_id")
+  amount     Decimal  @db.Decimal(14, 2)
+  method     String?
+  reference  String?
+  paidAt     DateTime @default(now()) @map("paid_at")
+  recordedBy String?  @map("recorded_by")
+  createdAt  DateTime @default(now()) @map("created_at")
+  invoice    Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId])
+  @@map("payments")
+}
+
+model PlatformSetting {
+  id        String   @id @default(uuid())
+  key       String   @unique
+  value     String
+  updatedAt DateTime @updatedAt @map("updated_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("platform_settings")
+}
+
+model PlatformInvoice {
+  id              String                @id @default(uuid())
+  invoiceNumber   String                @unique @map("invoice_number")
+  warehouseId     String                @map("warehouse_id")
+  billingMonth    Int                   @map("billing_month")
+  billingYear     Int                   @map("billing_year")
+  customerCount   Int                   @map("customer_count")
+  costPerCustomer Decimal               @map("cost_per_customer") @db.Decimal(12, 2)
+  amount          Decimal               @db.Decimal(14, 2)
+  status          PlatformInvoiceStatus @default(UNPAID)
+  paidAt          DateTime?             @map("paid_at")
+  markedPaidBy    String?               @map("marked_paid_by")
+  notes           String?
+  isDeleted       Boolean               @default(false) @map("is_deleted")
+  deletedAt       DateTime?             @map("deleted_at")
+  createdBy       String?               @map("created_by")
+  updatedBy       String?               @map("updated_by")
+  createdAt       DateTime              @default(now()) @map("created_at")
+  updatedAt       DateTime              @updatedAt @map("updated_at")
+  warehouse       Warehouse             @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+
+  @@unique([warehouseId, billingMonth, billingYear])
+  @@index([warehouseId])
+  @@index([status])
+  @@map("platform_invoices")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  userId     String?  @map("user_id")
+  userEmail  String?  @map("user_email")
+  userRole   String?  @map("user_role")
+  action     String
+  entity     String
+  entityId   String?  @map("entity_id")
+  method     String?
+  path       String?
+  ip         String?
+  userAgent  String?  @map("user_agent")
+  statusCode Int?     @map("status_code")
+  meta       String?  @db.LongText
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([userId])
+  @@index([entity])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+model EmailLog {
+  id           String      @id @default(uuid())
+  toEmail      String      @map("to_email")
+  subject      String
+  body         String      @db.LongText
+  status       EmailStatus @default(QUEUED)
+  errorMessage String?     @map("error_message") @db.Text
+  sentAt       DateTime?   @map("sent_at")
+  createdAt    DateTime    @default(now()) @map("created_at")
+
+  @@index([toEmail])
+  @@index([status])
+  @@map("email_logs")
+}
+
+model WhatsappLog {
+  id        String   @id @default(uuid())
+  toPhone   String   @map("to_phone")
+  message   String
+  shareLink String   @map("share_link")
+  createdBy String?  @map("created_by")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([toPhone])
+  @@map("whatsapp_logs")
+}
+
+model EmailOtp {
+  id                String     @id @default(uuid())
+  challengeId       String     @unique @map("challenge_id")
+  userId            String     @map("user_id")
+  purpose           OtpPurpose @default(LOGIN)
+  otpHash           String     @map("otp_hash")
+  attempts          Int        @default(0)
+  maxAttempts       Int        @default(3) @map("max_attempts")
+  status            OtpStatus  @default(PENDING)
+  expiresAt         DateTime   @map("expires_at")
+  resendAvailableAt DateTime   @map("resend_available_at")
+  lastSentAt        DateTime   @default(now()) @map("last_sent_at")
+  verifiedAt        DateTime?  @map("verified_at")
+  createdAt         DateTime   @default(now()) @map("created_at")
+  ip                String?
+  userAgent         String?    @map("user_agent")
+
+  @@index([userId])
+  @@index([status])
+  @@map("email_otps")
+}
+
+model ProductMaster {
+  id          String     @id @default(uuid())
+  warehouseId String?    @map("warehouse_id")
+  name        String
+  companyName String?    @map("company_name")
+  sku         String?
+  category    String?
+  unit        String?
+  description String?
+  status      Status     @default(ACTIVE)
+  isDeleted   Boolean    @default(false) @map("is_deleted")
+  createdBy   String?    @map("created_by")
+  updatedBy   String?    @map("updated_by")
+  createdAt   DateTime   @default(now()) @map("created_at")
+  updatedAt   DateTime   @updatedAt @map("updated_at")
+  warehouse   Warehouse? @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+
+  @@unique([warehouseId, name, companyName])
+  @@index([warehouseId])
+  @@map("product_master")
+}
+
+model BusinessIdCounter {
+  key       String   @id
+  value     Int      @default(0)
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("business_id_counters")
+}
+
+model ChargeMaster {
+  id            String    @id @default(uuid())
+  warehouseId   String    @map("warehouse_id")
+  name          String
+  defaultAmount Decimal   @default(0.00) @map("default_amount") @db.Decimal(14, 2)
+  description   String?
+  status        Status    @default(ACTIVE)
+  isDeleted     Boolean   @default(false) @map("is_deleted")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+  warehouse     Warehouse @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+
+  @@index([warehouseId])
+  @@map("charge_masters")
+}
+
+model CategoryMaster {
+  id          String    @id @default(uuid())
+  warehouseId String    @map("warehouse_id")
+  name        String
+  description String?
+  isDeleted   Boolean   @default(false) @map("is_deleted")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  warehouse   Warehouse @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+
+  @@unique([warehouseId, name])
+  @@index([warehouseId])
+  @@map("category_masters")
+}
+
+model CompanyMaster {
+  id          String    @id @default(uuid())
+  warehouseId String    @map("warehouse_id")
+  name        String
+  description String?
+  isDeleted   Boolean   @default(false) @map("is_deleted")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  warehouse   Warehouse @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+
+  @@unique([warehouseId, name])
+  @@index([warehouseId])
+  @@map("company_masters")
+}
+
+enum UserRole {
+  SUPER_ADMIN
+  WAREHOUSE_ADMIN
+  CUSTOMER
+}
+
+enum Status {
+  ACTIVE
+  DISABLED
+}
+
+enum DispatchStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  COMPLETED
+  DISPATCHED
+  CANCELLED
+}
+
+enum InvoiceStatus {
+  UNPAID
+  PAID
+  CANCELLED
+}
+
+enum TransactionType {
+  INCREASE
+  DECREASE
+  DISPATCH
+  INITIAL
+}
+
+enum PlatformInvoiceStatus {
+  UNPAID
+  PAID
+}
+
+enum EmailStatus {
+  QUEUED
+  SENT
+  FAILED
+}
+
+enum OtpPurpose {
+  LOGIN
+}
+
+enum OtpStatus {
+  PENDING
+  VERIFIED
+  EXPIRED
+  CONSUMED
+  INVALIDATED
+}
+
+enum StockApprovalStatus {
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+}
+
+enum NotificationType {
+  STOCK_ADDED_APPROVAL
+  STOCK_APPROVED
+  STOCK_REJECTED
+}

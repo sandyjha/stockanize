@@ -1,0 +1,4 @@
+# Python proxy shim dependencies (server.py forwards requests to Node.js)
+starlette>=0.37.0
+httpx>=0.28.0
+uvicorn>=0.30.0
