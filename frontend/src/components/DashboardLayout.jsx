@@ -12,13 +12,13 @@ import {
   User,
   LogOut,
   DollarSign,
-  Settings,
   LayoutDashboard,
   ChevronDown,
   Building2,
   Layers,
   FolderKanban,
   ChevronRight,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import client from '@/lib/api';
@@ -57,6 +57,7 @@ const NAV = {
     { to: '/warehouse/inventory', label: 'Inventory', icon: Package },
     { to: '/warehouse/dispatch', label: 'Dispatch', icon: Truck },
     { to: '/warehouse/invoices', label: 'Invoices', icon: Receipt },
+    { to: '/warehouse/reports', label: 'Reports', icon: FileSpreadsheet },
     { to: '/warehouse/profile', label: 'Profile', icon: User },
   ],
 };

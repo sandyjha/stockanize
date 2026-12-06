@@ -1,7 +1,41 @@
 const prisma = require('../config/prisma');
 const ApiError = require('../utils/ApiError');
 const { emitSyncEvent } = require('../realtime/socket');
-function toPublic(inv, dispatchInvMap = new Map()) {
+
+async function buildUnitMapForInvoices(invoices) {
+  const list = Array.isArray(invoices) ? invoices : [invoices];
+  const warehouseIds = [...new Set(list.map((inv) => inv?.warehouseId).filter(Boolean))];
+  const productNames = [
+    ...new Set(
+      list.flatMap((inv) => (inv?.items || []).map((it) => it.productName)).filter(Boolean)
+    ),
+  ];
+
+  const map = new Map();
+  if (warehouseIds.length === 0 || productNames.length === 0) return map;
+
+  const masters = await prisma.productMaster.findMany({
+    where: {
+      warehouseId: { in: warehouseIds },
+      isDeleted: false,
+      name: { in: productNames },
+    },
+    select: { warehouseId: true, name: true, companyName: true, unit: true },
+  });
+
+  for (const pm of masters) {
+    if (!pm.unit) continue;
+    const nameKey = (pm.name || '').trim().toLowerCase();
+    const compKey = (pm.companyName || '').trim().toLowerCase();
+    if (compKey) map.set(`${pm.warehouseId}::${nameKey}::${compKey}`, pm.unit);
+    if (!map.has(`${pm.warehouseId}::${nameKey}`)) {
+      map.set(`${pm.warehouseId}::${nameKey}`, pm.unit);
+    }
+  }
+  return map;
+}
+
+function toPublic(inv, dispatchInvMap = new Map(), unitMap = new Map()) {
   if (!inv) return null;
 
   const fallbackDispatchInvNum =
@@ -14,14 +48,21 @@ function toPublic(inv, dispatchInvMap = new Map()) {
     customer: inv.customer || null,
     warehouse: inv.warehouse || null,
     dispatchRequest: inv.dispatchRequest || null,
-    items: (inv.items || []).map((item) => ({
-      ...item,
-      dispatchInvoiceNumber:
-        item.dispatchInvoiceNumber ||
-        (item.dispatchBusinessId ? dispatchInvMap.get(item.dispatchBusinessId) : null) ||
-        fallbackDispatchInvNum ||
-        null,
-    })),
+    items: (inv.items || []).map((item) => {
+      const nameKey = (item.productName || '').trim().toLowerCase();
+      const unit =
+        unitMap.get(`${inv.warehouseId}::${nameKey}`) ||
+        'CTN';
+      return {
+        ...item,
+        unit,
+        dispatchInvoiceNumber:
+          item.dispatchInvoiceNumber ||
+          (item.dispatchBusinessId ? dispatchInvMap.get(item.dispatchBusinessId) : null) ||
+          fallbackDispatchInvNum ||
+          null,
+      };
+    }),
     additionalCharges: inv.additionalCharges || [],
     payments: inv.payments || [],
   };
@@ -50,8 +91,6 @@ async function buildDispatchInvMap(invoices) {
   });
 
   for (const d of dispatches) {
-    // Note: complete() ke baad customerInvoiceNumber par INV-xxxx overwrite ho jata hai,
-    // isliye priority dispatchInvoiceNumber ko denge, fallback me customerInvoiceNumber (agar INV- nahi hai)
     const clientInv =
       d.dispatchInvoiceNumber ||
       (d.customerInvoiceNumber && !d.customerInvoiceNumber.startsWith('INV-')
@@ -86,8 +125,11 @@ async function getById(warehouseId, id) {
     },
   });
   if (!inv) throw ApiError.notFound('Invoice not found');
-  const map = await buildDispatchInvMap(inv);
-  return toPublic(inv, map);
+  const [map, unitMap] = await Promise.all([
+    buildDispatchInvMap(inv),
+    buildUnitMapForInvoices(inv),
+  ]);
+  return toPublic(inv, map, unitMap);
 }
 
 async function list({ where, skip, take, orderBy }) {
@@ -115,8 +157,11 @@ async function list({ where, skip, take, orderBy }) {
     prisma.invoice.count({ where }),
   ]);
 
-  const map = await buildDispatchInvMap(items);
-  return { items: items.map((inv) => toPublic(inv, map)), total };
+  const [map, unitMap] = await Promise.all([
+    buildDispatchInvMap(items),
+    buildUnitMapForInvoices(items),
+  ]);
+  return { items: items.map((inv) => toPublic(inv, map, unitMap)), total };
 }
 
 async function updateAdditionalCharges(warehouseId, id, actor, data) {
@@ -154,10 +199,10 @@ async function updateAdditionalCharges(warehouseId, id, actor, data) {
       },
     });
   });
-const result = await getById(warehouseId, id);
-emitSyncEvent({ warehouseId, customerId: result.customerId, entity: 'INVOICE', action: 'UPDATED', recordId: id });
-return result;
-  return getById(warehouseId, id);
+
+  const result = await getById(warehouseId, id);
+  emitSyncEvent({ warehouseId, customerId: result.customerId, entity: 'INVOICE', action: 'UPDATED', recordId: id });
+  return result;
 }
 
 async function markPaid(warehouseId, id, data, actor) {
@@ -187,10 +232,10 @@ async function markPaid(warehouseId, id, data, actor) {
       },
     });
   });
+
   const result = await getById(warehouseId, id);
-emitSyncEvent({ warehouseId, customerId: result.customerId, entity: 'INVOICE', action: 'PAID', recordId: id });
-return result;
-  return getById(warehouseId, id);
+  emitSyncEvent({ warehouseId, customerId: result.customerId, entity: 'INVOICE', action: 'PAID', recordId: id });
+  return result;
 }
 
 async function listForCustomer(customerId, { where, skip, take, orderBy }) {
@@ -219,8 +264,11 @@ async function getForCustomer(customerId, id) {
     },
   });
   if (!inv) throw ApiError.notFound('Invoice not found');
-  const map = await buildDispatchInvMap(inv);
-  return toPublic(inv, map);
+  const [map, unitMap] = await Promise.all([
+    buildDispatchInvMap(inv),
+    buildUnitMapForInvoices(inv),
+  ]);
+  return toPublic(inv, map, unitMap);
 }
 
 module.exports = {

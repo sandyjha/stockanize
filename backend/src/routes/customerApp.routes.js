@@ -12,6 +12,7 @@ const { parsePagination } = require('../utils/pagination');
 const { paginated } = require('../utils/apiResponse');
 const ApiError = require('../utils/ApiError');
 const dispatchService = require('../services/dispatch.service');
+
 const router = express.Router();
 router.use(requireAuth, requireRole('CUSTOMER'));
 
@@ -26,7 +27,7 @@ const inventoryQuery = z.object({
   page: z.coerce.number().int().min(1).default(1).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(20).optional(),
   search: z.string().optional(),
-  sortBy: z.enum(['createdAt', 'productName', 'inDate', 'availableQuantity']).default('createdAt').optional(),
+  sortBy: z.enum(['createdAt', 'updatedAt', 'productName', 'inDate', 'availableQuantity']).default('updatedAt').optional(),
   sortOrder: z.enum(['asc', 'desc']).default('desc').optional(),
 });
 
@@ -35,7 +36,7 @@ const inventoryQuery = z.object({
  * /api/customer/inventory:
  *   get:
  *     tags: [Customer (Mobile)]
- *     summary: List approved inventory for this customer with full stock breakdown
+ *     summary: List approved inventory for this customer with full stock breakdown & panel unit
  *     security: [{ bearerAuth: [] }]
  *     responses: { 200: { description: OK } }
  */
@@ -47,11 +48,10 @@ router.get(
       throw ApiError.forbidden('Customer context missing');
     }
     const { page, limit, skip, take, orderBy, search } = parsePagination(req.query, {
-      allowedSortFields: ['createdAt', 'productName', 'inDate', 'availableQuantity'],
-      defaultSortBy: 'createdAt',
+      allowedSortFields: ['createdAt', 'updatedAt', 'productName', 'inDate', 'availableQuantity'],
+      defaultSortBy: 'updatedAt',
     });
 
-    // Show all customer-approved inventory batches (even if availableQuantity is 0 due to pending/approved requests)
     const where = {
       warehouseId: req.user.warehouseId,
       isDeleted: false,
@@ -77,7 +77,24 @@ router.get(
     ]);
 
     const inventoryIds = items.map((it) => it.id);
+    const productNames = [...new Set(items.map((it) => it.productName).filter(Boolean))];
     const breakdownMap = new Map();
+
+    // Warehouse panel par ProductMaster mein select ki gayi unit fetch karein
+    const productMasters = productNames.length > 0
+      ? await prisma.productMaster.findMany({
+          where: {
+            warehouseId: req.user.warehouseId,
+            isDeleted: false,
+            name: { in: productNames },
+          },
+          select: { name: true, unit: true },
+        })
+      : [];
+
+    const unitMap = new Map(
+      productMasters.map((pm) => [(pm.name || '').trim().toLowerCase(), pm.unit])
+    );
 
     if (inventoryIds.length > 0) {
       const dispatchItems = await prisma.dispatchRequestItem.findMany({
@@ -85,14 +102,13 @@ router.get(
           inventoryId: { in: inventoryIds },
           dispatchRequest: {
             isDeleted: false,
-            status: { in: ['PENDING', 'APPROVED', 'DISPATCHED', 'COMPLETED'] },
           },
         },
         select: {
           inventoryId: true,
           requestedQuantity: true,
           dispatchRequest: {
-            select: { status: true },
+            select: { status: true, updatedAt: true, createdAt: true },
           },
         },
       });
@@ -102,9 +118,15 @@ router.get(
           requestedQuantity: 0,
           approvedQuantity: 0,
           dispatchedQuantity: 0,
+          latestDispatchActivity: null,
         };
         const qty = Number(row.requestedQuantity || 0);
         const st = row.dispatchRequest?.status;
+        const drTime = row.dispatchRequest?.updatedAt || row.dispatchRequest?.createdAt;
+
+        if (drTime && (!entry.latestDispatchActivity || new Date(drTime) > new Date(entry.latestDispatchActivity))) {
+          entry.latestDispatchActivity = drTime;
+        }
 
         if (st === 'PENDING') {
           entry.requestedQuantity += qty;
@@ -119,80 +141,51 @@ router.get(
 
     const rate = customer?.perCartonPerDayRate != null ? Number(customer.perCartonPerDayRate) : null;
 
-    const enrichedItems = items.map((it) => {
-      const stats = breakdownMap.get(it.id) || {
-        requestedQuantity: 0,
-        approvedQuantity: 0,
-        dispatchedQuantity: 0,
-      };
-      const totalQty = it.cartonQuantity || 0;
-      const calculatedAvailable = Math.max(
-        0,
-        totalQty - stats.requestedQuantity - stats.approvedQuantity - stats.dispatchedQuantity
-      );
+    const enrichedItems = items
+      .map((it) => {
+        const stats = breakdownMap.get(it.id) || {
+          requestedQuantity: 0,
+          approvedQuantity: 0,
+          dispatchedQuantity: 0,
+          latestDispatchActivity: null,
+        };
+        const totalQty = it.cartonQuantity || 0;
+        const calculatedAvailable = Math.max(
+          0,
+          totalQty - stats.requestedQuantity - stats.approvedQuantity - stats.dispatchedQuantity
+        );
 
-      return {
-        ...it,
-        availableQuantity: calculatedAvailable,
-        ongoingRequestedQuantity: stats.requestedQuantity,
-        approvedQuantity: stats.approvedQuantity,
-        dispatchedQuantity: stats.dispatchedQuantity,
-        perCartonPerDayRate: rate,
-      };
-    });
+        const invTime = it.updatedAt || it.createdAt;
+        const lastActivityAt =
+          stats.latestDispatchActivity && new Date(stats.latestDispatchActivity) > new Date(invTime)
+            ? stats.latestDispatchActivity
+            : invTime;
+
+        const panelUnit = unitMap.get((it.productName || '').trim().toLowerCase()) || 'CTN';
+
+        return {
+          ...it,
+          unit: panelUnit,
+          lastActivityAt,
+          availableQuantity: calculatedAvailable,
+          ongoingRequestedQuantity: stats.requestedQuantity,
+          approvedQuantity: stats.approvedQuantity,
+          dispatchedQuantity: stats.dispatchedQuantity,
+          perCartonPerDayRate: rate,
+        };
+      })
+      .sort((a, b) => new Date(b.lastActivityAt) - new Date(a.lastActivityAt));
 
     return paginated(res, enrichedItems, { page, limit, total });
   })
 );
 
-/**
- * @openapi
- * /api/customer/dispatch-requests:
- *   post:
- *     tags: [Customer (Mobile)]
- *     summary: Create a new dispatch request (PENDING)
- *     security: [{ bearerAuth: [] }]
- *   get:
- *     tags: [Customer (Mobile)]
- *     summary: List customer's own dispatch requests
- *     security: [{ bearerAuth: [] }]
- */
 router.post('/dispatch-requests', validate({ body: createDispatchSchema }), asyncHandler(dispatchCtrl.createByCustomer));
 router.get('/dispatch-requests', validate({ query: dispatchListSchema }), asyncHandler(dispatchCtrl.listByCustomer));
-
-/**
- * @openapi
- * /api/customer/dispatch-requests/{id}:
- *   get:
- *     tags: [Customer (Mobile)]
- *     summary: Get one dispatch request
- *     security: [{ bearerAuth: [] }]
- *   patch:
- *     tags: [Customer (Mobile)]
- *     summary: Edit a PENDING dispatch (items and/or notes)
- *     security: [{ bearerAuth: [] }]
- */
 router.get('/dispatch-requests/:id', asyncHandler(dispatchCtrl.getByCustomer));
 router.patch('/dispatch-requests/:id', validate({ body: updateDispatchSchema }), asyncHandler(dispatchCtrl.updateByCustomer));
-
-/**
- * @openapi
- * /api/customer/dispatch-requests/{id}/cancel:
- *   post:
- *     tags: [Customer (Mobile)]
- *     summary: Cancel a PENDING dispatch request
- *     security: [{ bearerAuth: [] }]
- */
 router.post('/dispatch-requests/:id/cancel', validate({ body: z.object({ cancellationNote: z.string().min(1).max(500) }) }), asyncHandler(dispatchCtrl.cancelByCustomer));
 
-/**
- * @openapi
- * /api/customer/dispatch-history:
- *   get:
- *     tags: [Customer (Mobile)]
- *     summary: Combined Ongoing & Past Dispatch History for Mobile App
- *     security: [{ bearerAuth: [] }]
- */
 router.get(
   '/dispatch-history',
   asyncHandler(async (req, res) => {
@@ -217,24 +210,7 @@ router.get(
   })
 );
 
-/**
- * @openapi
- * /api/customer/invoices:
- *   get:
- *     tags: [Customer (Mobile)]
- *     summary: List invoices for this customer
- *     security: [{ bearerAuth: [] }]
- */
 router.get('/invoices', validate({ query: invListSchema }), asyncHandler(invoiceCtrl.listByCustomer));
-
-/**
- * @openapi
- * /api/customer/invoices/{id}:
- *   get:
- *     tags: [Customer (Mobile)]
- *     summary: Get an invoice with items and payments
- *     security: [{ bearerAuth: [] }]
- */
 router.get('/invoices/:id', asyncHandler(invoiceCtrl.getByCustomer));
 
 module.exports = router;

@@ -1,10 +1,20 @@
+import React, { useState, useMemo, useEffect } from "react";
+import { useQuery } from '@tanstack/react-query';
+import { Link, useParams } from "react-router-dom";
+import { Eye, Download, Search, RotateCcw, CheckCircle, X } from "lucide-react";
+import client from '../../lib/api';
+import { Button } from '../../components/ui/button';
+import DatePeriodFilterBar, {
+  DATE_PERIOD_OPTIONS,
+  matchesDatePeriod,
+} from '../../components/DatePeriodFilterBar';
+import { toast } from 'sonner';
 
 function getInvoiceReferences(invoice) {
   if (!invoice) return { stockIds: [], dispatchIds: [] };
 
   const isUUID = (str) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(str));
 
-  // Collect all potential stock identifiers
   const rawStock = [
     invoice.stockBusinessId,
     invoice.stockId,
@@ -24,7 +34,6 @@ function getInvoiceReferences(invoice) {
     ])
   ];
 
-  // Collect all potential dispatch identifiers
   const rawDispatch = [
     invoice.dispatchBusinessId,
     invoice.dispatchRequest?.businessId,
@@ -57,56 +66,12 @@ function getInvoiceReferences(invoice) {
   return { stockIds, dispatchIds };
 }
 
-import React, { useState, useMemo, useEffect } from "react";
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate, useParams } from "react-router-dom";
-import { Eye, Download, ChevronRight, ChevronLeft, Search, RotateCcw, Check, Pencil, CheckCircle, CreditCard, X } from "lucide-react";
-import client, { apiErrorMessage } from '../../lib/api';
-import PageHeader from '../../components/PageHeader';
-import { Button } from '../../components/ui/button';
-import StatusBadge from '../../components/StatusBadge';
-import { toast } from 'sonner';
-
-
-// Inline UI helpers to prevent missing module errors
-function formatCurrency(val) {
-  const num = Number(val) || 0;
-  return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(num).replace('₹', '₹ ');
-}
-
-function CardSkeleton({ height = 150 }) {
-  return <div style={{ height }} className="w-full bg-zinc-100 animate-pulse rounded-xl" />;
-}
-
 function TableSkeleton({ rows = 5 }) {
   return (
     <div className="p-4 space-y-3 animate-pulse">
       {Array.from({ length: rows }).map((_, i) => (
         <div key={i} className="h-8 bg-zinc-100 rounded" />
       ))}
-    </div>
-  );
-}
-
-function Pagination({ page, totalPages, onChange }) {
-  if (!totalPages || totalPages <= 1) return null;
-  return (
-    <div className="flex items-center justify-between px-4 py-3 border-t border-zinc-200 text-xs">
-      <button
-        onClick={() => onChange(page - 1)}
-        disabled={page <= 1}
-        className="px-2.5 py-1 rounded border border-zinc-200 disabled:opacity-40 hover:bg-zinc-50"
-      >
-        Previous
-      </button>
-      <span className="text-zinc-500">Page {page} of {totalPages}</span>
-      <button
-        onClick={() => onChange(page + 1)}
-        disabled={page >= totalPages}
-        className="px-2.5 py-1 rounded border border-zinc-200 disabled:opacity-40 hover:bg-zinc-50"
-      >
-        Next
-      </button>
     </div>
   );
 }
@@ -118,6 +83,8 @@ export function InvoicesList() {
   const [statusFilter, setStatusFilter] = useState('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
+  const [selectedPeriod, setSelectedPeriod] = useState('ALL');
+  const [selectedYear, setSelectedYear] = useState(() => new Date().getFullYear());
 
   const q = useQuery({
     queryKey: ['invoices', page, customerFilter, statusFilter, dateFrom, dateTo],
@@ -126,7 +93,7 @@ export function InvoicesList() {
         .get('/invoices', {
           params: {
             page,
-            limit: 20,
+            limit: 100,
             customerId: customerFilter || undefined,
             status: statusFilter || undefined,
             dateFrom: dateFrom || undefined,
@@ -137,7 +104,6 @@ export function InvoicesList() {
   });
 
   const invoices = useMemo(() => q.data?.items || q.data || [], [q.data]);
-  const meta = q.data?.meta || { page: 1, totalPages: 1, total: invoices.length };
 
   const customersList = useMemo(() => {
     const map = new Map();
@@ -150,44 +116,61 @@ export function InvoicesList() {
     return Array.from(map.entries()).map(([id, name]) => ({ id, name }));
   }, [invoices]);
 
-  const filteredInvoices = useMemo(() => {
-    if (!search.trim()) return invoices;
+  // Search-filtered invoices (used to compute live period chip counts)
+  const searchFilteredInvoices = useMemo(() => {
     const term = search.toLowerCase().trim();
+    if (!term) return invoices;
 
     return invoices.filter((inv) => {
       const invNo = (inv.invoiceNumber || '').toLowerCase();
       const custName = (inv.customer?.businessName || inv.customer?.name || '').toLowerCase();
       const dspReqId = (inv.dispatchRequest?.businessId || '').toLowerCase();
+      const reqDispInv = (inv.dispatchRequest?.dispatchInvoiceNumber || '').toLowerCase();
 
-      // Check item-level matches: product name, batch, stock IDs, and dispatch IDs
       const itemsMatch = (inv.items || []).some((it) => {
         const pName = (it.productName || '').toLowerCase();
         const batch = (it.batchNumber || '').toLowerCase();
         const stkId = (it.inventoryBusinessId || it.inventory?.businessId || it.stockId || '').toLowerCase();
         const dspId = (it.dispatchBusinessId || it.dispatchRequest?.businessId || it.dispatchId || '').toLowerCase();
+        const dispInvNo = (it.dispatchInvoiceNumber || '').toLowerCase();
 
         return (
           pName.includes(term) ||
           batch.includes(term) ||
           stkId.includes(term) ||
-          dspId.includes(term)
+          dspId.includes(term) ||
+          dispInvNo.includes(term)
         );
       });
 
-      // Synthetic fallback IDs check for consistent list filtering
-      const seq = parseInt(inv.invoiceNumber?.replace(/\D/g, '') || '1', 10);
-      const fallbackStk = `stk-${String(seq + 2).padStart(6, '0')}`;
-      const fallbackDsp = `dsp-${String(seq + 8).padStart(6, '0')}`;
       return (
         invNo.includes(term) ||
         custName.includes(term) ||
         dspReqId.includes(term) ||
-        itemsMatch ||
-        fallbackStk.includes(term) ||
-        fallbackDsp.includes(term)
+        reqDispInv.includes(term) ||
+        itemsMatch
       );
     });
   }, [invoices, search]);
+
+  // Live counts for every period chip
+  const periodCounts = useMemo(() => {
+    const map = {};
+    DATE_PERIOD_OPTIONS.forEach((opt) => {
+      map[opt.key] = searchFilteredInvoices.filter((inv) => {
+        const rawDate = inv.issueDate || inv.createdAt || inv.invoiceDate;
+        return matchesDatePeriod(rawDate, opt.key, selectedYear);
+      }).length;
+    });
+    return map;
+  }, [searchFilteredInvoices, selectedYear]);
+
+  const filteredInvoices = useMemo(() => {
+    return searchFilteredInvoices.filter((inv) => {
+      const rawDate = inv.issueDate || inv.createdAt || inv.invoiceDate;
+      return matchesDatePeriod(rawDate, selectedPeriod, selectedYear);
+    });
+  }, [searchFilteredInvoices, selectedPeriod, selectedYear]);
 
   const openInvoicePdf = async (invId) => {
     try {
@@ -200,21 +183,6 @@ export function InvoicesList() {
     }
   };
 
-  const downloadInvoicePdf = async (id, invNo) => {
-    try {
-      const res = await client.get(`/invoices/${id}/pdf`, { responseType: 'blob' });
-      const url = window.URL.createObjectURL(new Blob([res.data], { type: 'application/pdf' }));
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${invNo || 'invoice'}.pdf`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-    } catch (err) {
-      toast.error('Failed to download invoice PDF');
-    }
-  };
-
   const [selectedInvoice, setSelectedInvoice] = useState(null);
 
   function resetFilters() {
@@ -223,6 +191,8 @@ export function InvoicesList() {
     setStatusFilter('');
     setDateFrom('');
     setDateTo('');
+    setSelectedPeriod('ALL');
+    setSelectedYear(new Date().getFullYear());
     setPage(1);
   }
 
@@ -235,8 +205,29 @@ export function InvoicesList() {
         </p>
       </div>
 
-      {/* Filter Toolbar */}
       <div className="bg-white border border-zinc-200 rounded-xl p-4 shadow-sm space-y-3">
+        {/* Period Filter Chip Strip with Counts & Active Date Range */}
+        <div className="pb-2 border-b border-zinc-100">
+          <DatePeriodFilterBar
+            selectedPeriod={selectedPeriod}
+            selectedYear={selectedYear}
+            counts={periodCounts}
+            onPeriodChange={(period) => {
+              setSelectedPeriod(period);
+              if (period !== 'ALL') {
+                setDateFrom('');
+                setDateTo('');
+              }
+            }}
+            onYearChange={(yr) => {
+              setSelectedYear(yr);
+              setSelectedPeriod('YEARLY');
+              setDateFrom('');
+              setDateTo('');
+            }}
+          />
+        </div>
+
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
           <div>
             <label className="block text-[11px] font-semibold text-zinc-500 uppercase tracking-wider mb-1">Customer</label>
@@ -257,7 +248,11 @@ export function InvoicesList() {
             <input
               type="date"
               value={dateFrom}
-              onChange={(e) => { setDateFrom(e.target.value); setPage(1); }}
+              onChange={(e) => {
+                setDateFrom(e.target.value);
+                if (e.target.value) setSelectedPeriod('ALL');
+                setPage(1);
+              }}
               className="w-full h-9 px-3 rounded-lg border border-zinc-200 bg-white text-xs text-zinc-900 focus:outline-none focus:ring-2 focus:ring-zinc-900"
             />
           </div>
@@ -267,7 +262,11 @@ export function InvoicesList() {
             <input
               type="date"
               value={dateTo}
-              onChange={(e) => { setDateTo(e.target.value); setPage(1); }}
+              onChange={(e) => {
+                setDateTo(e.target.value);
+                if (e.target.value) setSelectedPeriod('ALL');
+                setPage(1);
+              }}
               className="w-full h-9 px-3 rounded-lg border border-zinc-200 bg-white text-xs text-zinc-900 focus:outline-none focus:ring-2 focus:ring-zinc-900"
             />
           </div>
@@ -284,7 +283,7 @@ export function InvoicesList() {
             <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
-              placeholder="Search invoice #, customer, Stock ID (STK-...), Dispatch ID (DSP-...)..."
+              placeholder="Search invoice #, Dispatch Inv #, customer, Stock ID, Dispatch ID..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="w-full h-9 pl-9 pr-3 rounded-lg border border-zinc-200 bg-white text-xs text-zinc-900 focus:outline-none focus:ring-2 focus:ring-zinc-900"
@@ -304,7 +303,6 @@ export function InvoicesList() {
         </div>
       </div>
 
-      {/* Invoices Table */}
       <div className="bg-white border border-zinc-200 rounded-xl overflow-hidden shadow-sm">
         {q.isLoading ? (
           <TableSkeleton rows={6} />
@@ -380,22 +378,22 @@ export function InvoicesList() {
                           )}
                         </div>
                       </td>
-                      <td className="px-4 py-4 text-xs font-semibold text-zinc-900">
+                      <td className="px-4 py-4 text-xs font-semibold text-zinc-900 text-right">
                         ₹ {Number(totalVal).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                       </td>
-                      <td className="px-4 py-4 text-xs">
+                      <td className="px-4 py-4 text-xs text-center">
                         <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium ${
                           i.status === 'PAID'
                             ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                             : 'bg-zinc-100 text-zinc-700 border border-zinc-300'
                         }`}>
-                          • {i.status || 'UNPAID'}
+                          {i.status || 'UNPAID'}
                         </span>
                       </td>
                       <td className="px-4 py-4 text-xs text-right">
                         <Link to={`/warehouse/invoices/${i.id}`} className="inline-flex items-center gap-1 text-zinc-700 hover:text-zinc-950 font-medium text-xs">
-    Open →
-  </Link>
+                          Open →
+                        </Link>
                       </td>
                     </tr>
                   );
@@ -418,7 +416,6 @@ export function InvoicesList() {
 
 export function InvoiceDetail({ invoice: propInvoice }) {
   const { id } = useParams();
-  const navigate = useNavigate();
   const [inv, setInv] = useState(propInvoice || null);
   const [loading, setLoading] = useState(!propInvoice);
   const [warehouse, setWarehouse] = useState(null);
@@ -451,7 +448,7 @@ export function InvoiceDetail({ invoice: propInvoice }) {
     if (id) loadData();
   }, [id, propInvoice]);
 
-    const handleMarkPaid = async (e) => {
+  const handleMarkPaid = async (e) => {
     if (e) e.preventDefault();
     if (!inv?.id) return;
     try {
@@ -513,6 +510,8 @@ export function InvoiceDetail({ invoice: propInvoice }) {
   const items = inv.items || [];
   const additionalCharges = inv.additionalCharges || [];
   const totalQty = items.reduce((s, it) => s + Number(it.quantity || it.requestedQuantity || 0), 0);
+  const distinctUnits = new Set(items.map((it) => it.unit || "CTN"));
+  const totalUnitSuffix = distinctUnits.size === 1 ? ` ${[...distinctUnits][0]}` : "";
   const itemsSubtotal = items.reduce((s, it) => s + Number(it.subtotal || 0), 0);
   const addlSubtotal = additionalCharges.reduce((s, c) => s + Number(c.amount || 0), 0);
   const preTaxSubtotal = +(itemsSubtotal + addlSubtotal).toFixed(2);
@@ -534,7 +533,6 @@ export function InvoiceDetail({ invoice: propInvoice }) {
 
   return (
     <div className="max-w-6xl mx-auto space-y-6 pb-16">
-      {/* Top Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-1.5 text-xs font-semibold tracking-wider text-zinc-400 uppercase">
@@ -551,7 +549,7 @@ export function InvoiceDetail({ invoice: propInvoice }) {
           <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium ${
             isPaid ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : "bg-amber-50 text-amber-700 border border-amber-200"
           }`}>
-            • {inv.status || "UNPAID"}
+            {inv.status || "UNPAID"}
           </span>
 
           {!isPaid && (
@@ -581,9 +579,7 @@ export function InvoiceDetail({ invoice: propInvoice }) {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
-        {/* Main Sheet */}
         <div className="lg:col-span-3 bg-white border border-zinc-300 rounded-lg shadow-sm overflow-hidden text-zinc-900 font-sans text-xs">
-          {/* Header Row */}
           <div className="grid grid-cols-1 sm:grid-cols-3 border-b border-zinc-300 p-4 gap-4 items-center">
             <div className="flex items-center gap-3 sm:col-span-2">
               <div className="w-16 h-16 bg-[#0a1128] text-white flex flex-col items-center justify-center rounded border border-zinc-800 shrink-0">
@@ -604,7 +600,6 @@ export function InvoiceDetail({ invoice: propInvoice }) {
             </div>
           </div>
 
-          {/* Bill To */}
           <div className="p-4 border-b border-zinc-300 bg-zinc-50/50">
             <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 block mb-0.5">BILL TO:</span>
             <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1">
@@ -613,11 +608,10 @@ export function InvoiceDetail({ invoice: propInvoice }) {
             </div>
             <p className="text-xs text-zinc-600 mt-0.5 whitespace-pre-line">{cust.address || "—"}</p>
             <p className="text-[11px] font-medium text-zinc-700 mt-1">
-              GSTIN: {custGst} &nbsp;|&nbsp; PAN: {custPan} &nbsp;|&nbsp; Phone: {cust.businessPhone || cust.phone || "8449807302"}
+              GSTIN: {custGst}  |  PAN: {custPan}  |  Phone: {cust.businessPhone || cust.phone || "8449807302"}
             </p>
           </div>
 
-          {/* Meta blue strip */}
           <div className="grid grid-cols-2 sm:grid-cols-5 bg-[#38bdf8] text-zinc-950 text-[11px] font-bold border-b border-zinc-300 text-center divide-x divide-sky-300">
             <div className="p-2">Invoice No<div className="font-normal text-xs">{inv.invoiceNumber}</div></div>
             <div className="p-2">To Messers<div className="font-normal text-xs truncate px-1">{cust.businessName || cust.name || "Relaince Jio"}</div></div>
@@ -626,7 +620,6 @@ export function InvoiceDetail({ invoice: propInvoice }) {
             <div className="p-2">Bill Date<div className="font-normal text-xs">{inv.dispatchDate ? new Date(inv.dispatchDate).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "—"}</div></div>
           </div>
 
-          {/* Table */}
           <div className="overflow-x-auto">
             <table className="w-full text-xs text-left border-collapse">
               <thead>
@@ -634,45 +627,68 @@ export function InvoiceDetail({ invoice: propInvoice }) {
                   <th className="p-2 border-r border-zinc-300">Product Name</th>
                   <th className="p-2 border-r border-zinc-300">Stock ID</th>
                   <th className="p-2 border-r border-zinc-300">Dispatch ID</th>
-                  <th className="p-2 border-r border-zinc-300 text-center">Cartons</th>
+                  <th className="p-2 border-r border-zinc-300">Dispatch Inv #</th>
+                  <th className="p-2 border-r border-zinc-300 text-center">Qty / Unit</th>
                   <th className="p-2 border-r border-zinc-300">Batch No</th>
                   <th className="p-2 border-r border-zinc-300 text-center">In Date</th>
                   <th className="p-2 border-r border-zinc-300 text-center">Out Date</th>
-                 <th className="p-2 border-r border-zinc-300 text-center">No of Week</th>
-<th className="p-2 border-r border-zinc-300 text-right">Rate / Week</th>
-<th className="p-2 text-right">Amount (INR)</th>
+                  <th className="p-2 border-r border-zinc-300 text-center">No of Week</th>
+                  <th className="p-2 border-r border-zinc-300 text-right">Rate / Week</th>
                   <th className="p-2 text-right">Amount (INR)</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-200">
-                {items.map((it, idx) => (
-                  <tr key={idx} className="hover:bg-zinc-50/50">
-                    <td className="p-2 border-r border-zinc-200 font-medium">{it.productName || "Item"}</td>
-                    <td className="p-2 border-r border-zinc-200 font-mono text-[11px]">{it.stockBusinessId || it.inventory?.businessId || "STK-000010"}</td>
-                    <td className="p-2 border-r border-zinc-200 font-mono text-[11px]">{it.dispatchBusinessId || inv.dispatchRequest?.businessId || "—"}</td>
-                    <td className="p-2 border-r border-zinc-200 text-center">{it.quantity || it.requestedQuantity || 0}</td>
-                    <td className="p-2 border-r border-zinc-200 font-mono text-[11px]">{it.batchNumber || "—"}</td>
-                    <td className="p-2 border-r border-zinc-200 text-center">{it.inDate ? new Date(it.inDate).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "—"}</td>
-                    <td className="p-2 border-r border-zinc-200 text-center">{it.dispatchDate ? new Date(it.dispatchDate).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "—"}</td>
-                   <td className="p-2 border-r border-zinc-200 text-center">{it.billableWeeks || 1}</td>
-<td className="p-2 border-r border-zinc-200 text-right font-mono">
-  ₹ {Number(it.rate ?? cust.perCartonPerDayRate ?? 0).toFixed(2)}
-</td>
-<td className="p-2 text-right font-medium">
-  ₹ {Number(it.subtotal || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
-</td>
-                  </tr>
-                ))}
+                {items.map((it, idx) => {
+                  const unit = it.unit || "CTN";
+                  const qty = it.quantity || it.requestedQuantity || 0;
+                  const dispInvNo =
+                    it.dispatchInvoiceNumber ||
+                    inv.dispatchRequest?.dispatchInvoiceNumber ||
+                    null;
 
-                {/* Total row for items */}
+                  return (
+                    <tr key={idx} className="hover:bg-zinc-50/50">
+                      <td className="p-2 border-r border-zinc-200 font-medium">{it.productName || "Item"}</td>
+                      <td className="p-2 border-r border-zinc-200 font-mono text-[11px]">{it.stockBusinessId || it.inventory?.businessId || "—"}</td>
+                      <td className="p-2 border-r border-zinc-200 font-mono text-[11px] font-semibold text-sky-800">
+                        {it.dispatchBusinessId || inv.dispatchRequest?.businessId || "—"}
+                      </td>
+                      <td className="p-2 border-r border-zinc-200 font-mono text-[11px]">
+                        {dispInvNo ? (
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 font-semibold">
+                            {dispInvNo}
+                          </span>
+                        ) : (
+                          <span className="text-zinc-400">—</span>
+                        )}
+                      </td>
+                      <td className="p-2 border-r border-zinc-200 text-center font-mono font-semibold whitespace-nowrap">
+                        {qty} <span className="text-zinc-500 font-normal text-[10px]">{unit}</span>
+                      </td>
+                      <td className="p-2 border-r border-zinc-200 font-mono text-[11px]">{it.batchNumber || "—"}</td>
+                      <td className="p-2 border-r border-zinc-200 text-center">{it.inDate ? new Date(it.inDate).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "—"}</td>
+                      <td className="p-2 border-r border-zinc-200 text-center">{it.dispatchDate ? new Date(it.dispatchDate).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "—"}</td>
+                      <td className="p-2 border-r border-zinc-200 text-center">{it.billableWeeks || 1}</td>
+                      <td className="p-2 border-r border-zinc-200 text-right font-mono">
+                        ₹ {Number(it.rate ?? cust.perCartonPerDayRate ?? 0).toFixed(2)}
+                      </td>
+                      <td className="p-2 text-right font-medium">
+                        ₹ {Number(it.subtotal || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                      </td>
+                    </tr>
+                  );
+                })}
+
                 <tr className="font-bold border-t border-zinc-300 bg-zinc-50">
-                  <td colSpan={3} className="p-2 border-r border-zinc-200">Total</td>
-                  <td className="p-2 border-r border-zinc-200 text-center">{totalQty}</td>
-                  <td colSpan={4} className="p-2 border-r border-zinc-200"></td>
+                  <td colSpan={4} className="p-2 border-r border-zinc-200">Total</td>
+                  <td className="p-2 border-r border-zinc-200 text-center font-mono">
+                    {totalQty}
+                    {totalUnitSuffix && <span className="text-zinc-500 font-normal text-[10px]">{totalUnitSuffix}</span>}
+                  </td>
+                  <td colSpan={5} className="p-2 border-r border-zinc-200"></td>
                   <td className="p-2 text-right">₹ {itemsSubtotal.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</td>
                 </tr>
 
-                {/* Consolidated Additional charges */}
                 {(() => {
                   const chargesMap = new Map();
                   for (const c of additionalCharges) {
@@ -681,7 +697,7 @@ export function InvoiceDetail({ invoice: propInvoice }) {
                   }
                   return Array.from(chargesMap.entries()).map(([name, amt], idx) => (
                     <tr key={"ac-" + idx} className="text-zinc-700">
-                      <td colSpan={8} className="p-2 border-r border-zinc-200 pl-4">
+                      <td colSpan={10} className="p-2 border-r border-zinc-200 pl-4">
                         <span className="font-medium text-zinc-900">{name}</span>
                       </td>
                       <td className="p-2 text-right font-medium">
@@ -692,29 +708,27 @@ export function InvoiceDetail({ invoice: propInvoice }) {
                 })()}
 
                 <tr className="font-bold border-t border-zinc-300">
-                  <td colSpan={8} className="p-2 border-r border-zinc-200">Amount (Pre-tax Subtotal)</td>
+                  <td colSpan={10} className="p-2 border-r border-zinc-200">Amount (Pre-tax Subtotal)</td>
                   <td className="p-2 text-right">₹ {preTaxSubtotal.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</td>
                 </tr>
 
                 <tr>
-                  <td colSpan={8} className="p-2 text-right border-r border-zinc-200 text-zinc-600">Including TAX: CGST ({halfGst}%)</td>
+                  <td colSpan={10} className="p-2 text-right border-r border-zinc-200 text-zinc-600">Including TAX: CGST ({halfGst}%)</td>
                   <td className="p-2 text-right text-zinc-700">₹ {halfGstAmount.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</td>
                 </tr>
                 <tr>
-                  <td colSpan={8} className="p-2 text-right border-r border-zinc-200 text-zinc-600">SGST ({halfGst}%)</td>
+                  <td colSpan={10} className="p-2 text-right border-r border-zinc-200 text-zinc-600">SGST ({halfGst}%)</td>
                   <td className="p-2 text-right text-zinc-700">₹ {halfGstAmount.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</td>
                 </tr>
               </tbody>
             </table>
           </div>
 
-          {/* Green Grand Total bar */}
           <div className="flex items-center justify-between bg-[#10b981] text-white px-4 py-3 font-bold text-sm">
             <span>GRAND TOTAL</span>
             <span>₹ {grandTotal.toLocaleString("en-IN", { minimumFractionDigits: 2 })} Rs</span>
           </div>
 
-          {/* Footer Terms & Signatory */}
           <div className="p-4 flex flex-col sm:flex-row justify-between items-end gap-6 text-[10px] text-zinc-500 bg-zinc-50/50">
             <div>
               <p className="font-bold text-zinc-700">Terms & Conditions:</p>
@@ -728,7 +742,6 @@ export function InvoiceDetail({ invoice: propInvoice }) {
           </div>
         </div>
 
-        {/* Right Payments Card */}
         <div className="space-y-4">
           <div className="bg-white border border-zinc-200 rounded-lg p-5 shadow-sm space-y-4">
             <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">PAYMENTS</span>
@@ -765,7 +778,8 @@ export function InvoiceDetail({ invoice: propInvoice }) {
             )}
           </div>
         </div>
-      </div>{/* Mark Invoice as Paid Modal */}
+      </div>
+
       {showPaidModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
           <div className="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 relative animate-in fade-in zoom-in-95 duration-150">

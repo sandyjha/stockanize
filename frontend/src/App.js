@@ -26,7 +26,7 @@ import CompanyMasterPage from "@/pages/warehouse/CompanyMasterPage";
 import ChargeMasterPage from '@/pages/warehouse/ChargeMasterPage';
 import { DispatchList, DispatchDetail } from '@/pages/warehouse/DispatchPages';
 import { InvoicesList, InvoiceDetail } from '@/pages/warehouse/InvoicePages';
-
+import ReportsPage from "@/pages/warehouse/ReportsPage";
 function RootRedirect() {
   const { user } = useAuth();
   if (!user) return <Navigate to="/admin/login" replace />;
@@ -83,6 +83,7 @@ export default function App() {
               <Route path="invoices" element={<InvoicesList />} />
               <Route path="invoices/:id" element={<InvoiceDetail />} />
               <Route path="profile" element={<ProfilePage />} />
+              <Route path="/warehouse/reports" element={<ReportsPage />} />
             </Route>
 
             <Route path="*" element={<Navigate to="/" replace />} />

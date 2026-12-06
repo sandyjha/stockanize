@@ -14,19 +14,57 @@ async function nextInvoiceNumber(tx) {
   return `${prefix}${String(count + 1).padStart(6, "0")}`;
 }
 
-function toPublic(d) {
+async function getProductUnitMap(warehouseId, productNames = []) {
+  const map = new Map();
+  const names = [...new Set(productNames.filter(Boolean))];
+  if (!warehouseId || names.length === 0) return map;
+
+  const masters = await prisma.productMaster.findMany({
+    where: {
+      warehouseId,
+      isDeleted: false,
+      name: { in: names },
+    },
+    select: { name: true, companyName: true, unit: true },
+  });
+
+  for (const pm of masters) {
+    if (!pm.unit) continue;
+    const nameKey = (pm.name || '').trim().toLowerCase();
+    const compKey = (pm.companyName || '').trim().toLowerCase();
+    if (compKey) map.set(`${nameKey}::${compKey}`, pm.unit);
+    if (!map.has(nameKey)) map.set(nameKey, pm.unit);
+  }
+  return map;
+}
+
+function resolveItemUnit(item, unitMap = new Map()) {
+  const nameKey = (item.productName || '').trim().toLowerCase();
+  const compKey = (item.inventory?.companyName || item.companyName || '').trim().toLowerCase();
+  return (
+    unitMap.get(`${nameKey}::${compKey}`) ||
+    unitMap.get(nameKey) ||
+    'CTN'
+  );
+}
+
+function toPublic(d, unitMap = new Map()) {
   if (!d) return null;
   const mappedItems = d.items
-    ? d.items.map((i) => ({
-        id: i.id,
-        inventoryId: i.inventoryId,
-        productName: i.productName,
-        batchNumber: i.batchNumber,
-        requestedQuantity: i.requestedQuantity,
-        inDate: i.inventory?.inDate || null,
-        inventory: i.inventory || null,
-        stockBusinessId: i.inventory?.businessId || i.stockBusinessId || null,
-      }))
+    ? d.items.map((i) => {
+        const unit = resolveItemUnit(i, unitMap);
+        return {
+          id: i.id,
+          inventoryId: i.inventoryId,
+          productName: i.productName,
+          batchNumber: i.batchNumber,
+          requestedQuantity: i.requestedQuantity,
+          unit,
+          inDate: i.inventory?.inDate || null,
+          inventory: i.inventory ? { ...i.inventory, unit } : null,
+          stockBusinessId: i.inventory?.businessId || i.stockBusinessId || null,
+        };
+      })
     : [];
 
   return {
@@ -181,14 +219,14 @@ async function createByCustomer(customerId, warehouseId, data) {
         },
       });
     }
-  
+
     return dr;
   });
- const result = await getById(warehouseId, created.id);
-emitSyncEvent({ warehouseId, customerId, entity: 'DISPATCH', action: 'CREATED', recordId: created.id });
-emitSyncEvent({ warehouseId, customerId, entity: 'INVENTORY', action: 'UPDATED', recordId: created.id });
-return result;
-  return getById(warehouseId, created.id);
+
+  const result = await getById(warehouseId, created.id);
+  emitSyncEvent({ warehouseId, customerId, entity: 'DISPATCH', action: 'CREATED', recordId: created.id });
+  emitSyncEvent({ warehouseId, customerId, entity: 'INVENTORY', action: 'UPDATED', recordId: created.id });
+  return result;
 }
 
 async function updateByCustomer(customerId, warehouseId, id, data) {
@@ -263,10 +301,10 @@ async function updateByCustomer(customerId, warehouseId, id, data) {
   } else {
     await prisma.dispatchRequest.update({ where: { id }, data: updates });
   }
-const result = await getById(warehouseId, id);
-emitSyncEvent({ warehouseId, customerId, entity: 'DISPATCH', action: 'UPDATED', recordId: id });
-return result;
-  return getById(warehouseId, id);
+
+  const result = await getById(warehouseId, id);
+  emitSyncEvent({ warehouseId, customerId, entity: 'DISPATCH', action: 'UPDATED', recordId: id });
+  return result;
 }
 
 async function cancelByCustomer(customerId, warehouseId, id, reason) {
@@ -302,11 +340,11 @@ async function cancelByCustomer(customerId, warehouseId, id, reason) {
       });
     }
   });
-const result = await getById(warehouseId, id);
-emitSyncEvent({ warehouseId, customerId, entity: 'DISPATCH', action: 'CANCELLED', recordId: id });
-emitSyncEvent({ warehouseId, customerId, entity: 'INVENTORY', action: 'UPDATED', recordId: id });
-return result;
-  return getById(warehouseId, id);
+
+  const result = await getById(warehouseId, id);
+  emitSyncEvent({ warehouseId, customerId, entity: 'DISPATCH', action: 'CANCELLED', recordId: id });
+  emitSyncEvent({ warehouseId, customerId, entity: 'INVENTORY', action: 'UPDATED', recordId: id });
+  return result;
 }
 
 async function cancelByWarehouse(warehouseId, id, actor, reason) {
@@ -358,11 +396,11 @@ async function cancelByWarehouse(warehouseId, id, actor, reason) {
       }
     }
   });
-const result = await getById(warehouseId, id);
-emitSyncEvent({ warehouseId, customerId: result.customerId, entity: 'DISPATCH', action: 'CANCELLED', recordId: id });
-emitSyncEvent({ warehouseId, customerId: result.customerId, entity: 'INVENTORY', action: 'UPDATED', recordId: id });
-return result;
-  return getById(warehouseId, id);
+
+  const result = await getById(warehouseId, id);
+  emitSyncEvent({ warehouseId, customerId: result.customerId, entity: 'DISPATCH', action: 'CANCELLED', recordId: id });
+  emitSyncEvent({ warehouseId, customerId: result.customerId, entity: 'INVENTORY', action: 'UPDATED', recordId: id });
+  return result;
 }
 
 async function approve(warehouseId, id, actor) {
@@ -404,10 +442,10 @@ async function approve(warehouseId, id, actor) {
       });
     }
   });
+
   const result = await getById(warehouseId, id);
-emitSyncEvent({ warehouseId, customerId: result.customerId, entity: 'DISPATCH', action: 'APPROVED', recordId: id });
-return result;
-  return getById(warehouseId, id);
+  emitSyncEvent({ warehouseId, customerId: result.customerId, entity: 'DISPATCH', action: 'APPROVED', recordId: id });
+  return result;
 }
 
 async function reject(warehouseId, id, actor, reason) {
@@ -441,11 +479,11 @@ async function reject(warehouseId, id, actor, reason) {
       });
     }
   });
-const result = await getById(warehouseId, id);
-emitSyncEvent({ warehouseId, customerId: result.customerId, entity: 'DISPATCH', action: 'REJECTED', recordId: id });
-emitSyncEvent({ warehouseId, customerId: result.customerId, entity: 'INVENTORY', action: 'UPDATED', recordId: id });
-return result;
-  return getById(warehouseId, id);
+
+  const result = await getById(warehouseId, id);
+  emitSyncEvent({ warehouseId, customerId: result.customerId, entity: 'DISPATCH', action: 'REJECTED', recordId: id });
+  emitSyncEvent({ warehouseId, customerId: result.customerId, entity: 'INVENTORY', action: 'UPDATED', recordId: id });
+  return result;
 }
 
 async function complete(warehouseId, id, actor, data = {}) {
@@ -600,12 +638,12 @@ async function complete(warehouseId, id, actor, data = {}) {
       },
     });
   });
-const result = await getById(warehouseId, id);
-emitSyncEvent({ warehouseId, customerId: result.customerId, entity: 'DISPATCH', action: 'DISPATCHED', recordId: id });
-emitSyncEvent({ warehouseId, customerId: result.customerId, entity: 'INVENTORY', action: 'UPDATED', recordId: id });
-emitSyncEvent({ warehouseId, customerId: result.customerId, entity: 'INVOICE', action: 'CREATED', recordId: result.invoiceId || id });
-return result;
-  return getById(warehouseId, id);
+
+  const result = await getById(warehouseId, id);
+  emitSyncEvent({ warehouseId, customerId: result.customerId, entity: 'DISPATCH', action: 'DISPATCHED', recordId: id });
+  emitSyncEvent({ warehouseId, customerId: result.customerId, entity: 'INVENTORY', action: 'UPDATED', recordId: id });
+  emitSyncEvent({ warehouseId, customerId: result.customerId, entity: 'INVOICE', action: 'CREATED', recordId: result.invoiceId || id });
+  return result;
 }
 
 async function getById(warehouseId, id) {
@@ -614,7 +652,11 @@ async function getById(warehouseId, id) {
     include: { items: { include: { inventory: true } }, customer: true, invoice: true },
   });
   if (!d) throw ApiError.notFound('Dispatch request not found');
-  const pub = toPublic(d);
+  const unitMap = await getProductUnitMap(
+    d.warehouseId,
+    (d.items || []).map((i) => i.productName)
+  );
+  const pub = toPublic(d, unitMap);
 
   if (d.status === 'DISPATCHED' && (!pub.invoice || !pub.invoiceNumber) && d.dispatchDate) {
     const dayStart = new Date(Date.UTC(d.dispatchDate.getUTCFullYear(), d.dispatchDate.getUTCMonth(), d.dispatchDate.getUTCDate()));
@@ -683,7 +725,11 @@ async function list(warehouseId, { where = {}, skip = 0, take = 50, orderBy } = 
     }),
     prisma.dispatchRequest.count({ where: finalWhere }),
   ]);
-  return { items: items.map(toPublic), total };
+  const unitMap = await getProductUnitMap(
+    warehouseId,
+    items.flatMap((d) => (d.items || []).map((i) => i.productName))
+  );
+  return { items: items.map((d) => toPublic(d, unitMap)), total };
 }
 
 async function listForCustomer(customerId, { where = {}, skip = 0, take = 50, orderBy } = {}) {
@@ -701,7 +747,16 @@ async function listForCustomer(customerId, { where = {}, skip = 0, take = 50, or
     }),
     prisma.dispatchRequest.count({ where: finalWhere }),
   ]);
-  return { items: items.map(toPublic), total };
+  const warehouseIds = [...new Set(items.map((d) => d.warehouseId).filter(Boolean))];
+  const unitMap = new Map();
+  for (const wId of warehouseIds) {
+    const subMap = await getProductUnitMap(
+      wId,
+      items.filter((d) => d.warehouseId === wId).flatMap((d) => (d.items || []).map((i) => i.productName))
+    );
+    for (const [k, v] of subMap.entries()) unitMap.set(k, v);
+  }
+  return { items: items.map((d) => toPublic(d, unitMap)), total };
 }
 
 async function getCustomerDispatchesGrouped(customerId, { tab, page = 1, limit = 50 } = {}) {
@@ -714,13 +769,27 @@ async function getCustomerDispatchesGrouped(customerId, { tab, page = 1, limit =
     invoice: true,
   };
 
+  const buildMergedUnitMap = async (dispatches) => {
+    const warehouseIds = [...new Set(dispatches.map((d) => d.warehouseId).filter(Boolean))];
+    const unitMap = new Map();
+    for (const wId of warehouseIds) {
+      const subMap = await getProductUnitMap(
+        wId,
+        dispatches.filter((d) => d.warehouseId === wId).flatMap((d) => (d.items || []).map((i) => i.productName))
+      );
+      for (const [k, v] of subMap.entries()) unitMap.set(k, v);
+    }
+    return unitMap;
+  };
+
   if (tab === 'ongoing') {
     const where = { customerId, isDeleted: false, status: { in: ongoingStatuses } };
     const [items, total] = await Promise.all([
       prisma.dispatchRequest.findMany({ where, skip, take: limit, orderBy: { createdAt: 'desc' }, include }),
       prisma.dispatchRequest.count({ where }),
     ]);
-    return { ongoing: items.map(toPublic), total };
+    const unitMap = await buildMergedUnitMap(items);
+    return { ongoing: items.map((d) => toPublic(d, unitMap)), total };
   }
 
   if (tab === 'past') {
@@ -729,7 +798,8 @@ async function getCustomerDispatchesGrouped(customerId, { tab, page = 1, limit =
       prisma.dispatchRequest.findMany({ where, skip, take: limit, orderBy: { createdAt: 'desc' }, include }),
       prisma.dispatchRequest.count({ where }),
     ]);
-    return { past: items.map(toPublic), total };
+    const unitMap = await buildMergedUnitMap(items);
+    return { past: items.map((d) => toPublic(d, unitMap)), total };
   }
 
   const [ongoingItems, pastItems] = await Promise.all([
@@ -747,9 +817,11 @@ async function getCustomerDispatchesGrouped(customerId, { tab, page = 1, limit =
     }),
   ]);
 
+  const unitMap = await buildMergedUnitMap([...ongoingItems, ...pastItems]);
+
   return {
-    ongoing: ongoingItems.map(toPublic),
-    past: pastItems.map(toPublic),
+    ongoing: ongoingItems.map((d) => toPublic(d, unitMap)),
+    past: pastItems.map((d) => toPublic(d, unitMap)),
   };
 }
 

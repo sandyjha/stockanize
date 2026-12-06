@@ -5,8 +5,47 @@ const { sendEmail } = require('./mailer.service');
 const { notifyCustomerUsers } = require('./fcm.service');
 const { emitSyncEvent } = require('../realtime/socket');
 
+function resolveUnit(inv, unitMap = new Map()) {
+  const nameKey = (inv.productName || '').trim().toLowerCase();
+  const compKey = (inv.companyName || '').trim().toLowerCase();
+  return (
+    unitMap.get(`${nameKey}::${compKey}`) ||
+    unitMap.get(nameKey) ||
+    'CTN'
+  );
+}
 
-function toPublic(inv, customerMap = new Map(), ongoingMap = new Map()) {
+async function getProductUnitMap(warehouseId, items) {
+  const map = new Map();
+  if (!warehouseId || !items || items.length === 0) return map;
+
+  const productNames = [...new Set(items.map((i) => i.productName).filter(Boolean))];
+  if (productNames.length === 0) return map;
+
+  const masters = await prisma.productMaster.findMany({
+    where: {
+      warehouseId,
+      isDeleted: false,
+      name: { in: productNames },
+    },
+    select: { name: true, companyName: true, unit: true },
+  });
+
+  for (const pm of masters) {
+    if (!pm.unit) continue;
+    const nameKey = (pm.name || '').trim().toLowerCase();
+    const compKey = (pm.companyName || '').trim().toLowerCase();
+    if (compKey) {
+      map.set(`${nameKey}::${compKey}`, pm.unit);
+    }
+    if (!map.has(nameKey)) {
+      map.set(nameKey, pm.unit);
+    }
+  }
+  return map;
+}
+
+function toPublic(inv, customerMap = new Map(), ongoingMap = new Map(), unitMap = new Map()) {
   if (!inv) return null;
   const cust = inv.customer || (inv.customerId ? customerMap.get(inv.customerId) : null);
   const ongoingRequestedQuantity = ongoingMap.get(inv.id) || 0;
@@ -28,6 +67,7 @@ function toPublic(inv, customerMap = new Map(), ongoingMap = new Map()) {
     productName: inv.productName,
     companyName: inv.companyName,
     batchNumber: inv.batchNumber,
+    unit: resolveUnit(inv, unitMap),
     cartonQuantity: inv.cartonQuantity,
     availableQuantity: inv.availableQuantity,
     ongoingRequestedQuantity,
@@ -89,7 +129,7 @@ async function create(warehouseId, data, actor) {
         companyName: data.companyName,
         batchNumber: data.batchNumber,
         cartonQuantity: data.cartonQuantity,
-        availableQuantity: 0, // Customer approval ke baad live hoga
+        availableQuantity: 0,
         approvalStatus: 'PENDING_APPROVAL',
         inDate: data.inDate,
         createdBy: actor ? actor.id : null,
@@ -108,7 +148,9 @@ async function create(warehouseId, data, actor) {
     return created;
   });
 
-  // Send Email + FCM + In-App Notification (best-effort, non-blocking)
+  const unitMap = await getProductUnitMap(warehouseId, [inv]);
+  const unitLabel = resolveUnit(inv, unitMap);
+
   if (inv.customerId) {
     (async () => {
       try {
@@ -122,7 +164,7 @@ async function create(warehouseId, data, actor) {
           warehouseId,
           type: 'STOCK_ADDED_APPROVAL',
           title: 'New Stock Approval Required',
-          body: `${inv.cartonQuantity} cartons of ${inv.productName} (Batch: ${inv.batchNumber}) added by ${customer?.warehouse?.name || 'warehouse'}. Tap to review & approve.`,
+          body: `${inv.cartonQuantity} ${unitLabel} of ${inv.productName} (Batch: ${inv.batchNumber}) added by ${customer?.warehouse?.name || 'warehouse'}. Tap to review & approve.`,
           referenceId: inv.id,
         });
 
@@ -138,7 +180,7 @@ async function create(warehouseId, data, actor) {
                 <tr><td style="padding:6px 12px;border:1px solid #ddd"><strong>Product</strong></td><td style="padding:6px 12px;border:1px solid #ddd">${inv.productName}</td></tr>
                 <tr><td style="padding:6px 12px;border:1px solid #ddd"><strong>Company</strong></td><td style="padding:6px 12px;border:1px solid #ddd">${inv.companyName}</td></tr>
                 <tr><td style="padding:6px 12px;border:1px solid #ddd"><strong>Batch #</strong></td><td style="padding:6px 12px;border:1px solid #ddd">${inv.batchNumber}</td></tr>
-                <tr><td style="padding:6px 12px;border:1px solid #ddd"><strong>Quantity</strong></td><td style="padding:6px 12px;border:1px solid #ddd">${inv.cartonQuantity} cartons</td></tr>
+                <tr><td style="padding:6px 12px;border:1px solid #ddd"><strong>Quantity</strong></td><td style="padding:6px 12px;border:1px solid #ddd">${inv.cartonQuantity} ${unitLabel}</td></tr>
                 <tr><td style="padding:6px 12px;border:1px solid #ddd"><strong>In Date</strong></td><td style="padding:6px 12px;border:1px solid #ddd">${new Date(inv.inDate).toDateString()}</td></tr>
               </table>
               <p style="margin-top:16px">Please open your Stockanize Client App to approve or reject this entry.</p>
@@ -148,7 +190,7 @@ async function create(warehouseId, data, actor) {
             to: customer.businessEmail,
             subject,
             html,
-            text: `Stock ${inv.businessId}: ${inv.productName} (${inv.cartonQuantity} cartons) is pending your approval.`,
+            text: `Stock ${inv.businessId}: ${inv.productName} (${inv.cartonQuantity} ${unitLabel}) is pending your approval.`,
           });
         }
       } catch (e) {
@@ -156,14 +198,14 @@ async function create(warehouseId, data, actor) {
       }
     })();
   }
-emitSyncEvent({
-  warehouseId,
-  customerId: inv.customerId,
-  entity: 'INVENTORY',
-  action: 'CREATED',
-  recordId: inv.id,
-});
-  return toPublic(inv);
+  emitSyncEvent({
+    warehouseId,
+    customerId: inv.customerId,
+    entity: 'INVENTORY',
+    action: 'CREATED',
+    recordId: inv.id,
+  });
+  return toPublic(inv, new Map(), new Map(), unitMap);
 }
 
 async function update(warehouseId, id, data, actor) {
@@ -177,15 +219,18 @@ async function update(warehouseId, id, data, actor) {
     where: { id },
     data: { ...data, updatedBy: actor ? actor.id : null },
   });
-  const ongoingMap = await getOngoingRequestedMap([id]);
+  const [ongoingMap, unitMap] = await Promise.all([
+    getOngoingRequestedMap([id]),
+    getProductUnitMap(warehouseId, [updated]),
+  ]);
   emitSyncEvent({
-  warehouseId,
-  customerId: updated.customerId,
-  entity: 'INVENTORY',
-  action: 'UPDATED',
-  recordId: updated.id,
-});
-  return toPublic(updated, new Map(), ongoingMap);
+    warehouseId,
+    customerId: updated.customerId,
+    entity: 'INVENTORY',
+    action: 'UPDATED',
+    recordId: updated.id,
+  });
+  return toPublic(updated, new Map(), ongoingMap, unitMap);
 }
 
 async function adjust(warehouseId, id, quantity, type, reason, actor) {
@@ -211,7 +256,7 @@ async function adjust(warehouseId, id, quantity, type, reason, actor) {
       ? existing.cartonQuantity + quantity
       : existing.cartonQuantity - quantity;
 
-  if (newCartonQuantity < 0) throw ApiError.badRequest('Insufficient total carton quantity');
+  if (newCartonQuantity < 0) throw ApiError.badRequest('Insufficient total quantity');
 
   const updated = await prisma.$transaction(async (tx) => {
     const upd = await tx.inventory.update({
@@ -236,15 +281,18 @@ async function adjust(warehouseId, id, quantity, type, reason, actor) {
     return upd;
   });
 
-  const ongoingMap = await getOngoingRequestedMap([id]);
+  const [ongoingMap, unitMap] = await Promise.all([
+    getOngoingRequestedMap([id]),
+    getProductUnitMap(warehouseId, [updated]),
+  ]);
   emitSyncEvent({
-  warehouseId,
-  customerId: updated.customerId,
-  entity: 'INVENTORY',
-  action: 'ADJUSTED',
-  recordId: updated.id,
-});
-  return toPublic(updated, new Map(), ongoingMap);
+    warehouseId,
+    customerId: updated.customerId,
+    entity: 'INVENTORY',
+    action: 'ADJUSTED',
+    recordId: updated.id,
+  });
+  return toPublic(updated, new Map(), ongoingMap, unitMap);
 }
 
 async function softDelete(warehouseId, id, actor) {
@@ -259,12 +307,12 @@ async function softDelete(warehouseId, id, actor) {
     },
   });
   emitSyncEvent({
-  warehouseId,
-  customerId: existing.customerId,
-  entity: 'INVENTORY',
-  action: 'DELETED',
-  recordId: id,
-});
+    warehouseId,
+    customerId: existing.customerId,
+    entity: 'INVENTORY',
+    action: 'DELETED',
+    recordId: id,
+  });
   return { id, deleted: true };
 }
 
@@ -278,7 +326,7 @@ async function list(warehouseId, { where, skip, take, orderBy }) {
   const customerIds = [...new Set(items.map((i) => i.customerId).filter(Boolean))];
   const inventoryIds = items.map((i) => i.id);
 
-  const [customers, ongoingMap] = await Promise.all([
+  const [customers, ongoingMap, unitMap] = await Promise.all([
     customerIds.length > 0
       ? prisma.customer.findMany({
           where: { id: { in: customerIds } },
@@ -286,13 +334,14 @@ async function list(warehouseId, { where, skip, take, orderBy }) {
         })
       : Promise.resolve([]),
     getOngoingRequestedMap(inventoryIds),
+    getProductUnitMap(warehouseId, items),
   ]);
 
   const customerMap = new Map();
   for (const c of customers) customerMap.set(c.id, c);
 
   return {
-    items: items.map((i) => toPublic(i, customerMap, ongoingMap)),
+    items: items.map((i) => toPublic(i, customerMap, ongoingMap, unitMap)),
     total,
   };
 }
@@ -336,8 +385,11 @@ async function getById(warehouseId, id) {
     };
   });
 
-  const ongoingMap = await getOngoingRequestedMap([id]);
-  return { ...toPublic(inv, new Map(), ongoingMap), transactions: enrichedTransactions };
+  const [ongoingMap, unitMap] = await Promise.all([
+    getOngoingRequestedMap([id]),
+    getProductUnitMap(warehouseId, [inv]),
+  ]);
+  return { ...toPublic(inv, new Map(), ongoingMap, unitMap), transactions: enrichedTransactions };
 }
 
 // ================= CLIENT APPROVAL WORKFLOW =================
@@ -355,7 +407,14 @@ async function listPendingForCustomer(customerId) {
     orderBy: { createdAt: 'desc' },
   });
   const ongoingMap = await getOngoingRequestedMap(items.map((i) => i.id));
-  return items.map((i) => toPublic(i, new Map(), ongoingMap));
+  const warehouseIds = [...new Set(items.map((i) => i.warehouseId).filter(Boolean))];
+  const unitMap = new Map();
+  for (const wId of warehouseIds) {
+    const wItems = items.filter((i) => i.warehouseId === wId);
+    const subMap = await getProductUnitMap(wId, wItems);
+    for (const [k, v] of subMap.entries()) unitMap.set(k, v);
+  }
+  return items.map((i) => toPublic(i, new Map(), ongoingMap, unitMap));
 }
 
 async function approveByCustomer(customerId, id, actor) {
@@ -372,7 +431,7 @@ async function approveByCustomer(customerId, id, actor) {
       where: { id },
       data: {
         approvalStatus: 'APPROVED',
-        availableQuantity: inv.cartonQuantity, // Ab stock live/dispatchable ho gaya
+        availableQuantity: inv.cartonQuantity,
         approvedBy: actor ? actor.id : null,
         approvedAt: new Date(),
         updatedBy: actor ? actor.id : null,
@@ -391,13 +450,13 @@ async function approveByCustomer(customerId, id, actor) {
 
     return approved;
   });
-emitSyncEvent({
-  warehouseId: updated.warehouseId,
-  customerId,
-  entity: 'INVENTORY',
-  action: 'APPROVED',
-  recordId: updated.id,
-});
+  emitSyncEvent({
+    warehouseId: updated.warehouseId,
+    customerId,
+    entity: 'INVENTORY',
+    action: 'APPROVED',
+    recordId: updated.id,
+  });
   return toPublic(updated);
 }
 
@@ -420,13 +479,13 @@ async function rejectByCustomer(customerId, id, rejectionReason, actor) {
       updatedBy: actor ? actor.id : null,
     },
   });
-emitSyncEvent({
-  warehouseId: rejected.warehouseId,
-  customerId,
-  entity: 'INVENTORY',
-  action: 'REJECTED',
-  recordId: rejected.id,
-});
+  emitSyncEvent({
+    warehouseId: rejected.warehouseId,
+    customerId,
+    entity: 'INVENTORY',
+    action: 'REJECTED',
+    recordId: rejected.id,
+  });
   return toPublic(rejected);
 }
 

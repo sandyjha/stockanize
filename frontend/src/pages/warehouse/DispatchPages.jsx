@@ -4,6 +4,11 @@ import { Link, useParams } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, X } from "lucide-react";
 import API from "@/lib/api";
+import DatePeriodFilterBar, {
+  DATE_PERIOD_OPTIONS,
+  matchesDatePeriod,
+  parseLocalDate,
+} from "@/components/DatePeriodFilterBar";
 
 const STATUS_TABS = ["All", "Pending", "Approved", "Dispatched", "Rejected", "Cancelled"];
 
@@ -34,6 +39,8 @@ function StatusBadge({ status }) {
 
 export function DispatchList() {
   const [activeTab, setActiveTab] = useState("Pending");
+  const [selectedPeriod, setSelectedPeriod] = useState("ALL");
+  const [selectedYear, setSelectedYear] = useState(() => new Date().getFullYear());
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [appliedDateRange, setAppliedDateRange] = useState({ from: "", to: "" });
@@ -68,15 +75,14 @@ export function DispatchList() {
     return Array.from(map.entries()).map(([id, name]) => ({ id, name }));
   }, [customers, dispatches]);
 
-  const filteredItems = useMemo(() => {
+  // Filtered by Customer & Search first (used to calculate live counts per period chip)
+  const customerAndSearchFiltered = useMemo(() => {
     return (dispatches || []).filter((d) => {
-      // 1. Customer dropdown filter
       if (selectedCustomerId) {
         const dCustId = d.customerId || d.customer?.id || d.customer?._id;
         if (dCustId !== selectedCustomerId) return false;
       }
 
-      // 2. Search query filter
       if (searchTerm && searchTerm.trim()) {
         const q = searchTerm.toLowerCase().trim();
         const dId = String(d.businessId || d.dispatchId || d.id || "").toLowerCase();
@@ -97,26 +103,59 @@ export function DispatchList() {
         }
       }
 
-      // 3. Status tab filter
-      if (activeTab && activeTab.toLowerCase() !== "all") {
-        if ((d.status || "").toLowerCase() !== activeTab.toLowerCase()) return false;
+      return true;
+    });
+  }, [dispatches, searchTerm, selectedCustomerId]);
+
+  // Live counts for every period chip (respecting active status tab, customer & search)
+  const periodCounts = useMemo(() => {
+    const statusScoped = (!activeTab || activeTab.toLowerCase() === "all")
+      ? customerAndSearchFiltered
+      : customerAndSearchFiltered.filter((d) => (d.status || "").toLowerCase() === activeTab.toLowerCase());
+
+    const map = {};
+    DATE_PERIOD_OPTIONS.forEach((opt) => {
+      map[opt.key] = statusScoped.filter((d) =>
+        matchesDatePeriod(d.requestedAt || d.createdAt, opt.key, selectedYear)
+      ).length;
+    });
+    return map;
+  }, [customerAndSearchFiltered, activeTab, selectedYear]);
+
+  // Base filtered by Customer, Search, Period Chip & Custom Date Range (used for status tab counts)
+  const baseFilteredItems = useMemo(() => {
+    return customerAndSearchFiltered.filter((d) => {
+      const targetDate = d.requestedAt || d.createdAt;
+
+      if (!matchesDatePeriod(targetDate, selectedPeriod, selectedYear)) {
+        return false;
       }
 
-      // 4. Date range filter
       if (appliedDateRange.from) {
-        const itemDate = new Date(d.requestedAt || d.createdAt || d.dispatchedAt || d.dispatchDate);
-        if (itemDate < new Date(appliedDateRange.from)) return false;
+        const itemDate = parseLocalDate(targetDate);
+        const fromDt = parseLocalDate(appliedDateRange.from);
+        if (!itemDate || !fromDt) return false;
+        const fromStart = new Date(fromDt.getFullYear(), fromDt.getMonth(), fromDt.getDate(), 0, 0, 0, 0);
+        if (itemDate < fromStart) return false;
       }
       if (appliedDateRange.to) {
-        const itemDate = new Date(d.requestedAt || d.createdAt || d.dispatchedAt || d.dispatchDate);
-        const toEnd = new Date(appliedDateRange.to);
-        toEnd.setHours(23, 59, 59, 999);
+        const itemDate = parseLocalDate(targetDate);
+        const toDt = parseLocalDate(appliedDateRange.to);
+        if (!itemDate || !toDt) return false;
+        const toEnd = new Date(toDt.getFullYear(), toDt.getMonth(), toDt.getDate(), 23, 59, 59, 999);
         if (itemDate > toEnd) return false;
       }
 
       return true;
     });
-  }, [dispatches, searchTerm, selectedCustomerId, activeTab, appliedDateRange]);
+  }, [customerAndSearchFiltered, selectedPeriod, selectedYear, appliedDateRange]);
+
+  const filteredItems = useMemo(() => {
+    if (!activeTab || activeTab.toLowerCase() === "all") return baseFilteredItems;
+    return baseFilteredItems.filter(
+      (d) => (d.status || "").toLowerCase() === activeTab.toLowerCase()
+    );
+  }, [baseFilteredItems, activeTab]);
 
   const allSelected = filteredItems.length > 0 && filteredItems.every((d) => selected[d.id]);
 
@@ -131,6 +170,7 @@ export function DispatchList() {
   };
 
   const handleApplyDate = () => {
+    setSelectedPeriod("ALL");
     setAppliedDateRange({ from: dateFrom, to: dateTo });
   };
 
@@ -142,7 +182,6 @@ export function DispatchList() {
 
   return (
     <div className="space-y-6 pb-12">
-      {/* Header */}
       <div>
         <h1 className="text-3xl font-extrabold text-zinc-950 tracking-tight">Dispatch requests</h1>
         <p className="text-sm text-zinc-500 mt-1">
@@ -150,8 +189,31 @@ export function DispatchList() {
         </p>
       </div>
 
-      {/* Search and Customer Dropdown Bar */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 pt-2">
+      {/* Period Filter Chip Strip with Counts & Active Date Range */}
+      <div className="pt-1">
+        <DatePeriodFilterBar
+          selectedPeriod={selectedPeriod}
+          selectedYear={selectedYear}
+          counts={periodCounts}
+          onPeriodChange={(period) => {
+            setSelectedPeriod(period);
+            if (period !== "ALL") {
+              setDateFrom("");
+              setDateTo("");
+              setAppliedDateRange({ from: "", to: "" });
+            }
+          }}
+          onYearChange={(yr) => {
+            setSelectedYear(yr);
+            setSelectedPeriod("YEARLY");
+            setDateFrom("");
+            setDateTo("");
+            setAppliedDateRange({ from: "", to: "" });
+          }}
+        />
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
         <div className="relative">
           <input
             type="text"
@@ -191,16 +253,13 @@ export function DispatchList() {
         </div>
       </div>
 
-      {/* Filter Row: Tabs & Date Pickers */}
       <div className="flex flex-wrap items-end justify-between gap-4 pt-1 pb-1">
-        {/* Status Pills */}
         <div className="flex items-center gap-1 bg-zinc-100/80 p-1 rounded-xl border border-zinc-200">
           {STATUS_TABS.map((tab) => {
             const tabKey = tab.toUpperCase();
-            const rawList = Array.isArray(dispatches) ? dispatches : [];
             const count = tabKey === "ALL"
-              ? rawList.length
-              : rawList.filter((item) => (item.status || "").toUpperCase() === tabKey).length;
+              ? baseFilteredItems.length
+              : baseFilteredItems.filter((item) => (item.status || "").toUpperCase() === tabKey).length;
             return (
               <button
                 key={tab}
@@ -217,7 +276,6 @@ export function DispatchList() {
           })}
         </div>
 
-        {/* Date Filter Controls */}
         <div className="flex items-center gap-3">
           <div>
             <label className="block text-[10px] font-mono tracking-wider text-zinc-400 uppercase mb-1">
@@ -263,7 +321,6 @@ export function DispatchList() {
         </div>
       </div>
 
-      {/* Table Container */}
       <div className="rounded-xl border border-zinc-200 bg-white overflow-hidden shadow-sm">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs whitespace-nowrap">
@@ -308,7 +365,13 @@ export function DispatchList() {
                   const cust = customers.find((c) => c.id === d.customerId);
                   const custName = d.customer?.businessName || cust?.businessName || d.customerName || "Customer";
                   const mergedProductDisplay = Array.isArray(d.items) && d.items.length > 0
-                    ? d.items.map((i) => `${i.productName || i.product_name || "Item"} (${i.requestedQuantity || i.requested_quantity || 0} QTY)`).join(", ")
+                    ? d.items
+                        .map((i) => {
+                          const qty = i.requestedQuantity || i.requested_quantity || 0;
+                          const unit = i.unit || i.inventory?.unit || "CTN";
+                          return `${i.productName || i.product_name || "Item"} (${qty} ${unit})`;
+                        })
+                        .join(", ")
                     : "—";
                   const dispatchInvNo = d.dispatchInvoiceNumber || d.dispatchInvNo || null;
                   const isDispatched = String(d.status).toUpperCase() === "DISPATCHED";
@@ -478,7 +541,6 @@ export function DispatchDetail() {
 
   return (
     <div className="space-y-6">
-      {/* Top Breadcrumb & Actions Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <Link
@@ -498,7 +560,6 @@ export function DispatchDetail() {
           </p>
         </div>
 
-        {/* Workflow Actions */}
         <div className="flex items-center gap-2">
           {d.status === "PENDING" && (
             <>
@@ -534,7 +595,6 @@ export function DispatchDetail() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-        {/* Left Column: Items & Customer Details */}
         <div className="lg:col-span-2 space-y-6">
           <div className="bg-white border border-zinc-200 rounded-xl p-5 shadow-sm">
             <h2 className="text-[11px] font-mono tracking-wider text-zinc-400 uppercase font-semibold mb-3">
@@ -582,34 +642,44 @@ export function DispatchDetail() {
                     <th className="pb-3 font-semibold">PRODUCT NAME</th>
                     <th className="pb-3 font-semibold">BATCH / LOT #</th>
                     <th className="pb-3 font-semibold">IN DATE</th>
+                    <th className="pb-3 font-semibold">UNIT</th>
                     <th className="pb-3 font-semibold text-right">REQUESTED QTY</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-50">
                   {items.length === 0 ? (
                     <tr>
-                      <td colSpan="5" className="py-6 text-center text-zinc-400">
+                      <td colSpan="6" className="py-6 text-center text-zinc-400">
                         No items found in this dispatch request.
                       </td>
                     </tr>
                   ) : (
-                    items.map((it, idx) => (
-                      <tr key={idx} className="hover:bg-zinc-50/50">
-                        <td className="py-3 text-zinc-400 font-mono text-[11px]">{idx + 1}</td>
-                        <td className="py-3 font-semibold text-zinc-900">
-                          {it.productName || it.product?.name || it.name || "—"}
-                        </td>
-                        <td className="py-3 font-mono text-zinc-600">
-                          {it.batchNumber || it.batch?.batchNumber || it.batchNo || "—"}
-                        </td>
-                        <td className="py-3 font-mono text-zinc-600">
-                          {formatDate(it.inDate || it.inventory?.inDate)}
-                        </td>
-                        <td className="py-3 font-semibold text-zinc-900 text-right">
-                          {it.requestedQuantity || it.quantity || it.qty || 0}
-                        </td>
-                      </tr>
-                    ))
+                    items.map((it, idx) => {
+                      const unit = it.unit || it.inventory?.unit || "CTN";
+                      const qty = it.requestedQuantity || it.quantity || it.qty || 0;
+                      return (
+                        <tr key={idx} className="hover:bg-zinc-50/50">
+                          <td className="py-3 text-zinc-400 font-mono text-[11px]">{idx + 1}</td>
+                          <td className="py-3 font-semibold text-zinc-900">
+                            {it.productName || it.product?.name || it.name || "—"}
+                          </td>
+                          <td className="py-3 font-mono text-zinc-600">
+                            {it.batchNumber || it.batch?.batchNumber || it.batchNo || "—"}
+                          </td>
+                          <td className="py-3 font-mono text-zinc-600">
+                            {formatDate(it.inDate || it.inventory?.inDate)}
+                          </td>
+                          <td className="py-3">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-mono font-semibold bg-zinc-100 text-zinc-700 border border-zinc-200">
+                              {unit}
+                            </span>
+                          </td>
+                          <td className="py-3 font-semibold text-zinc-900 text-right font-mono">
+                            {qty} <span className="text-zinc-400 font-normal text-[11px]">{unit}</span>
+                          </td>
+                        </tr>
+                      );
+                    })
                   )}
                 </tbody>
               </table>
@@ -617,7 +687,6 @@ export function DispatchDetail() {
           </div>
         </div>
 
-        {/* Right Column: Invoices & Timeline */}
         <div className="space-y-6">
           <div className="bg-white border border-zinc-200 rounded-xl p-5 shadow-sm space-y-4">
             <h2 className="text-[11px] font-mono tracking-wider text-zinc-400 uppercase font-semibold">
