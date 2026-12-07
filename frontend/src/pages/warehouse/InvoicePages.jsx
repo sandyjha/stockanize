@@ -1,69 +1,199 @@
 import React, { useState, useMemo, useEffect } from "react";
-import { useQuery } from '@tanstack/react-query';
+import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { Eye, Download, Search, RotateCcw, CheckCircle, X } from "lucide-react";
-import client from '../../lib/api';
-import { Button } from '../../components/ui/button';
+import client from "../../lib/api";
+import { Button } from "../../components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "../../components/ui/select";
 import DatePeriodFilterBar, {
   DATE_PERIOD_OPTIONS,
   matchesDatePeriod,
-} from '../../components/DatePeriodFilterBar';
-import { toast } from 'sonner';
+} from "../../components/DatePeriodFilterBar";
+import { toast } from "sonner";
+
+/* ============================ helpers ============================ */
+
+const fmt = (n) => Number(n ?? 0).toLocaleString("en-IN");
+
+const pageList = (page, count) => {
+  if (count <= 7) return Array.from({ length: count }, (_, i) => i + 1);
+  const nums = Array.from(new Set([1, count, page - 1, page, page + 1]))
+    .filter((n) => n >= 1 && n <= count)
+    .sort((a, b) => a - b);
+  const out = [];
+  nums.forEach((n, i) => {
+    if (i && n - nums[i - 1] > 1) out.push("…");
+    out.push(n);
+  });
+  return out;
+};
 
 function getInvoiceReferences(invoice) {
   if (!invoice) return { stockIds: [], dispatchIds: [] };
 
-  const isUUID = (str) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(str));
+  const isUUID = (str) =>
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      String(str)
+    );
 
   const rawStock = [
     invoice.stockBusinessId,
     invoice.stockId,
     invoice.inventory?.businessId,
-    ...(invoice.items || []).flatMap(i => [
+    ...(invoice.items || []).flatMap((i) => [
       i.stockBusinessId,
       i.inventoryBusinessId,
       i.stockId,
-      i.inventory?.businessId
+      i.inventory?.businessId,
     ]),
-    ...(invoice.dispatchRequest?.items || []).flatMap(di => [
+    ...(invoice.dispatchRequest?.items || []).flatMap((di) => [
       di.inventory?.businessId,
       di.inventory?.business_id,
       di.stockBusinessId,
       di.inventoryBusinessId,
-      di.stockId
-    ])
+      di.stockId,
+    ]),
   ];
 
   const rawDispatch = [
     invoice.dispatchBusinessId,
     invoice.dispatchRequest?.businessId,
     invoice.dispatchRequest?.business_id,
-    ...(invoice.dispatchRequests || []).map(d => d.businessId || d.business_id),
-    ...(invoice.items || []).flatMap(i => [
+    ...(invoice.dispatchRequests || []).map(
+      (d) => d.businessId || d.business_id
+    ),
+    ...(invoice.items || []).flatMap((i) => [
       i.dispatchBusinessId,
       i.dispatchRequest?.businessId,
-      i.dispatchRequest?.business_id
-    ])
+      i.dispatchRequest?.business_id,
+    ]),
   ];
 
   const cleanStk = (val) => {
     if (!val || isUUID(val)) return null;
     const s = String(val).trim();
-    if (s.startsWith('STK-') || s.startsWith('STK')) return s;
+    if (s.startsWith("STK-") || s.startsWith("STK")) return s;
     return null;
   };
 
   const cleanDsp = (val) => {
     if (!val || isUUID(val)) return null;
     const s = String(val).trim();
-    if (s.startsWith('DSP-') || s.startsWith('DSP')) return s;
+    if (s.startsWith("DSP-") || s.startsWith("DSP")) return s;
     return null;
   };
 
   const stockIds = Array.from(new Set(rawStock.map(cleanStk).filter(Boolean)));
-  const dispatchIds = Array.from(new Set(rawDispatch.map(cleanDsp).filter(Boolean)));
+  const dispatchIds = Array.from(
+    new Set(rawDispatch.map(cleanDsp).filter(Boolean))
+  );
 
   return { stockIds, dispatchIds };
+}
+
+/* ======================== shared UI pieces ======================== */
+
+function Pagination({
+  page,
+  pageCount,
+  total,
+  pageSize,
+  shown,
+  onPage,
+  onPageSize,
+}) {
+  const from = shown === 0 ? 0 : (page - 1) * pageSize + 1;
+  const to = (page - 1) * pageSize + shown;
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-zinc-200 bg-zinc-50/70 text-xs text-zinc-600">
+      <div className="flex flex-wrap items-center gap-4">
+        <span>
+          {total != null ? (
+            <>
+              Showing{" "}
+              <strong className="text-zinc-900">
+                {from}–{to}
+              </strong>{" "}
+              of <strong className="text-zinc-900">{fmt(total)}</strong>
+            </>
+          ) : (
+            <>
+              Page <strong className="text-zinc-900">{page}</strong> of{" "}
+              <strong className="text-zinc-900">{pageCount}</strong>
+            </>
+          )}
+        </span>
+        <div className="flex items-center gap-2">
+          <span>Rows per page</span>
+          <Select
+            value={String(pageSize)}
+            onValueChange={(v) => onPageSize(Number(v))}
+          >
+            <SelectTrigger className="h-8 w-[76px] text-xs bg-white">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent className="bg-white">
+              {[10, 20, 50, 100].map((n) => (
+                <SelectItem key={n} value={String(n)}>
+                  {n}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+
+      <div className="flex items-center gap-1">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={page <= 1}
+          onClick={() => onPage(page - 1)}
+          className="h-8 px-3 text-xs"
+        >
+          Previous
+        </Button>
+        {pageList(page, pageCount).map((p, i) =>
+          p === "…" ? (
+            <span key={`gap-${i}`} className="px-1.5 text-zinc-400">
+              …
+            </span>
+          ) : (
+            <button
+              key={p}
+              type="button"
+              onClick={() => onPage(p)}
+              aria-current={p === page ? "page" : undefined}
+              className={`h-8 min-w-8 px-2 rounded-md border text-xs font-semibold ${
+                p === page
+                  ? "bg-zinc-950 text-white border-zinc-950"
+                  : "bg-white border-zinc-200 text-zinc-700 hover:bg-zinc-100"
+              }`}
+            >
+              {p}
+            </button>
+          )
+        )}
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={page >= pageCount}
+          onClick={() => onPage(page + 1)}
+          className="h-8 px-3 text-xs"
+        >
+          Next
+        </Button>
+      </div>
+    </div>
+  );
 }
 
 function TableSkeleton({ rows = 5 }) {
@@ -76,62 +206,110 @@ function TableSkeleton({ rows = 5 }) {
   );
 }
 
+/* ========================== InvoicesList ========================== */
+
 export function InvoicesList() {
   const [page, setPage] = useState(1);
-  const [search, setSearch] = useState('');
-  const [customerFilter, setCustomerFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
-  const [dateFrom, setDateFrom] = useState('');
-  const [dateTo, setDateTo] = useState('');
-  const [selectedPeriod, setSelectedPeriod] = useState('ALL');
-  const [selectedYear, setSelectedYear] = useState(() => new Date().getFullYear());
+  const [pageSize, setPageSize] = useState(20);
+  const [search, setSearch] = useState("");
+  const [customerFilter, setCustomerFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const [selectedPeriod, setSelectedPeriod] = useState("ALL");
+  const [selectedYear, setSelectedYear] = useState(() =>
+    new Date().getFullYear()
+  );
+
+  const hasClientFilter =
+    Boolean(search.trim()) ||
+    Boolean(customerFilter) ||
+    Boolean(statusFilter) ||
+    Boolean(dateFrom) ||
+    Boolean(dateTo) ||
+    selectedPeriod !== "ALL";
 
   const q = useQuery({
-    queryKey: ['invoices', page, customerFilter, statusFilter, dateFrom, dateTo],
+    queryKey: ["invoices", { page, pageSize, hasClientFilter }],
     queryFn: () =>
       client
-        .get('/invoices', {
+        .get("/invoices", {
           params: {
-            page,
-            limit: 100,
-            customerId: customerFilter || undefined,
-            status: statusFilter || undefined,
-            dateFrom: dateFrom || undefined,
-            dateTo: dateTo || undefined,
+            page: hasClientFilter ? 1 : page,
+            limit: hasClientFilter ? 100 : pageSize,
           },
         })
-        .then((r) => r.data.data),
+        .then((r) => r.data),
   });
 
-  const invoices = useMemo(() => q.data?.items || q.data || [], [q.data]);
+  const rawInvoices = useMemo(() => {
+    const raw = q.data?.data;
+    if (Array.isArray(raw?.items)) return raw.items;
+    if (Array.isArray(raw)) return raw;
+    return [];
+  }, [q.data]);
 
   const customersList = useMemo(() => {
     const map = new Map();
-    invoices.forEach((inv) => {
+    rawInvoices.forEach((inv) => {
       const c = inv.customer;
       if (c && (c.id || c._id)) {
-        map.set(c.id || c._id, c.businessName || c.name || 'Customer');
+        map.set(c.id || c._id, c.businessName || c.name || "Customer");
       }
     });
     return Array.from(map.entries()).map(([id, name]) => ({ id, name }));
-  }, [invoices]);
+  }, [rawInvoices]);
 
   const searchFilteredInvoices = useMemo(() => {
     const term = search.toLowerCase().trim();
-    if (!term) return invoices;
+    return rawInvoices.filter((inv) => {
+      const custId =
+        inv.customer?.id || inv.customer?._id || inv.customerId || "";
+      if (customerFilter && custId !== customerFilter) return false;
+      if (statusFilter && (inv.status || "UNPAID") !== statusFilter)
+        return false;
 
-    return invoices.filter((inv) => {
-      const invNo = (inv.invoiceNumber || '').toLowerCase();
-      const custName = (inv.customer?.businessName || inv.customer?.name || '').toLowerCase();
-      const dspReqId = (inv.dispatchRequest?.businessId || '').toLowerCase();
-      const reqDispInv = (inv.dispatchRequest?.dispatchInvoiceNumber || '').toLowerCase();
+      const rawDate = inv.issueDate || inv.createdAt || inv.invoiceDate;
+      if (dateFrom) {
+        const dt = rawDate ? new Date(rawDate) : null;
+        const fromDt = new Date(`${dateFrom}T00:00:00`);
+        if (!dt || Number.isNaN(dt.getTime()) || dt < fromDt) return false;
+      }
+      if (dateTo) {
+        const dt = rawDate ? new Date(rawDate) : null;
+        const toDt = new Date(`${dateTo}T23:59:59.999`);
+        if (!dt || Number.isNaN(dt.getTime()) || dt > toDt) return false;
+      }
+
+      if (!term) return true;
+
+      const invNo = (inv.invoiceNumber || "").toLowerCase();
+      const custName = (
+        inv.customer?.businessName ||
+        inv.customer?.name ||
+        ""
+      ).toLowerCase();
+      const dspReqId = (inv.dispatchRequest?.businessId || "").toLowerCase();
+      const reqDispInv = (
+        inv.dispatchRequest?.dispatchInvoiceNumber || ""
+      ).toLowerCase();
 
       const itemsMatch = (inv.items || []).some((it) => {
-        const pName = (it.productName || '').toLowerCase();
-        const batch = (it.batchNumber || '').toLowerCase();
-        const stkId = (it.inventoryBusinessId || it.inventory?.businessId || it.stockId || '').toLowerCase();
-        const dspId = (it.dispatchBusinessId || it.dispatchRequest?.businessId || it.dispatchId || '').toLowerCase();
-        const dispInvNo = (it.dispatchInvoiceNumber || '').toLowerCase();
+        const pName = (it.productName || "").toLowerCase();
+        const batch = (it.batchNumber || "").toLowerCase();
+        const stkId = (
+          it.inventoryBusinessId ||
+          it.inventory?.businessId ||
+          it.stockId ||
+          ""
+        ).toLowerCase();
+        const dspId = (
+          it.dispatchBusinessId ||
+          it.dispatchRequest?.businessId ||
+          it.dispatchId ||
+          ""
+        ).toLowerCase();
+        const dispInvNo = (it.dispatchInvoiceNumber || "").toLowerCase();
 
         return (
           pName.includes(term) ||
@@ -150,7 +328,7 @@ export function InvoicesList() {
         itemsMatch
       );
     });
-  }, [invoices, search]);
+  }, [rawInvoices, search, customerFilter, statusFilter, dateFrom, dateTo]);
 
   const periodCounts = useMemo(() => {
     const map = {};
@@ -170,36 +348,42 @@ export function InvoicesList() {
     });
   }, [searchFilteredInvoices, selectedPeriod, selectedYear]);
 
-  const openInvoicePdf = async (invId) => {
-    try {
-      const res = await client.get(`/invoices/${invId}/pdf`, { responseType: 'blob' });
-      const blob = new Blob([res.data], { type: 'application/pdf' });
-      const blobUrl = window.URL.createObjectURL(blob);
-      window.open(blobUrl, '_blank');
-    } catch (err) {
-      toast.error('Failed to open invoice PDF');
-    }
-  };
-
-  const [selectedInvoice, setSelectedInvoice] = useState(null);
+  const meta = q.data?.meta?.pagination || { page: 1, totalPages: 1 };
+  const serverTotal = meta.total ?? meta.totalItems ?? meta.totalCount ?? null;
+  const pageCount = hasClientFilter
+    ? Math.max(1, Math.ceil(filteredInvoices.length / pageSize))
+    : Math.max(1, meta.totalPages || 1);
+  const safePage = Math.min(page, pageCount);
+  const totalRecords = hasClientFilter ? filteredInvoices.length : serverTotal;
+  const pagedInvoices = useMemo(
+    () =>
+      hasClientFilter
+        ? filteredInvoices.slice((safePage - 1) * pageSize, safePage * pageSize)
+        : filteredInvoices,
+    [hasClientFilter, filteredInvoices, safePage, pageSize]
+  );
 
   function resetFilters() {
-    setSearch('');
-    setCustomerFilter('');
-    setStatusFilter('');
-    setDateFrom('');
-    setDateTo('');
-    setSelectedPeriod('ALL');
+    setSearch("");
+    setCustomerFilter("");
+    setStatusFilter("");
+    setDateFrom("");
+    setDateTo("");
+    setSelectedPeriod("ALL");
     setSelectedYear(new Date().getFullYear());
+    setPageSize(20);
     setPage(1);
   }
 
   return (
     <div className="space-y-6" data-testid="invoices-page">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-zinc-950">Invoices</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-zinc-950">
+          Invoices
+        </h1>
         <p className="text-sm text-zinc-500 mt-0.5">
-          GST invoices are generated automatically when the warehouse dispatches a customer's stock.
+          GST invoices are generated automatically when the warehouse dispatches
+          a customer's stock.
         </p>
       </div>
 
@@ -211,43 +395,54 @@ export function InvoicesList() {
             counts={periodCounts}
             onPeriodChange={(period) => {
               setSelectedPeriod(period);
-              if (period !== 'ALL') {
-                setDateFrom('');
-                setDateTo('');
+              if (period !== "ALL") {
+                setDateFrom("");
+                setDateTo("");
               }
+              setPage(1);
             }}
             onYearChange={(yr) => {
               setSelectedYear(yr);
-              setSelectedPeriod('YEARLY');
-              setDateFrom('');
-              setDateTo('');
+              setSelectedPeriod("YEARLY");
+              setDateFrom("");
+              setDateTo("");
+              setPage(1);
             }}
           />
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
           <div>
-            <label className="block text-[11px] font-semibold text-zinc-500 uppercase tracking-wider mb-1">Customer</label>
+            <label className="block text-[11px] font-semibold text-zinc-500 uppercase tracking-wider mb-1">
+              Customer
+            </label>
             <select
               value={customerFilter}
-              onChange={(e) => { setCustomerFilter(e.target.value); setPage(1); }}
+              onChange={(e) => {
+                setCustomerFilter(e.target.value);
+                setPage(1);
+              }}
               className="w-full h-9 px-3 rounded-lg border border-zinc-200 bg-white text-xs text-zinc-900 focus:outline-none focus:ring-2 focus:ring-zinc-900"
             >
               <option value="">All customers</option>
               {customersList.map((c) => (
-                <option key={c.id} value={c.id}>{c.name}</option>
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
               ))}
             </select>
           </div>
 
           <div>
-            <label className="block text-[11px] font-semibold text-zinc-500 uppercase tracking-wider mb-1">Date From</label>
+            <label className="block text-[11px] font-semibold text-zinc-500 uppercase tracking-wider mb-1">
+              Date From
+            </label>
             <input
               type="date"
               value={dateFrom}
               onChange={(e) => {
                 setDateFrom(e.target.value);
-                if (e.target.value) setSelectedPeriod('ALL');
+                if (e.target.value) setSelectedPeriod("ALL");
                 setPage(1);
               }}
               className="w-full h-9 px-3 rounded-lg border border-zinc-200 bg-white text-xs text-zinc-900 focus:outline-none focus:ring-2 focus:ring-zinc-900"
@@ -255,13 +450,15 @@ export function InvoicesList() {
           </div>
 
           <div>
-            <label className="block text-[11px] font-semibold text-zinc-500 uppercase tracking-wider mb-1">Date To</label>
+            <label className="block text-[11px] font-semibold text-zinc-500 uppercase tracking-wider mb-1">
+              Date To
+            </label>
             <input
               type="date"
               value={dateTo}
               onChange={(e) => {
                 setDateTo(e.target.value);
-                if (e.target.value) setSelectedPeriod('ALL');
+                if (e.target.value) setSelectedPeriod("ALL");
                 setPage(1);
               }}
               className="w-full h-9 px-3 rounded-lg border border-zinc-200 bg-white text-xs text-zinc-900 focus:outline-none focus:ring-2 focus:ring-zinc-900"
@@ -269,7 +466,12 @@ export function InvoicesList() {
           </div>
 
           <div className="flex items-end">
-            <Button variant="outline" size="sm" onClick={resetFilters} className="w-full h-9 text-xs gap-1.5">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={resetFilters}
+              className="w-full h-9 text-xs gap-1.5"
+            >
               <RotateCcw className="w-3.5 h-3.5" /> Reset
             </Button>
           </div>
@@ -282,14 +484,20 @@ export function InvoicesList() {
               type="text"
               placeholder="Search invoice #, Dispatch Inv #, customer, Stock ID, Dispatch ID..."
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
               className="w-full h-9 pl-9 pr-3 rounded-lg border border-zinc-200 bg-white text-xs text-zinc-900 focus:outline-none focus:ring-2 focus:ring-zinc-900"
             />
           </div>
 
           <select
             value={statusFilter}
-            onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
+            onChange={(e) => {
+              setStatusFilter(e.target.value);
+              setPage(1);
+            }}
             className="w-full sm:w-44 h-9 px-3 rounded-lg border border-zinc-200 bg-white text-xs text-zinc-900 focus:outline-none focus:ring-2 focus:ring-zinc-900"
           >
             <option value="">All statuses</option>
@@ -304,112 +512,152 @@ export function InvoicesList() {
         {q.isLoading ? (
           <TableSkeleton rows={6} />
         ) : filteredInvoices.length === 0 ? (
-          <div className="py-16 text-center text-sm text-zinc-500">No invoices found.</div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs text-left border-collapse">
-              <thead>
-                <tr className="border-b border-zinc-200 bg-zinc-50/75 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
-                  <th className="px-4 py-3">Invoice #</th>
-                  <th className="px-4 py-3">Customer</th>
-                  <th className="px-4 py-3">Invoice Date</th>
-                  <th className="px-4 py-3">Stock ID</th>
-                  <th className="px-4 py-3">Dispatch ID</th>
-                  <th className="px-4 py-3 text-right">Grand Total</th>
-                  <th className="px-4 py-3 text-center">Status</th>
-                  <th className="px-4 py-3 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-200">
-                {filteredInvoices.map((i) => {
-                  const { stockIds, dispatchIds } = getInvoiceReferences(i);
-
-                  const rawDate = i.issueDate || i.createdAt || i.invoiceDate;
-                  const formattedDate = rawDate
-                    ? new Date(rawDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
-                    : '—';
-
-                  const totalVal = i.total ?? i.totalAmount ?? i.grandTotal ??
-                    (i.items ? i.items.reduce((s, it) => s + Number(it.subtotal || 0), 0) * (1 + (Number(i.gstPercent || 18) / 100)) : 0);
-
-                  return (
-                    <tr key={i.id} className="hover:bg-zinc-50/80 transition-colors border-b border-zinc-200">
-                      <td className="px-4 py-4 font-mono font-bold text-xs text-zinc-900">
-                        {i.invoiceNumber || `INV-${i.id}`}
-                      </td>
-                      <td className="px-4 py-4 text-xs font-medium text-zinc-800">
-                        {i.customer?.businessName || i.customer?.name || i.customerName || '—'}
-                      </td>
-                      <td className="px-4 py-4 text-xs text-zinc-600">
-                        {formattedDate}
-                      </td>
-                      <td className="px-4 py-4 text-xs">
-                        <div className="flex flex-wrap gap-1">
-                          {stockIds.length === 0 ? (
-                            <span className="text-zinc-400">—</span>
-                          ) : (
-                            stockIds.map((id) => (
-                              <span
-                                key={id}
-                                className="inline-flex items-center px-1.5 py-0.5 rounded font-mono text-[11px] font-medium bg-amber-50 text-amber-700 border border-amber-200"
-                              >
-                                {id}
-                              </span>
-                            ))
-                          )}
-                        </div>
-                      </td>
-                      <td className="px-4 py-4 text-xs">
-                        <div className="flex flex-wrap gap-1">
-                          {dispatchIds.length === 0 ? (
-                            <span className="text-zinc-400">—</span>
-                          ) : (
-                            dispatchIds.map((id) => (
-                              <span
-                                key={id}
-                                className="inline-flex items-center px-1.5 py-0.5 rounded font-mono text-[11px] font-medium bg-sky-50 text-sky-700 border border-sky-200"
-                              >
-                                {id}
-                              </span>
-                            ))
-                          )}
-                        </div>
-                      </td>
-                      <td className="px-4 py-4 text-xs font-semibold text-zinc-900 text-right">
-                        ₹ {Number(totalVal).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                      </td>
-                      <td className="px-4 py-4 text-xs text-center">
-                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium ${
-                          i.status === 'PAID'
-                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                            : 'bg-zinc-100 text-zinc-700 border border-zinc-300'
-                        }`}>
-                          {i.status || 'UNPAID'}
-                        </span>
-                      </td>
-                      <td className="px-4 py-4 text-xs text-right">
-                        <Link to={`/warehouse/invoices/${i.id}`} className="inline-flex items-center gap-1 text-zinc-700 hover:text-zinc-950 font-medium text-xs">
-                          Open →
-                        </Link>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+          <div className="py-16 text-center text-sm text-zinc-500">
+            No invoices found.
           </div>
+        ) : (
+          <>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-zinc-200 bg-zinc-50/75 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                    <th className="px-4 py-3">Invoice #</th>
+                    <th className="px-4 py-3">Customer</th>
+                    <th className="px-4 py-3">Invoice Date</th>
+                    <th className="px-4 py-3">Stock ID</th>
+                    <th className="px-4 py-3">Dispatch ID</th>
+                    <th className="px-4 py-3 text-right">Grand Total</th>
+                    <th className="px-4 py-3 text-center">Status</th>
+                    <th className="px-4 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-200">
+                  {pagedInvoices.map((i) => {
+                    const { stockIds, dispatchIds } = getInvoiceReferences(i);
+
+                    const rawDate =
+                      i.issueDate || i.createdAt || i.invoiceDate;
+                    const formattedDate = rawDate
+                      ? new Date(rawDate).toLocaleDateString("en-GB", {
+                          day: "2-digit",
+                          month: "short",
+                          year: "numeric",
+                        })
+                      : "—";
+
+                    const totalVal =
+                      i.total ??
+                      i.totalAmount ??
+                      i.grandTotal ??
+                      (i.items
+                        ? i.items.reduce(
+                            (s, it) => s + Number(it.subtotal || 0),
+                            0
+                          ) *
+                          (1 + Number(i.gstPercent || 18) / 100)
+                        : 0);
+
+                    return (
+                      <tr
+                        key={i.id}
+                        className="hover:bg-zinc-50/80 transition-colors border-b border-zinc-200"
+                      >
+                        <td className="px-4 py-4 font-mono font-bold text-xs text-zinc-900">
+                          {i.invoiceNumber || `INV-${i.id}`}
+                        </td>
+                        <td className="px-4 py-4 text-xs font-medium text-zinc-800">
+                          {i.customer?.businessName ||
+                            i.customer?.name ||
+                            i.customerName ||
+                            "—"}
+                        </td>
+                        <td className="px-4 py-4 text-xs text-zinc-600">
+                          {formattedDate}
+                        </td>
+                        <td className="px-4 py-4 text-xs">
+                          <div className="flex flex-wrap gap-1">
+                            {stockIds.length === 0 ? (
+                              <span className="text-zinc-400">—</span>
+                            ) : (
+                              stockIds.map((stkId) => (
+                                <span
+                                  key={stkId}
+                                  className="inline-flex items-center px-1.5 py-0.5 rounded font-mono text-[11px] font-medium bg-amber-50 text-amber-700 border border-amber-200"
+                                >
+                                  {stkId}
+                                </span>
+                              ))
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-4 py-4 text-xs">
+                          <div className="flex flex-wrap gap-1">
+                            {dispatchIds.length === 0 ? (
+                              <span className="text-zinc-400">—</span>
+                            ) : (
+                              dispatchIds.map((dspId) => (
+                                <span
+                                  key={dspId}
+                                  className="inline-flex items-center px-1.5 py-0.5 rounded font-mono text-[11px] font-medium bg-sky-50 text-sky-700 border border-sky-200"
+                                >
+                                  {dspId}
+                                </span>
+                              ))
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-4 py-4 text-xs font-semibold text-zinc-900 text-right">
+                          ₹{" "}
+                          {Number(totalVal).toLocaleString("en-IN", {
+                            minimumFractionDigits: 2,
+                          })}
+                        </td>
+                        <td className="px-4 py-4 text-xs text-center">
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium ${
+                              i.status === "PAID"
+                                ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                : "bg-zinc-100 text-zinc-700 border border-zinc-300"
+                            }`}
+                          >
+                            {i.status || "UNPAID"}
+                          </span>
+                        </td>
+                        <td className="px-4 py-4 text-xs text-right">
+                          <Link
+                            to={`/warehouse/invoices/${i.id}`}
+                            className="inline-flex items-center gap-1 text-zinc-700 hover:text-zinc-950 font-medium text-xs"
+                          >
+                            Open →
+                          </Link>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            <Pagination
+              page={safePage}
+              pageCount={pageCount}
+              total={totalRecords}
+              pageSize={pageSize}
+              shown={pagedInvoices.length}
+              onPage={setPage}
+              onPageSize={(n) => {
+                setPageSize(n);
+                setPage(1);
+              }}
+            />
+          </>
         )}
       </div>
-      {selectedInvoice && (
-        <InvoiceDetail
-          invoice={selectedInvoice}
-          onClose={() => setSelectedInvoice(null)}
-          onPrint={() => openInvoicePdf(selectedInvoice.id)}
-        />
-      )}
     </div>
   );
 }
+
+/* ========================= InvoiceDetail ========================= */
 
 export function InvoiceDetail({ invoice: propInvoice }) {
   const { id } = useParams();
@@ -421,28 +669,35 @@ export function InvoiceDetail({ invoice: propInvoice }) {
   const [paymentMethod, setPaymentMethod] = useState("BANK_TRANSFER");
   const [paymentReference, setPaymentReference] = useState("");
 
-  async function loadData() {
-    try {
-      setLoading(true);
-      const [resInv, resWh] = await Promise.all([
-        client.get(`/invoices/${id}`),
-        client.get("/warehouses/me").catch(() => ({ data: {} })),
-      ]);
-      setInv(resInv.data?.data || resInv.data);
-      setWarehouse(resWh.data?.data || resWh.data);
-    } catch (err) {
-      toast.error("Failed to load invoice details");
-    } finally {
-      setLoading(false);
-    }
-  }
-
   useEffect(() => {
+    let active = true;
     if (propInvoice) {
       setInv(propInvoice);
+      setLoading(false);
       return;
     }
-    if (id) loadData();
+    if (!id) return;
+
+    (async () => {
+      try {
+        setLoading(true);
+        const [resInv, resWh] = await Promise.all([
+          client.get(`/invoices/${id}`),
+          client.get("/warehouses/me").catch(() => ({ data: {} })),
+        ]);
+        if (!active) return;
+        setInv(resInv.data?.data || resInv.data);
+        setWarehouse(resWh.data?.data || resWh.data);
+      } catch {
+        if (active) toast.error("Failed to load invoice details");
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
   }, [id, propInvoice]);
 
   const handleMarkPaid = async (e) => {
@@ -460,12 +715,14 @@ export function InvoiceDetail({ invoice: propInvoice }) {
         ...prev,
         status: "PAID",
         paidAt: new Date(),
-        paymentMethod: paymentMethod,
+        paymentMethod,
         paymentReference: paymentReference.trim() || null,
       }));
       setShowPaidModal(false);
     } catch (err) {
-      toast.error(err.response?.data?.message || "Failed to mark invoice as paid");
+      toast.error(
+        err.response?.data?.message || "Failed to mark invoice as paid"
+      );
     } finally {
       setMarkingPaid(false);
     }
@@ -474,8 +731,12 @@ export function InvoiceDetail({ invoice: propInvoice }) {
   const openPdf = async () => {
     if (!inv?.id) return;
     try {
-      const res = await client.get(`/invoices/${inv.id}/pdf`, { responseType: "blob" });
-      const blobUrl = window.URL.createObjectURL(new Blob([res.data], { type: "application/pdf" }));
+      const res = await client.get(`/invoices/${inv.id}/pdf`, {
+        responseType: "blob",
+      });
+      const blobUrl = window.URL.createObjectURL(
+        new Blob([res.data], { type: "application/pdf" })
+      );
       window.open(blobUrl, "_blank");
     } catch {
       toast.error("Failed to open PDF");
@@ -485,38 +746,67 @@ export function InvoiceDetail({ invoice: propInvoice }) {
   const downloadPdf = async () => {
     if (!inv?.id) return;
     try {
-      const res = await client.get(`/invoices/${inv.id}/pdf`, { responseType: "blob" });
+      const res = await client.get(`/invoices/${inv.id}/pdf`, {
+        responseType: "blob",
+      });
+      const url = window.URL.createObjectURL(
+        new Blob([res.data], { type: "application/pdf" })
+      );
       const a = document.createElement("a");
-      a.href = window.URL.createObjectURL(new Blob([res.data], { type: "application/pdf" }));
+      a.href = url;
       a.download = `${inv.invoiceNumber || "invoice"}.pdf`;
       document.body.appendChild(a);
       a.click();
       a.remove();
+      window.URL.revokeObjectURL(url);
     } catch {
       toast.error("Failed to download PDF");
     }
   };
 
   if (loading) {
-    return <div className="p-12 text-center text-sm text-zinc-500">Loading invoice details...</div>;
+    return (
+      <div className="p-12 text-center text-sm text-zinc-500">
+        Loading invoice details...
+      </div>
+    );
   }
   if (!inv) {
-    return <div className="p-12 text-center text-sm text-zinc-500">Invoice not found.</div>;
+    return (
+      <div className="p-12 text-center text-sm text-zinc-500">
+        Invoice not found.
+      </div>
+    );
   }
 
   const items = inv.items || [];
   const additionalCharges = inv.additionalCharges || [];
-  const totalQty = items.reduce((s, it) => s + Number(it.quantity || it.requestedQuantity || 0), 0);
+  const totalQty = items.reduce(
+    (s, it) => s + Number(it.quantity || it.requestedQuantity || 0),
+    0
+  );
   const distinctUnits = new Set(items.map((it) => it.unit || "CTN"));
-  const totalUnitSuffix = distinctUnits.size === 1 ? ` ${[...distinctUnits][0]}` : "";
-  const itemsSubtotal = items.reduce((s, it) => s + Number(it.subtotal || 0), 0);
-  const addlSubtotal = additionalCharges.reduce((s, c) => s + Number(c.amount || 0), 0);
+  const totalUnitSuffix =
+    distinctUnits.size === 1 ? ` ${[...distinctUnits][0]}` : "";
+  const itemsSubtotal = items.reduce(
+    (s, it) => s + Number(it.subtotal || 0),
+    0
+  );
+  const addlSubtotal = additionalCharges.reduce(
+    (s, c) => s + Number(c.amount || 0),
+    0
+  );
   const preTaxSubtotal = +(itemsSubtotal + addlSubtotal).toFixed(2);
   const gstRate = Number(inv.gstPercent || 18);
   const halfGst = (gstRate / 2).toFixed(1);
-  const totalGst = inv.gstAmount != null ? Number(inv.gstAmount) : +(preTaxSubtotal * (gstRate / 100)).toFixed(2);
+  const totalGst =
+    inv.gstAmount != null
+      ? Number(inv.gstAmount)
+      : +(preTaxSubtotal * (gstRate / 100)).toFixed(2);
   const halfGstAmount = +(totalGst / 2).toFixed(2);
-  const grandTotal = Number(inv.grandTotal ?? inv.totalAmount ?? (preTaxSubtotal + totalGst));
+  const grandTotal = Number(
+    inv.grandTotal ?? inv.totalAmount ?? preTaxSubtotal + totalGst
+  );
 
   const wh = inv.warehouse || {};
   const whp = wh.profile || {};
@@ -525,10 +815,13 @@ export function InvoiceDetail({ invoice: propInvoice }) {
   const custp = cust.profile || {};
 
   const whLogoUrl = inv.warehouseLogoUrl ?? wh.logoUrl ?? liveWh.logoUrl ?? "";
-  const rawName = inv.warehouseName ?? wh.name ?? liveWh.name ?? "Mumbai Jha Warehouse";
+  const rawName =
+    inv.warehouseName ?? wh.name ?? liveWh.name ?? "Mumbai Jha Warehouse";
   const rawCompany = inv.warehouseCompanyName ?? whp.companyName ?? "";
   const whTitle =
-    rawCompany && rawName && rawCompany !== rawName ? `${rawName} (${rawCompany})` : rawName;
+    rawCompany && rawName && rawCompany !== rawName
+      ? `${rawName} (${rawCompany})`
+      : rawName;
 
   const whFullAddress =
     inv.warehouseAddress ??
@@ -545,10 +838,16 @@ export function InvoiceDetail({ invoice: propInvoice }) {
 
   const whGst = inv.warehouseGstNumber ?? whp.gstNumber ?? "27AAACW1234F1Z5";
   const whPan = inv.warehousePanNumber ?? whp.panNumber ?? "AAACW1234F";
-  const whEmail = inv.warehouseEmail ?? wh.email ?? liveWh.email ?? "sandeepkumarjha94@yahoo.com";
-  const whMobile = inv.warehouseMobile ?? wh.mobile ?? liveWh.mobile ?? "89822723729";
+  const whEmail =
+    inv.warehouseEmail ??
+    wh.email ??
+    liveWh.email ??
+    "sandeepkumarjha94@yahoo.com";
+  const whMobile =
+    inv.warehouseMobile ?? wh.mobile ?? liveWh.mobile ?? "89822723729";
 
-  const custGst = custp.gstNumber || cust.gstNumber || cust.gstin || "22ABCDE1234F1Z5";
+  const custGst =
+    custp.gstNumber || cust.gstNumber || cust.gstin || "22ABCDE1234F1Z5";
   const custPan = custp.panNumber || cust.panNumber || cust.pan || "ABCDE1234F";
 
   const isPaid = inv.status === "PAID";
@@ -558,9 +857,16 @@ export function InvoiceDetail({ invoice: propInvoice }) {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-1.5 text-xs font-semibold tracking-wider text-zinc-400 uppercase">
-            <Link to="/warehouse/invoices" className="hover:text-zinc-600 transition-colors">INVOICES</Link>
+            <Link
+              to="/warehouse/invoices"
+              className="hover:text-zinc-600 transition-colors"
+            >
+              INVOICES
+            </Link>
             <span>/</span>
-            <span className="text-zinc-600">{inv.invoiceNumber || "INV-DETAIL"}</span>
+            <span className="text-zinc-600">
+              {inv.invoiceNumber || "INV-DETAIL"}
+            </span>
           </div>
           <h1 className="text-2xl font-bold tracking-tight text-zinc-950 mt-1">
             {inv.invoiceNumber}
@@ -568,9 +874,13 @@ export function InvoiceDetail({ invoice: propInvoice }) {
         </div>
 
         <div className="flex items-center gap-2.5">
-          <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium ${
-            isPaid ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : "bg-amber-50 text-amber-700 border border-amber-200"
-          }`}>
+          <span
+            className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium ${
+              isPaid
+                ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                : "bg-amber-50 text-amber-700 border border-amber-200"
+            }`}
+          >
             {inv.status || "UNPAID"}
           </span>
 
@@ -615,12 +925,16 @@ export function InvoiceDetail({ invoice: propInvoice }) {
                   <span className="text-2xl font-bold font-serif leading-none">
                     {(whTitle || "M").trim().charAt(0).toUpperCase()}
                   </span>
-                  <span className="text-[7px] tracking-widest uppercase mt-1 text-zinc-300">WAREHOUSE</span>
+                  <span className="text-[7px] tracking-widest uppercase mt-1 text-zinc-300">
+                    WAREHOUSE
+                  </span>
                 </div>
               )}
               <div>
                 <h2 className="text-base font-bold text-zinc-950">{whTitle}</h2>
-                <p className="text-[11px] text-zinc-600 mt-0.5">Warehousing, Storage & Freight Dispatch Facility</p>
+                <p className="text-[11px] text-zinc-600 mt-0.5">
+                  Warehousing, Storage & Freight Dispatch Facility
+                </p>
                 <p className="text-[11px] text-zinc-600">{whFullAddress}</p>
                 <p className="text-[11px] text-zinc-600">
                   Email: {whEmail} | Mobile: {whMobile}
@@ -633,23 +947,57 @@ export function InvoiceDetail({ invoice: propInvoice }) {
           </div>
 
           <div className="p-4 border-b border-zinc-300 bg-zinc-50/50">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 block mb-0.5">BILL TO:</span>
+            <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 block mb-0.5">
+              BILL TO:
+            </span>
             <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1">
-              <span className="text-sm font-bold text-zinc-950">{cust.businessName || cust.name || "Relaince Jio"}</span>
-              <span className="text-xs text-zinc-600">(Attn: {cust.contactPerson || "Sandeep Jha"})</span>
+              <span className="text-sm font-bold text-zinc-950">
+                {cust.businessName || cust.name || "Relaince Jio"}
+              </span>
+              <span className="text-xs text-zinc-600">
+                (Attn: {cust.contactPerson || "Sandeep Jha"})
+              </span>
             </div>
-            <p className="text-xs text-zinc-600 mt-0.5 whitespace-pre-line">{cust.address || "—"}</p>
+            <p className="text-xs text-zinc-600 mt-0.5 whitespace-pre-line">
+              {cust.address || "—"}
+            </p>
             <p className="text-[11px] font-medium text-zinc-700 mt-1">
-              GSTIN: {custGst}  |  PAN: {custPan}  |  Phone: {cust.businessPhone || cust.phone || "8449807302"}
+              GSTIN: {custGst} | PAN: {custPan} | Phone:{" "}
+              {cust.businessPhone || cust.phone || "8449807302"}
             </p>
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-5 bg-[#38bdf8] text-zinc-950 text-[11px] font-bold border-b border-zinc-300 text-center divide-x divide-sky-300">
-            <div className="p-2">Invoice No<div className="font-normal text-xs">{inv.invoiceNumber}</div></div>
-            <div className="p-2">To Messers<div className="font-normal text-xs truncate px-1">{cust.businessName || cust.name || "Relaince Jio"}</div></div>
-            <div className="p-2">Location / Hub<div className="font-normal text-xs">{rawName}</div></div>
-            <div className="p-2">A/C (Status)<div className="font-normal text-xs">{inv.status || "UNPAID"}</div></div>
-            <div className="p-2">Bill Date<div className="font-normal text-xs">{inv.dispatchDate ? new Date(inv.dispatchDate).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "—"}</div></div>
+            <div className="p-2">
+              Invoice No
+              <div className="font-normal text-xs">{inv.invoiceNumber}</div>
+            </div>
+            <div className="p-2">
+              To Messers
+              <div className="font-normal text-xs truncate px-1">
+                {cust.businessName || cust.name || "Relaince Jio"}
+              </div>
+            </div>
+            <div className="p-2">
+              Location / Hub
+              <div className="font-normal text-xs">{rawName}</div>
+            </div>
+            <div className="p-2">
+              A/C (Status)
+              <div className="font-normal text-xs">{inv.status || "UNPAID"}</div>
+            </div>
+            <div className="p-2">
+              Bill Date
+              <div className="font-normal text-xs">
+                {inv.dispatchDate
+                  ? new Date(inv.dispatchDate).toLocaleDateString("en-GB", {
+                      day: "2-digit",
+                      month: "short",
+                      year: "numeric",
+                    })
+                  : "—"}
+              </div>
+            </div>
           </div>
 
           <div className="overflow-x-auto">
@@ -659,13 +1007,25 @@ export function InvoiceDetail({ invoice: propInvoice }) {
                   <th className="p-2 border-r border-zinc-300">Product Name</th>
                   <th className="p-2 border-r border-zinc-300">Stock ID</th>
                   <th className="p-2 border-r border-zinc-300">Dispatch ID</th>
-                  <th className="p-2 border-r border-zinc-300">Dispatch Inv #</th>
-                  <th className="p-2 border-r border-zinc-300 text-center">Qty / Unit</th>
+                  <th className="p-2 border-r border-zinc-300">
+                    Dispatch Inv #
+                  </th>
+                  <th className="p-2 border-r border-zinc-300 text-center">
+                    Qty / Unit
+                  </th>
                   <th className="p-2 border-r border-zinc-300">Batch No</th>
-                  <th className="p-2 border-r border-zinc-300 text-center">In Date</th>
-                  <th className="p-2 border-r border-zinc-300 text-center">Out Date</th>
-                  <th className="p-2 border-r border-zinc-300 text-center">No of Week</th>
-                  <th className="p-2 border-r border-zinc-300 text-right">Rate / Week</th>
+                  <th className="p-2 border-r border-zinc-300 text-center">
+                    In Date
+                  </th>
+                  <th className="p-2 border-r border-zinc-300 text-center">
+                    Out Date
+                  </th>
+                  <th className="p-2 border-r border-zinc-300 text-center">
+                    No of Week
+                  </th>
+                  <th className="p-2 border-r border-zinc-300 text-right">
+                    Rate / Week
+                  </th>
                   <th className="p-2 text-right">Amount (INR)</th>
                 </tr>
               </thead>
@@ -679,11 +1039,17 @@ export function InvoiceDetail({ invoice: propInvoice }) {
                     null;
 
                   return (
-                    <tr key={idx} className="hover:bg-zinc-50/50">
-                      <td className="p-2 border-r border-zinc-200 font-medium">{it.productName || "Item"}</td>
-                      <td className="p-2 border-r border-zinc-200 font-mono text-[11px]">{it.stockBusinessId || it.inventory?.businessId || "—"}</td>
+                    <tr key={it.id || idx} className="hover:bg-zinc-50/50">
+                      <td className="p-2 border-r border-zinc-200 font-medium">
+                        {it.productName || "Item"}
+                      </td>
+                      <td className="p-2 border-r border-zinc-200 font-mono text-[11px]">
+                        {it.stockBusinessId || it.inventory?.businessId || "—"}
+                      </td>
                       <td className="p-2 border-r border-zinc-200 font-mono text-[11px] font-semibold text-sky-800">
-                        {it.dispatchBusinessId || inv.dispatchRequest?.businessId || "—"}
+                        {it.dispatchBusinessId ||
+                          inv.dispatchRequest?.businessId ||
+                          "—"}
                       </td>
                       <td className="p-2 border-r border-zinc-200 font-mono text-[11px]">
                         {dispInvNo ? (
@@ -695,62 +1061,147 @@ export function InvoiceDetail({ invoice: propInvoice }) {
                         )}
                       </td>
                       <td className="p-2 border-r border-zinc-200 text-center font-mono font-semibold whitespace-nowrap">
-                        {qty} <span className="text-zinc-500 font-normal text-[10px]">{unit}</span>
+                        {qty}{" "}
+                        <span className="text-zinc-500 font-normal text-[10px]">
+                          {unit}
+                        </span>
                       </td>
-                      <td className="p-2 border-r border-zinc-200 font-mono text-[11px]">{it.batchNumber || "—"}</td>
-                      <td className="p-2 border-r border-zinc-200 text-center">{it.inDate ? new Date(it.inDate).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "—"}</td>
-                      <td className="p-2 border-r border-zinc-200 text-center">{it.dispatchDate ? new Date(it.dispatchDate).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "—"}</td>
-                      <td className="p-2 border-r border-zinc-200 text-center">{it.billableWeeks || 1}</td>
+                      <td className="p-2 border-r border-zinc-200 font-mono text-[11px]">
+                        {it.batchNumber || "—"}
+                      </td>
+                      <td className="p-2 border-r border-zinc-200 text-center">
+                        {it.inDate
+                          ? new Date(it.inDate).toLocaleDateString("en-GB", {
+                              day: "2-digit",
+                              month: "short",
+                              year: "numeric",
+                            })
+                          : "—"}
+                      </td>
+                      <td className="p-2 border-r border-zinc-200 text-center">
+                        {it.dispatchDate
+                          ? new Date(it.dispatchDate).toLocaleDateString(
+                              "en-GB",
+                              {
+                                day: "2-digit",
+                                month: "short",
+                                year: "numeric",
+                              }
+                            )
+                          : "—"}
+                      </td>
+                      <td className="p-2 border-r border-zinc-200 text-center">
+                        {it.billableWeeks || 1}
+                      </td>
                       <td className="p-2 border-r border-zinc-200 text-right font-mono">
-                        ₹ {Number(it.rate ?? cust.perCartonPerDayRate ?? 0).toFixed(2)}
+                        ₹{" "}
+                        {Number(
+                          it.rate ?? cust.perCartonPerDayRate ?? 0
+                        ).toFixed(2)}
                       </td>
                       <td className="p-2 text-right font-medium">
-                        ₹ {Number(it.subtotal || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                        ₹{" "}
+                        {Number(it.subtotal || 0).toLocaleString("en-IN", {
+                          minimumFractionDigits: 2,
+                        })}
                       </td>
                     </tr>
                   );
                 })}
 
                 <tr className="font-bold border-t border-zinc-300 bg-zinc-50">
-                  <td colSpan={4} className="p-2 border-r border-zinc-200">Total</td>
+                  <td colSpan={4} className="p-2 border-r border-zinc-200">
+                    Total
+                  </td>
                   <td className="p-2 border-r border-zinc-200 text-center font-mono">
                     {totalQty}
-                    {totalUnitSuffix && <span className="text-zinc-500 font-normal text-[10px]">{totalUnitSuffix}</span>}
+                    {totalUnitSuffix && (
+                      <span className="text-zinc-500 font-normal text-[10px]">
+                        {totalUnitSuffix}
+                      </span>
+                    )}
                   </td>
-                  <td colSpan={5} className="p-2 border-r border-zinc-200"></td>
-                  <td className="p-2 text-right">₹ {itemsSubtotal.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</td>
+                  <td colSpan={5} className="p-2 border-r border-zinc-200" />
+                  <td className="p-2 text-right">
+                    ₹{" "}
+                    {itemsSubtotal.toLocaleString("en-IN", {
+                      minimumFractionDigits: 2,
+                    })}
+                  </td>
                 </tr>
 
                 {(() => {
                   const chargesMap = new Map();
                   for (const c of additionalCharges) {
-                    const cleanName = (c.name || "Additional Charge").replace(/charege/i, "Charge").trim();
-                    chargesMap.set(cleanName, (chargesMap.get(cleanName) || 0) + Number(c.amount || 0));
+                    const cleanName = (c.name || "Additional Charge")
+                      .replace(/charege/i, "Charge")
+                      .trim();
+                    chargesMap.set(
+                      cleanName,
+                      (chargesMap.get(cleanName) || 0) + Number(c.amount || 0)
+                    );
                   }
-                  return Array.from(chargesMap.entries()).map(([name, amt], idx) => (
-                    <tr key={"ac-" + idx} className="text-zinc-700">
-                      <td colSpan={10} className="p-2 border-r border-zinc-200 pl-4">
-                        <span className="font-medium text-zinc-900">{name}</span>
-                      </td>
-                      <td className="p-2 text-right font-medium">
-                        ₹ {Number(amt || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
-                      </td>
-                    </tr>
-                  ));
+                  return Array.from(chargesMap.entries()).map(
+                    ([name, amt], idx) => (
+                      <tr key={`ac-${name}-${idx}`} className="text-zinc-700">
+                        <td
+                          colSpan={10}
+                          className="p-2 border-r border-zinc-200 pl-4"
+                        >
+                          <span className="font-medium text-zinc-900">
+                            {name}
+                          </span>
+                        </td>
+                        <td className="p-2 text-right font-medium">
+                          ₹{" "}
+                          {Number(amt || 0).toLocaleString("en-IN", {
+                            minimumFractionDigits: 2,
+                          })}
+                        </td>
+                      </tr>
+                    )
+                  );
                 })()}
 
                 <tr className="font-bold border-t border-zinc-300">
-                  <td colSpan={10} className="p-2 border-r border-zinc-200">Amount (Pre-tax Subtotal)</td>
-                  <td className="p-2 text-right">₹ {preTaxSubtotal.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</td>
+                  <td colSpan={10} className="p-2 border-r border-zinc-200">
+                    Amount (Pre-tax Subtotal)
+                  </td>
+                  <td className="p-2 text-right">
+                    ₹{" "}
+                    {preTaxSubtotal.toLocaleString("en-IN", {
+                      minimumFractionDigits: 2,
+                    })}
+                  </td>
                 </tr>
 
                 <tr>
-                  <td colSpan={10} className="p-2 text-right border-r border-zinc-200 text-zinc-600">Including TAX: CGST ({halfGst}%)</td>
-                  <td className="p-2 text-right text-zinc-700">₹ {halfGstAmount.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</td>
+                  <td
+                    colSpan={10}
+                    className="p-2 text-right border-r border-zinc-200 text-zinc-600"
+                  >
+                    Including TAX: CGST ({halfGst}%)
+                  </td>
+                  <td className="p-2 text-right text-zinc-700">
+                    ₹{" "}
+                    {halfGstAmount.toLocaleString("en-IN", {
+                      minimumFractionDigits: 2,
+                    })}
+                  </td>
                 </tr>
                 <tr>
-                  <td colSpan={10} className="p-2 text-right border-r border-zinc-200 text-zinc-600">SGST ({halfGst}%)</td>
-                  <td className="p-2 text-right text-zinc-700">₹ {halfGstAmount.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</td>
+                  <td
+                    colSpan={10}
+                    className="p-2 text-right border-r border-zinc-200 text-zinc-600"
+                  >
+                    SGST ({halfGst}%)
+                  </td>
+                  <td className="p-2 text-right text-zinc-700">
+                    ₹{" "}
+                    {halfGstAmount.toLocaleString("en-IN", {
+                      minimumFractionDigits: 2,
+                    })}
+                  </td>
                 </tr>
               </tbody>
             </table>
@@ -758,42 +1209,70 @@ export function InvoiceDetail({ invoice: propInvoice }) {
 
           <div className="flex items-center justify-between bg-[#10b981] text-white px-4 py-3 font-bold text-sm">
             <span>GRAND TOTAL</span>
-            <span>₹ {grandTotal.toLocaleString("en-IN", { minimumFractionDigits: 2 })} Rs</span>
+            <span>
+              ₹{" "}
+              {grandTotal.toLocaleString("en-IN", {
+                minimumFractionDigits: 2,
+              })}{" "}
+              Rs
+            </span>
           </div>
 
           <div className="p-4 flex flex-col sm:flex-row justify-between items-end gap-6 text-[10px] text-zinc-500 bg-zinc-50/50">
             <div>
               <p className="font-bold text-zinc-700">Terms & Conditions:</p>
-              <p>Storage fee calculated on completed weekly billing cycles. Interest @ 18% p.a. charged on overdue invoices.</p>
+              <p>
+                Storage fee calculated on completed weekly billing cycles.
+                Interest @ 18% p.a. charged on overdue invoices.
+              </p>
             </div>
             <div className="text-right">
               <p className="font-semibold text-zinc-700">For {rawName}</p>
-              <div className="h-8"></div>
-              <p className="border-t border-zinc-300 pt-1">Authorized Signatory</p>
+              <div className="h-8" />
+              <p className="border-t border-zinc-300 pt-1">
+                Authorized Signatory
+              </p>
             </div>
           </div>
         </div>
 
         <div className="space-y-4">
           <div className="bg-white border border-zinc-200 rounded-lg p-5 shadow-sm space-y-4">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">PAYMENTS</span>
+            <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+              PAYMENTS
+            </span>
             <div className="flex items-baseline justify-between">
               <span className="text-xl font-bold text-zinc-950">
-                ₹ {isPaid ? grandTotal.toLocaleString("en-IN", { minimumFractionDigits: 2 }) : "0.00"}
+                ₹{" "}
+                {isPaid
+                  ? grandTotal.toLocaleString("en-IN", {
+                      minimumFractionDigits: 2,
+                    })
+                  : "0.00"}
               </span>
               <span className="text-xs text-zinc-400">
-                {inv.dispatchDate ? new Date(inv.dispatchDate).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "—"}
+                {inv.dispatchDate
+                  ? new Date(inv.dispatchDate).toLocaleDateString("en-GB", {
+                      day: "2-digit",
+                      month: "short",
+                      year: "numeric",
+                    })
+                  : "—"}
               </span>
             </div>
             <div className="pt-2 border-t border-zinc-100 flex items-center justify-between text-xs">
               <span className="text-zinc-500">Method</span>
               <span className="font-medium text-zinc-800">
-                {isPaid ? (inv.paymentMethod || "BANK_TRANSFER") : "—"}
+                {isPaid ? inv.paymentMethod || "BANK_TRANSFER" : "—"}
               </span>
             </div>
             <div className="flex items-center justify-between text-xs">
               <span className="text-zinc-500">Status</span>
-              <span className={`font-semibold ${isPaid ? "text-emerald-600" : "text-amber-600"}`}>
+              <span
+                className={`font-semibold ${
+                  isPaid ? "text-emerald-600" : "text-amber-600"
+                }`}
+              >
                 {inv.status || "UNPAID"}
               </span>
             </div>
@@ -822,9 +1301,17 @@ export function InvoiceDetail({ invoice: propInvoice }) {
               <X className="w-5 h-5" />
             </button>
 
-            <h3 className="text-lg font-bold text-zinc-950">Mark invoice as paid</h3>
+            <h3 className="text-lg font-bold text-zinc-950">
+              Mark invoice as paid
+            </h3>
             <p className="text-sm text-zinc-600 mt-2 font-medium">
-              Amount: <span className="font-bold text-zinc-900">₹ {grandTotal.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
+              Amount:{" "}
+              <span className="font-bold text-zinc-900">
+                ₹{" "}
+                {grandTotal.toLocaleString("en-IN", {
+                  minimumFractionDigits: 2,
+                })}
+              </span>
             </p>
 
             <form onSubmit={handleMarkPaid} className="mt-5 space-y-4">
@@ -881,3 +1368,5 @@ export function InvoiceDetail({ invoice: propInvoice }) {
     </div>
   );
 }
+
+export default InvoicesList;

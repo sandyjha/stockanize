@@ -2,14 +2,11 @@ import React, { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Plus, Users, MoreVertical, Pencil, Power, Trash2, KeyRound, Loader2, Package, Boxes, Eye, Search } from 'lucide-react';
-import client, { apiErrorMessage, apiErrorDetails, API } from '@/lib/api';
-import { auth as authStore } from '@/lib/api';
-import { useQuery as useQueryReact } from '@tanstack/react-query';
+import client, { apiErrorMessage, apiErrorDetails } from '@/lib/api';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { stripEmpty } from '@/lib/formUtils';
 import PageHeader from '@/components/PageHeader';
 import ListToolbar from '@/components/ListToolbar';
-import Pagination from '@/components/PaginationBar';
 import StatusBadge from '@/components/StatusBadge';
 import EmptyState from '@/components/EmptyState';
 import ShareCredentialsModal from '@/components/ShareCredentialsModal';
@@ -29,9 +26,108 @@ const EMPTY = {
   gstNumber: '', panNumber: '', city: '', state: '', country: 'India', pincode: '',
 };
 
+const fmt = (n) => Number(n ?? 0).toLocaleString('en-IN');
+
+const pageList = (page, count) => {
+  if (count <= 7) return Array.from({ length: count }, (_, i) => i + 1);
+  const nums = Array.from(new Set([1, count, page - 1, page, page + 1]))
+    .filter((n) => n >= 1 && n <= count)
+    .sort((a, b) => a - b);
+  const out = [];
+  nums.forEach((n, i) => {
+    if (i && n - nums[i - 1] > 1) out.push('…');
+    out.push(n);
+  });
+  return out;
+};
+
+function Pagination({ page, pageCount, total, pageSize, shown, onPage, onPageSize }) {
+  const from = shown === 0 ? 0 : (page - 1) * pageSize + 1;
+  const to = (page - 1) * pageSize + shown;
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-zinc-200 bg-zinc-50/70 text-xs text-zinc-600">
+      <div className="flex flex-wrap items-center gap-4">
+        <span>
+          {total != null ? (
+            <>
+              Showing <strong className="text-zinc-900">{from}–{to}</strong> of{' '}
+              <strong className="text-zinc-900">{fmt(total)}</strong>
+            </>
+          ) : (
+            <>
+              Page <strong className="text-zinc-900">{page}</strong> of{' '}
+              <strong className="text-zinc-900">{pageCount}</strong>
+            </>
+          )}
+        </span>
+        <div className="flex items-center gap-2">
+          <span>Rows per page</span>
+          <Select value={String(pageSize)} onValueChange={(v) => onPageSize(Number(v))}>
+            <SelectTrigger className="h-8 w-[76px] text-xs bg-white">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent className="bg-white">
+              {[10, 20, 50, 100].map((n) => (
+                <SelectItem key={n} value={String(n)}>
+                  {n}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+
+      <div className="flex items-center gap-1">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={page <= 1}
+          onClick={() => onPage(page - 1)}
+          className="h-8 px-3 text-xs"
+        >
+          Previous
+        </Button>
+        {pageList(page, pageCount).map((p, i) =>
+          p === '…' ? (
+            <span key={`gap-${i}`} className="px-1.5 text-zinc-400">
+              …
+            </span>
+          ) : (
+            <button
+              key={p}
+              type="button"
+              onClick={() => onPage(p)}
+              aria-current={p === page ? 'page' : undefined}
+              className={`h-8 min-w-8 px-2 rounded-md border text-xs font-semibold ${
+                p === page
+                  ? 'bg-zinc-950 text-white border-zinc-950'
+                  : 'bg-white border-zinc-200 text-zinc-700 hover:bg-zinc-100'
+              }`}
+            >
+              {p}
+            </button>
+          )
+        )}
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={page >= pageCount}
+          onClick={() => onPage(page + 1)}
+          className="h-8 px-3 text-xs"
+        >
+          Next
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 export default function CustomersPage() {
   const qc = useQueryClient();
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
   const [formOpen, setFormOpen] = useState(false);
@@ -41,11 +137,25 @@ export default function CustomersPage() {
   const [viewStockFor, setViewStockFor] = useState(null);
 
   const q = useQuery({
-    queryKey: ['customers', { page, search, status }],
-    queryFn: () => client.get('/customers', { params: { page, limit: 20, search: search || undefined, status: status || undefined } }).then((r) => r.data),
+    queryKey: ['customers', { page, pageSize, search, status }],
+    queryFn: () =>
+      client
+        .get('/customers', {
+          params: {
+            page,
+            limit: pageSize,
+            search: search || undefined,
+            status: status || undefined,
+          },
+        })
+        .then((r) => r.data),
   });
+
   const items = q.data?.data || [];
   const meta = q.data?.meta?.pagination || { page: 1, totalPages: 1 };
+  const totalRecords = meta.total ?? meta.totalItems ?? meta.totalCount ?? null;
+  const pageCount = Math.max(1, meta.totalPages || 1);
+  const safePage = Math.min(page, pageCount);
 
   async function toggleStatus(c) {
     try {
@@ -180,7 +290,18 @@ export default function CustomersPage() {
             </tbody>
           </table>
         )}
-        <Pagination page={meta.page} totalPages={meta.totalPages} onChange={setPage} />
+        <Pagination
+          page={safePage}
+          pageCount={pageCount}
+          total={totalRecords}
+          pageSize={pageSize}
+          shown={items.length}
+          onPage={setPage}
+          onPageSize={(n) => {
+            setPageSize(n);
+            setPage(1);
+          }}
+        />
       </div>
 
       <CustomerFormDialog
@@ -385,13 +506,13 @@ function AddStockForCustomerDialog({ customer, onClose, onSaved }) {
   const [productName, setProductName] = useState('');
   const [companyName, setCompanyName] = useState('');
   const [batchNumber, setBatchNumber] = useState('');
-  const [cartonQuantity, setCartonQuantity] = useState("");
-  const [unit, setUnit] = useState("Cartons");
+  const [cartonQuantity, setCartonQuantity] = useState('');
+  const [unit, setUnit] = useState('Cartons');
   const [inDate, setInDate] = useState('');
   const [loading, setLoading] = useState(false);
   const open = !!customer;
 
-  const productsQ = useQueryReact({
+  const productsQ = useQuery({
     queryKey: ['products-lite'],
     queryFn: () => client.get('/products', { params: { limit: 200 } }).then((r) => r.data.data || []),
     enabled: open, staleTime: 60_000,
@@ -417,7 +538,7 @@ function AddStockForCustomerDialog({ customer, onClose, onSaved }) {
     setLoading(true);
     try {
       await client.post('/inventory', {
-        productName, companyName, batchNumber,
+        productName, companyName, batchNumber, unit,
         cartonQuantity: parseInt(cartonQuantity, 10),
         inDate: inDate ? new Date(inDate).toISOString() : undefined,
         customerId: customer.id,
@@ -443,7 +564,7 @@ function AddStockForCustomerDialog({ customer, onClose, onSaved }) {
                 <div className="flex items-center gap-2 mt-1">
                   <span className="text-xs text-zinc-400">Customer:</span>
                   <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-white/15 text-zinc-100 border border-white/10">
-                    {customer?.businessName || "Unknown"}
+                    {customer?.businessName || 'Unknown'}
                   </span>
                 </div>
               </div>
@@ -465,7 +586,7 @@ function AddStockForCustomerDialog({ customer, onClose, onSaved }) {
             <div>
               <Select value={productMasterId || undefined} onValueChange={onProductSelect}>
                 <SelectTrigger className="bg-white border-zinc-300 hover:border-zinc-400 shadow-sm transition-colors text-sm" data-testid="cust-add-stock-product-select">
-                  <SelectValue placeholder={productsQ.isLoading ? "Loading master catalog…" : (products.length === 0 ? "No products in master catalog" : "Search or choose a product…")} />
+                  <SelectValue placeholder={productsQ.isLoading ? 'Loading master catalog…' : (products.length === 0 ? 'No products in master catalog' : 'Search or choose a product…')} />
                 </SelectTrigger>
                 <SelectContent className="max-h-72">
                   {products.map((p) => (
@@ -483,7 +604,7 @@ function AddStockForCustomerDialog({ customer, onClose, onSaved }) {
             <div>
               <Label className="text-xs font-medium text-zinc-500">Company / Brand Name</Label>
               <div className="mt-1 flex items-center justify-between px-3 py-2 rounded-lg bg-zinc-100/90 border border-zinc-200 text-sm font-medium text-zinc-800 select-none">
-                <span>{companyName || "Select a product above"}</span>
+                <span>{companyName || 'Select a product above'}</span>
                 <span className="text-[11px] uppercase tracking-wider font-semibold text-zinc-400">Auto-filled</span>
               </div>
             </div>
@@ -491,7 +612,7 @@ function AddStockForCustomerDialog({ customer, onClose, onSaved }) {
 
           <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/50 p-4 space-y-3">
             <Label className="text-xs font-semibold uppercase tracking-wider text-zinc-600">Lot & Quantity Details</Label>
-            
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <Label className="text-xs font-medium text-zinc-700">Batch / Lot Number *</Label>
@@ -556,7 +677,7 @@ function AddStockForCustomerDialog({ customer, onClose, onSaved }) {
           <div className="flex items-start gap-2.5 rounded-xl bg-amber-50 border border-amber-200/80 px-3.5 py-2.5 text-xs text-amber-900">
             <span className="mt-0.5 h-2 w-2 rounded-full bg-amber-500 shrink-0" />
             <p>
-              This stock entry will be created as <strong>Pending Approval</strong> and sent to{" "}
+              This stock entry will be created as <strong>Pending Approval</strong> and sent to{' '}
               <strong>{customer?.businessName}</strong>. Available quantity will go live once the client approves it.
             </p>
           </div>
@@ -596,9 +717,9 @@ function AddStockForCustomerDialog({ customer, onClose, onSaved }) {
 }
 
 function CustomerFormDialog({ open, onOpenChange, initial, onSaved }) {
-  const categoriesQ = useQueryReact({
-    queryKey: ["category-masters"],
-    queryFn: () => client.get("/category-masters").then((r) => r.data.data || []),
+  const categoriesQ = useQuery({
+    queryKey: ['category-masters'],
+    queryFn: () => client.get('/category-masters').then((r) => r.data.data || []),
     enabled: open,
     staleTime: 60_000,
   });
@@ -659,9 +780,9 @@ function CustomerFormDialog({ open, onOpenChange, initial, onSaved }) {
             <Fld label="Business email*" err={errors.businessEmail}><Input type="email" value={form.businessEmail} onChange={(e) => update({ businessEmail: e.target.value })} required disabled={isEdit} data-testid="cust-form-email" /></Fld>
             <Fld label="Business phone*" err={errors.businessPhone}><Input value={form.businessPhone} onChange={(e) => update({ businessPhone: e.target.value })} required data-testid="cust-form-phone" /></Fld>
             <Fld label="Category">
-              <Select value={form.businessCategory || "none"} onValueChange={(val) => update({ businessCategory: val === "none" ? "" : val })}>
+              <Select value={form.businessCategory || 'none'} onValueChange={(val) => update({ businessCategory: val === 'none' ? '' : val })}>
                 <SelectTrigger className="h-9 text-xs border-zinc-200" data-testid="cust-form-category">
-                  <SelectValue placeholder={categoriesQ.isLoading ? "Loading..." : "Select a category..."} />
+                  <SelectValue placeholder={categoriesQ.isLoading ? 'Loading...' : 'Select a category...'} />
                 </SelectTrigger>
                 <SelectContent className="max-h-60">
                   <SelectItem value="none" className="text-zinc-400">None / Clear</SelectItem>
