@@ -11,7 +11,33 @@ const {
 
 const router = express.Router();
 
-router.use(requireAuth, requireRole('SUPER_ADMIN'));
+const { z } = require('zod');
+
+const myWarehouseUpdateSchema = z.object({
+  name: z.string().min(1).max(191).optional(),
+  companyName: z.string().max(191).nullable().optional(),
+  logoUrl: z.string().nullable().optional(),
+  logo_url: z.string().nullable().optional(),
+  address: z.string().max(500).nullable().optional(),
+  billingAddress: z.string().max(500).nullable().optional(),
+  city: z.string().max(100).nullable().optional(),
+  state: z.string().max(100).nullable().optional(),
+  country: z.string().max(100).nullable().optional(),
+  pincode: z.string().max(20).nullable().optional(),
+  gstNumber: z.string().max(30).nullable().optional(),
+  panNumber: z.string().max(30).nullable().optional(),
+});
+
+router.get('/me', requireAuth, asyncHandler(ctrl.getMyWarehouse));
+router.patch(
+  '/me',
+  requireAuth,
+  requireRole('WAREHOUSE_ADMIN', 'SUPER_ADMIN', 'ADMIN'),
+  validate({ body: myWarehouseUpdateSchema }),
+  asyncHandler(ctrl.updateMyWarehouse)
+);
+
+router.use(requireAuth, requireRole('SUPER_ADMIN'))
 
 /**
  * @openapi

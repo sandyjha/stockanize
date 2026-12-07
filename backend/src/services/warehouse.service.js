@@ -32,7 +32,98 @@ function toPublic(w) {
     updatedAt: w.updatedAt,
   };
 }
+function resolveWarehouseIdForUser(user) {
+  const whId = user?.warehouseId || user?.warehouse_id;
+  if (!whId) {
+    throw ApiError.forbidden('No warehouse assigned to this account');
+  }
+  return whId;
+}
 
+async function getMyWarehouse(user) {
+  const whId = resolveWarehouseIdForUser(user);
+  const w = await warehouseRepo.findById(whId);
+  if (!w || w.isDeleted) throw ApiError.notFound('Warehouse not found');
+  return toPublic(w);
+}
+
+async function updateMyWarehouse(user, data) {
+  const whId = resolveWarehouseIdForUser(user);
+  const existing = await warehouseRepo.findById(whId);
+  if (!existing || existing.isDeleted) throw ApiError.notFound('Warehouse not found');
+
+  const {
+    gstNumber,
+    panNumber,
+    companyName,
+    billingAddress,
+    city,
+    state,
+    country,
+    pincode,
+    logoUrl,
+    logo_url,
+    address,
+    name,
+  } = data;
+
+  const resolvedLogo = logoUrl !== undefined ? logoUrl : logo_url;
+  const resolvedAddress = address !== undefined ? address : billingAddress;
+
+  await prisma.$transaction(async (tx) => {
+    const whUpdate = {
+      updatedBy: user.id || null,
+    };
+    if (name !== undefined) whUpdate.name = name;
+    if (resolvedLogo !== undefined) whUpdate.logoUrl = resolvedLogo || null;
+    if (resolvedAddress !== undefined) whUpdate.address = resolvedAddress;
+
+    await tx.warehouse.update({
+      where: { id: whId },
+      data: whUpdate,
+    });
+
+    const anyProfile =
+      gstNumber !== undefined ||
+      panNumber !== undefined ||
+      companyName !== undefined ||
+      resolvedAddress !== undefined ||
+      city !== undefined ||
+      state !== undefined ||
+      country !== undefined ||
+      pincode !== undefined;
+
+    if (anyProfile) {
+      await tx.warehouseProfile.upsert({
+        where: { warehouseId: whId },
+        update: {
+          gstNumber: gstNumber !== undefined ? (gstNumber || null) : undefined,
+          panNumber: panNumber !== undefined ? (panNumber || null) : undefined,
+          companyName: companyName !== undefined ? (companyName || null) : undefined,
+          billingAddress: resolvedAddress !== undefined ? (resolvedAddress || null) : undefined,
+          city: city !== undefined ? (city || null) : undefined,
+          state: state !== undefined ? (state || null) : undefined,
+          country: country !== undefined ? (country || null) : undefined,
+          pincode: pincode !== undefined ? (pincode || null) : undefined,
+        },
+        create: {
+          warehouseId: whId,
+          gstNumber: gstNumber || null,
+          panNumber: panNumber || null,
+          companyName: companyName || null,
+          billingAddress: resolvedAddress || null,
+          city: city || null,
+          state: state || null,
+          country: country || null,
+          pincode: pincode || null,
+        },
+      });
+    }
+  });
+
+  const fresh = await warehouseRepo.findById(whId);
+  return toPublic(fresh);
+}
 async function create(data, actor) {
   const existing = await warehouseRepo.findByEmail(data.email);
   if (existing) throw ApiError.conflict('A warehouse with this email already exists');
@@ -233,4 +324,4 @@ async function list({ where, skip, take, orderBy }) {
   return { items: items.map(toPublic), total };
 }
 
-module.exports = { create, update, setStatus, softDelete, getById, list, toPublic };
+module.exports = { create, update, setStatus, softDelete, getById, list, toPublic,getMyWarehouse,updateMyWarehouse };

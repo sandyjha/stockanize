@@ -51,7 +51,15 @@ async function deleteWarehouse(req, res) {
   const r = await warehouseSvc.softDelete(req.params.id, req.user);
   return ok(res, r, 'Warehouse deleted');
 }
+async function getMyWarehouse(req, res) {
+  const w = await warehouseSvc.getMyWarehouse(req.user);
+  return ok(res, w);
+}
 
+async function updateMyWarehouse(req, res) {
+  const w = await warehouseSvc.updateMyWarehouse(req.user, req.body);
+  return ok(res, w, 'Warehouse business details updated');
+}
 module.exports = {
   createWarehouse,
   listWarehouses,
@@ -60,4 +68,6 @@ module.exports = {
   enableWarehouse,
   disableWarehouse,
   deleteWarehouse,
+  getMyWarehouse,
+  updateMyWarehouse
 };

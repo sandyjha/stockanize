@@ -14,6 +14,34 @@ async function nextInvoiceNumber(tx) {
   return `${prefix}${String(count + 1).padStart(6, "0")}`;
 }
 
+async function buildWarehouseInvoiceSnapshot(txOrPrisma, warehouseId) {
+  const wh = await txOrPrisma.warehouse.findUnique({
+    where: { id: warehouseId },
+    include: { profile: true },
+  });
+  const p = wh?.profile || {};
+  const formattedAddress =
+    [
+      wh?.address || p.billingAddress || "",
+      p.city || "",
+      p.state || "",
+      p.pincode ? `PIN: ${p.pincode}` : "",
+    ]
+      .filter(Boolean)
+      .join(", ") || null;
+
+  return {
+    warehouseName: wh?.name || p.companyName || null,
+    warehouseCompanyName: p.companyName || null,
+    warehouseLogoUrl: wh?.logoUrl || null,
+    warehouseAddress: formattedAddress,
+    warehouseGstNumber: p.gstNumber || null,
+    warehousePanNumber: p.panNumber || null,
+    warehouseEmail: wh?.email || null,
+    warehouseMobile: wh?.mobile || null,
+  };
+}
+
 async function getProductUnitMap(warehouseId, productNames = []) {
   const map = new Map();
   const names = [...new Set(productNames.filter(Boolean))];
@@ -602,6 +630,8 @@ async function complete(warehouseId, id, actor, data = {}) {
       const taxable = +(itemsSubtotal + addlTotal).toFixed(2);
       const gstAmount = +(taxable * (gstPercent / 100)).toFixed(2);
       const grandTotal = +(taxable + gstAmount).toFixed(2);
+      const snapshot = await buildWarehouseInvoiceSnapshot(tx, warehouseId);
+
       const inv = await tx.invoice.create({
         data: {
           invoiceNumber,
@@ -614,6 +644,7 @@ async function complete(warehouseId, id, actor, data = {}) {
           gstAmount,
           additionalChargesTotal: addlTotal,
           grandTotal,
+          ...snapshot,
           status: 'UNPAID',
           createdBy: actorId,
           updatedBy: actorId,

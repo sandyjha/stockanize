@@ -68,7 +68,7 @@ model RefreshToken {
 model Warehouse {
   id                     String            @id @default(uuid())
   name                   String
-  logoUrl                String?           @map("logo_url")
+  logoUrl                String?           @map("logo_url") @db.LongText
   contactPersonName      String            @map("contact_person_name")
   email                  String            @unique
   mobile                 String            @map("mobile")
@@ -310,6 +310,17 @@ model Invoice {
   status                 InvoiceStatus             @default(UNPAID)
   paidAt                 DateTime?                 @map("paid_at")
   paymentReference       String?                   @map("payment_reference")
+
+  // Creation-time Warehouse / Business Snapshot (so existing invoices never change on profile edit)
+  warehouseName          String?                   @map("warehouse_name")
+  warehouseCompanyName   String?                   @map("warehouse_company_name")
+  warehouseLogoUrl       String?                   @map("warehouse_logo_url") @db.LongText
+  warehouseAddress       String?                   @map("warehouse_address") @db.Text
+  warehouseGstNumber     String?                   @map("warehouse_gst_number")
+  warehousePanNumber     String?                   @map("warehouse_pan_number")
+  warehouseEmail         String?                   @map("warehouse_email")
+  warehouseMobile        String?                   @map("warehouse_mobile")
+
   isDeleted              Boolean                   @default(false) @map("is_deleted")
   deletedAt              DateTime?                 @map("deleted_at")
   createdBy              String?                   @map("created_by")
