@@ -1,4 +1,6 @@
 import React, { useState, useMemo, useEffect } from "react";
+import "./reports-motion.css";
+import { AnimatedText, ReportSkeleton } from "./ReportsMotion";
 import { useQuery } from "@tanstack/react-query";
 import API from "@/lib/api";
 import PageHeader from "@/components/PageHeader";
@@ -14,13 +16,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import {
   FileSpreadsheet, FileText, Download, RotateCcw, Package, Truck, Users,
-  Calendar, Layers, Info, CheckCircle2, AlertTriangle,
+  Calendar, Layers, Info, CheckCircle2, AlertTriangle, Receipt, ArrowLeft, ChevronRight,
 } from "lucide-react";
 import { toast } from "sonner";
 
 /* ============================ helpers ============================ */
 
 const fmt = (n) => Number(n || 0).toLocaleString("en-IN");
+const fmtMoney = (n) => `₹ ${Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const pct = (part, whole) => (whole > 0 ? Math.min(100, Math.round((part / whole) * 100)) : 0);
 const isApproved = (s) => s === "APPROVED" || s === "DISPATCHED" || s === "COMPLETED";
 const isDispatched = (s) => s === "DISPATCHED" || s === "COMPLETED";
@@ -46,6 +49,7 @@ function escapeHtml(value) {
     .replace(/"/g, "&quot;").replace(/'/g, "&#039;");
 }
 
+
 function downloadCsvRows(filename, allRows) {
   const lines = allRows.map((r) => r.map(escapeCsvCell).join(","));
   const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
@@ -61,19 +65,18 @@ function downloadCsvRows(filename, allRows) {
 
 const visibleGroups = (groups) => groups.map((g) => ({ ...g, cols: g.cols.filter((c) => !c.csvOnly) }));
 
-/* Column totals: a column is summed when it defines `total(rows)`. Used by web, PDF and CSV. */
 const commonUnit = (rows) => {
-  const units = new Set(rows.map((r) => r.unit));
+  const units = new Set(rows.map((r) => r.unit).filter(Boolean));
   return units.size === 1 ? Array.from(units)[0] : "";
 };
 const totalText = (c, rows) => {
   if (!c.total) return "";
   const v = c.total(rows);
   if (typeof v === "string") return v;
+  if (c.money) return fmtMoney(v);
   return c.align === "right" ? `${fmt(v)} ${commonUnit(rows)}`.trim() : fmt(v);
 };
 
-/* Same stage / summary figures as the on-screen cards, shared by CSV and PDF */
 const stageDefs = (t) => [
   { title: "Requested", color: "#b45309", bar: "#f59e0b", count: t.requestCount, qty: t.requestQuantity, note: `${fmt(t.pendingApprovalQty)} pending` },
   { title: "Approved", color: "#0369a1", bar: "#0ea5e9", count: t.approvedCount, qty: t.approvedQuantity, note: `${fmt(t.approvedAwaitingDispatchQty)} awaiting dispatch` },
@@ -81,39 +84,79 @@ const stageDefs = (t) => [
   { title: "Cancelled / rejected", color: "#be123c", bar: "#f43f5e", count: t.cancelledCount, qty: t.cancelledQuantity, note: "not deducted" },
 ];
 
-const baseStatDefs = (t, reportType) => [
-  { label: reportType === "STOCK" ? "Stocks / batches" : "Stocks involved", value: `${fmt(t.stockCount)} / ${fmt(t.stockBatchCount)}` },
-  { label: "Received quantity", value: fmt(t.receiveQuantity) },
-  { label: "Currently available", value: fmt(t.currentAvailable), sub: `${fmt(t.freeUnallocatedStock)} free to allocate` },
-  {
-    label: "Needs action",
-    value: fmt(t.pendingApprovalCount + t.approvedAwaitingDispatchCount),
-    sub: `${fmt(t.pendingApprovalCount)} to approve, ${fmt(t.approvedAwaitingDispatchCount)} to dispatch`,
-  },
-];
+const baseStatDefs = (t, reportType, isClientDetail = false) => {
+  if (reportType === "PAYMENT") {
+    return [
+      {
+        label: isClientDetail ? "Invoices for client" : "Clients in view",
+        value: fmt(isClientDetail ? t.invoiceCount : t.clientCount),
+        sub: `${fmt(t.paidCount)} paid · ${fmt(t.unpaidCount)} unpaid`,
+      },
+      {
+        label: "Paid vs Unpaid",
+        value: fmtMoney(t.paidAmount),
+        sub: `Unpaid / Due: ${fmtMoney(t.unpaidAmount)}`,
+      },
+      {
+        label: "Charges & GST",
+        value: fmtMoney(t.chargesTotal + t.gstTotal),
+        sub: `Charges ${fmtMoney(t.chargesTotal)} · GST ${fmtMoney(t.gstTotal)}`,
+      },
+      {
+        label: "Total collection (Grand)",
+        value: fmtMoney(t.grandTotal),
+        sub: `Net pre-tax: ${fmtMoney(t.netTotal)}`,
+      },
+    ];
+  }
+  return [
+    { label: reportType === "STOCK" ? "Stocks / batches" : "Stocks involved", value: `${fmt(t.stockCount)} / ${fmt(t.stockBatchCount)}` },
+    { label: "Received quantity", value: fmt(t.receiveQuantity) },
+    { label: "Currently available", value: fmt(t.currentAvailable), sub: `${fmt(t.freeUnallocatedStock)} free to allocate` },
+    {
+      label: "Needs action",
+      value: fmt(t.pendingApprovalCount + t.approvedAwaitingDispatchCount),
+      sub: `${fmt(t.pendingApprovalCount)} to approve, ${fmt(t.approvedAwaitingDispatchCount)} to dispatch`,
+    },
+  ];
+};
 
-const csvSummary = (t, reportType) => [
-  ["SUMMARY"],
-  [reportType === "STOCK" ? "Stocks" : "Stocks involved", t.stockCount, "Batches", t.stockBatchCount],
-  ["Received quantity", t.receiveQuantity],
-  ["Currently available", t.currentAvailable, "Free to allocate", t.freeUnallocatedStock],
-  [],
-  ["Stage", "Requests", "Quantity", "% of received"],
-  ...stageDefs(t).map((x) => [x.title, x.count, x.qty, `${pct(x.qty, t.receiveQuantity)}%`]),
-  ["Pending approval", t.pendingApprovalCount, t.pendingApprovalQty],
-  ["Approved, awaiting dispatch", t.approvedAwaitingDispatchCount, t.approvedAwaitingDispatchQty],
-];
+const csvSummary = (t, reportType, isClientDetail = false) => {
+  if (reportType === "PAYMENT") {
+    return [
+      [isClientDetail ? "CLIENT PAYMENT DETAIL SUMMARY" : "CLIENT PAYMENT SUMMARY"],
+      [isClientDetail ? "Invoices" : "Clients", isClientDetail ? t.invoiceCount : t.clientCount, "Paid", t.paidCount, "Unpaid", t.unpaidCount],
+      ["Paid amount", t.paidAmount, "Unpaid / due amount", t.unpaidAmount],
+      ["Storage subtotal", t.storageTotal, "Charges amount", t.chargesTotal, "Net total (pre-tax)", t.netTotal],
+      ["GST amount", t.gstTotal, "Grand total collection", t.grandTotal],
+    ];
+  }
+  return [
+    ["SUMMARY"],
+    [reportType === "STOCK" ? "Stocks" : "Stocks involved", t.stockCount, "Batches", t.stockBatchCount],
+    ["Received quantity", t.receiveQuantity],
+    ["Currently available", t.currentAvailable, "Free to allocate", t.freeUnallocatedStock],
+    [],
+    ["Stage", "Requests", "Quantity", "% of received"],
+    ...stageDefs(t).map((x) => [x.title, x.count, x.qty, `${pct(x.qty, t.receiveQuantity)}%`]),
+    ["Pending approval", t.pendingApprovalCount, t.pendingApprovalQty],
+    ["Approved, awaiting dispatch", t.approvedAwaitingDispatchCount, t.approvedAwaitingDispatchQty],
+  ];
+};
 
 const PDF_STATUS = {
   PENDING: ["#fffbeb", "#92400e", "#fde68a"],
   APPROVED: ["#f0f9ff", "#075985", "#bae6fd"],
   DISPATCHED: ["#eef2ff", "#3730a3", "#c7d2fe"],
   COMPLETED: ["#ecfdf5", "#065f46", "#a7f3d0"],
+  PAID: ["#ecfdf5", "#065f46", "#a7f3d0"],
+  PARTIAL: ["#eff6ff", "#1d4ed8", "#bfdbfe"],
+  UNPAID: ["#fffbeb", "#92400e", "#fde68a"],
   REJECTED: ["#fff1f2", "#9f1239", "#fecdd3"],
   CANCELLED: ["#fff1f2", "#9f1239", "#fecdd3"],
 };
 
-function openStructuredPdfWindow({ title, subtitle, clientName, periodText, warehouseName, tally: t, reportType, groups, rows }) {
+function openStructuredPdfWindow({ title, subtitle, clientName, periodText, warehouseName, tally: t, reportType, groups, rows, isClientDetail = false }) {
   const w = window.open("", "_blank", "width=1180,height=820");
   if (!w) {
     toast.error("Please allow pop-ups to generate the PDF report");
@@ -125,19 +168,22 @@ function openStructuredPdfWindow({ title, subtitle, clientName, periodText, ware
   const esc = escapeHtml;
   const gb = (gi, ci) => (gi && ci === 0 ? " gb" : "");
 
-  const statsHtml = baseStatDefs(t, reportType)
+  const statsHtml = baseStatDefs(t, reportType, isClientDetail)
     .map((x) => `<div class="stat"><div class="sl">${esc(x.label)}</div><div class="sv">${esc(x.value)}</div>${x.sub ? `<div class="ss">${esc(x.sub)}</div>` : ""}</div>`)
     .join("");
 
-  const stagesHtml = stageDefs(t)
-    .map(
-      (x) => `<div class="stage"><div class="st"><i style="background:${x.bar}"></i>${esc(x.title)}</div>
+  const stagesHtml =
+    reportType === "PAYMENT"
+      ? ""
+      : `<div class="stages">${stageDefs(t)
+          .map(
+            (x) => `<div class="stage"><div class="st"><i style="background:${x.bar}"></i>${esc(x.title)}</div>
 <div class="sg"><div><div class="sl">Requests</div><div class="sn" style="color:${x.color}">${fmt(x.count)}</div></div>
 <div><div class="sl">Quantity</div><div class="sn">${fmt(x.qty)}</div></div></div>
 <div class="bar"><b style="width:${pct(x.qty, t.receiveQuantity)}%;background:${x.bar}"></b></div>
 <div class="sf"><span>${pct(x.qty, t.receiveQuantity)}% of received</span><span>${esc(x.note)}</span></div></div>`
-    )
-    .join("");
+          )
+          .join("")}</div>`;
 
   const groupHead = groups
     .map((g, gi) => `<th colspan="${g.cols.length}" class="gh${gi ? " gb" : ""}"${g.pdfColor ? ` style="color:${g.pdfColor}"` : ""}>${esc(g.label)}</th>`)
@@ -152,10 +198,12 @@ function openStructuredPdfWindow({ title, subtitle, clientName, periodText, ware
         `<tr>${groups
           .flatMap((g, gi) =>
             g.cols.map((c, ci) => {
-              const val = String(c.text(r) ?? "");
-              let inner = esc(val);
+              const rawVal = c.pdfText ? c.pdfText(r) : c.text(r);
+              const val = String(rawVal ?? "");
+              let inner = c.html ? val : esc(val);
               if (c.badge) {
-                const [bg, fg, bd] = PDF_STATUS[val] || ["#f8fafc", "#334155", "#e2e8f0"];
+                const statusKey = (r.status || val).toUpperCase();
+                const [bg, fg, bd] = PDF_STATUS[statusKey] || ["#f8fafc", "#334155", "#e2e8f0"];
                 inner = `<span class="badge" style="background:${bg};color:${fg};border-color:${bd}">${inner}</span>`;
               }
               const color = g.pdfColor && !c.badge ? ` style="color:${g.pdfColor}"` : "";
@@ -205,6 +253,9 @@ tbody tr:nth-child(even) td{background:#fafafa}
 .gb{border-left:2px solid #a1a1aa}
 tfoot{display:table-row-group}.tot td{background:#f4f4f5!important;font-weight:800;border-top:2px solid #52525b}
 .badge{display:inline-block;border:1px solid;border-radius:9px;padding:1px 6px;font-weight:700;font-size:8px}
+.mini-tbl{width:100%;border-collapse:collapse;margin:0}
+.mini-tbl td{border:0;border-bottom:1px solid #e4e4e7;padding:2px 3px;font-size:8px;background:transparent!important}
+.mini-tbl tr:last-child td{border-bottom:0}
 .footer{margin-top:10px;padding-top:6px;border-top:1px solid #d4d4d8;display:flex;justify-content:space-between;font-size:8px;color:#71717a}
 </style></head><body>
 <div class="header"><div>
@@ -214,9 +265,9 @@ tfoot{display:table-row-group}.tot td{background:#f4f4f5!important;font-weight:8
 <div class="report-meta">Client: <strong>${esc(clientName)}</strong> | Period: <strong>${esc(periodText)}</strong><br/>
 Generated: ${esc(generatedOn)} | Total Records: ${rows.length}</div></div></div>
 <div class="stats">${statsHtml}</div>
-<div class="stages">${stagesHtml}</div>
+${stagesHtml}
 <table><thead><tr>${groupHead}</tr><tr>${subHead}</tr></thead><tbody>${body}</tbody><tfoot>${foot}</tfoot></table>
-<div class="footer"><span>System-Generated Warehouse Lifecycle Audit Report (Stock → Request → Approval → Dispatch → Invoice)</span><span>Authorized Warehouse Copy</span></div>
+<div class="footer"><span>System-Generated Warehouse Audit & Billing Summary</span><span>Authorized Warehouse Copy</span></div>
 <script>window.onload=function(){setTimeout(function(){window.print();},250);};</script>
 </body></html>`;
 
@@ -225,7 +276,7 @@ Generated: ${esc(generatedOn)} | Total Records: ${rows.length}</div></div></div>
   w.document.close();
 }
 
-/* ====================== metrics cards (new) ====================== */
+/* ====================== metrics cards ====================== */
 
 const TONES = {
   amber: { bar: "bg-amber-500", text: "text-amber-700", dot: "bg-amber-500" },
@@ -275,44 +326,46 @@ function BaseStat({ label, value, sub }) {
   );
 }
 
-function MetricsSection({ tally: t, reportType, onOpenTally }) {
+function MetricsSection({ tally: t, reportType, isClientDetail = false, onOpenTally }) {
   const received = t.receiveQuantity;
   return (
     <section className="space-y-3" aria-label="Summary">
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-semibold text-zinc-900">Summary</h2>
-        <button type="button" onClick={onOpenTally} className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 hover:underline">
-          <Info className="w-3.5 h-3.5" />
-          <span>How figures tally</span>
-        </button>
+        {reportType !== "PAYMENT" && (
+          <button type="button" onClick={onOpenTally} className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 hover:underline">
+            <Info className="w-3.5 h-3.5" />
+            <span>How figures tally</span>
+          </button>
+        )}
       </div>
 
       <div className="bg-white border border-zinc-200 rounded-xl shadow-sm grid grid-cols-2 sm:grid-cols-4 divide-x divide-zinc-100">
-        <BaseStat label={reportType === "STOCK" ? "Stocks / batches" : "Stocks involved"} value={`${fmt(t.stockCount)} / ${fmt(t.stockBatchCount)}`} />
-        <BaseStat label="Received quantity" value={fmt(received)} />
-        <BaseStat label="Currently available" value={fmt(t.currentAvailable)} sub={`${fmt(t.freeUnallocatedStock)} free to allocate`} />
-        <BaseStat
-          label="Needs action"
-          value={fmt(t.pendingApprovalCount + t.approvedAwaitingDispatchCount)}
-          sub={`${fmt(t.pendingApprovalCount)} to approve, ${fmt(t.approvedAwaitingDispatchCount)} to dispatch`}
-        />
+        {baseStatDefs(t, reportType, isClientDetail).map((s) => (
+          <BaseStat key={s.label} label={s.label} value={s.value} sub={s.sub} />
+        ))}
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
-        <StageCard title="Requested" tone="amber" received={received} count={t.requestCount} qty={t.requestQuantity} note={`${fmt(t.pendingApprovalQty)} pending`} />
-        <StageCard title="Approved" tone="sky" received={received} count={t.approvedCount} qty={t.approvedQuantity} note={`${fmt(t.approvedAwaitingDispatchQty)} awaiting dispatch`} />
-        <StageCard title="Dispatched" tone="indigo" received={received} count={t.dispatchCount} qty={t.dispatchQuantity} />
-        <StageCard title="Cancelled / rejected" tone="rose" received={received} count={t.cancelledCount} qty={t.cancelledQuantity} note="not deducted" />
-      </div>
+      {reportType !== "PAYMENT" && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+          <StageCard title="Requested" tone="amber" received={received} count={t.requestCount} qty={t.requestQuantity} note={`${fmt(t.pendingApprovalQty)} pending`} />
+          <StageCard title="Approved" tone="sky" received={received} count={t.approvedCount} qty={t.approvedQuantity} note={`${fmt(t.approvedAwaitingDispatchQty)} awaiting dispatch`} />
+          <StageCard title="Dispatched" tone="indigo" received={received} count={t.dispatchCount} qty={t.dispatchQuantity} />
+          <StageCard title="Cancelled / rejected" tone="rose" received={received} count={t.cancelledCount} qty={t.cancelledQuantity} note="not deducted" />
+        </div>
+      )}
     </section>
   );
 }
 
-/* ================= grouped-column tables (new) ================= */
+/* ================= grouped-column tables ================= */
 
 const BORDER = "border-l border-zinc-200";
 const TH = "px-3 py-2.5 text-[11px] font-semibold text-zinc-500 whitespace-nowrap";
 const ALIGN = { right: "text-right", center: "text-center" };
+const STICKY_TH = "sticky right-0 z-10 bg-zinc-50 border-l border-zinc-200";
+const STICKY_TD = "sticky right-0 z-10 bg-white group-hover:bg-zinc-50 border-l border-zinc-200";
+const STICKY_TOT = "sticky right-0 z-10 bg-zinc-100 border-l border-zinc-200";
 
 function Qty({ value, unit, className = "" }) {
   return (
@@ -335,8 +388,8 @@ function GroupedTable({ groups: allGroups, rows, totalRows, getKey }) {
             <td
               key={`${g.label}-${c.h}-${ci}`}
               className={`px-3 py-2.5 whitespace-nowrap font-bold ${ALIGN[c.align] || ""} ${gi && ci === 0 ? BORDER : ""} ${
-                isLabel ? "text-zinc-900" : g.tone || "text-zinc-900"
-              }`}
+                c.sticky ? STICKY_TOT : ""
+              } ${isLabel ? "text-zinc-900" : g.tone || "text-zinc-900"}`}
             >
               {isLabel ? label : <span className="font-mono tabular-nums">{totalText(c, data)}</span>}
             </td>
@@ -360,7 +413,10 @@ function GroupedTable({ groups: allGroups, rows, totalRows, getKey }) {
           <tr>
             {groups.flatMap((g, gi) =>
               g.cols.map((c, ci) => (
-                <th key={`${g.label}-${c.h}-${ci}`} className={`${TH} ${ALIGN[c.align] || ""} ${gi && ci === 0 ? BORDER : ""}`}>
+                <th
+                  key={`${g.label}-${c.h}-${ci}`}
+                  className={`${TH} ${ALIGN[c.align] || ""} ${gi && ci === 0 ? BORDER : ""} ${c.sticky ? STICKY_TH : ""}`}
+                >
                   {c.h}
                 </th>
               ))
@@ -369,10 +425,13 @@ function GroupedTable({ groups: allGroups, rows, totalRows, getKey }) {
         </thead>
         <tbody className="divide-y divide-zinc-100">
           {rows.map((r) => (
-            <tr key={getKey(r)} className="hover:bg-zinc-50/80">
+            <tr key={getKey(r)} className="group hover:bg-zinc-50/80">
               {groups.flatMap((g, gi) =>
                 g.cols.map((c, ci) => (
-                  <td key={`${g.label}-${c.h}-${ci}`} className={`px-3 py-3 whitespace-nowrap ${ALIGN[c.align] || ""} ${gi && ci === 0 ? BORDER : ""}`}>
+                  <td
+                    key={`${g.label}-${c.h}-${ci}`}
+                    className={`px-3 py-3 whitespace-nowrap ${ALIGN[c.align] || ""} ${gi && ci === 0 ? BORDER : ""} ${c.sticky ? STICKY_TD : ""}`}
+                  >
                     {c.cell(r)}
                   </td>
                 ))
@@ -453,8 +512,6 @@ function Pagination({ page, pageCount, total, pageSize, onPage, onPageSize }) {
   );
 }
 
-/* One column definition drives the portal table, the CSV and the PDF.
-   cell = on-screen JSX, text = printed text, csv = raw value (defaults to text). */
 const countCol = (h, key, tone) => ({
   h, align: "center",
   cell: (r) => <span className={`font-mono font-bold ${tone}`}>{r[key]}</span>,
@@ -469,6 +526,13 @@ const qtyCol = (h, key, tone) => ({
   csv: (r) => r[key],
   total: (rows) => sum(rows, (r) => r[key]),
 });
+const moneyCol = (h, key, tone = "text-zinc-900 font-semibold") => ({
+  h, align: "right", money: true,
+  cell: (r) => <span className={`font-mono tabular-nums ${tone}`}>{fmtMoney(r[key])}</span>,
+  text: (r) => fmtMoney(r[key]),
+  csv: (r) => Number(r[key] || 0).toFixed(2),
+  total: (rows) => sum(rows, (r) => Number(r[key] || 0)),
+});
 const textCol = (h, get, cls, align) => ({ h, align, cell: (r) => <span className={cls}>{get(r)}</span>, text: get });
 const dateCol = (h, key, cls) => textCol(h, (r) => formatDate(r[key]), cls);
 const unitCol = { h: "Unit", csvOnly: true, cell: () => null, text: (r) => r.unit, total: commonUnit };
@@ -478,6 +542,9 @@ const STATUS_STYLES = {
   APPROVED: "bg-sky-50 text-sky-800 border-sky-200",
   DISPATCHED: "bg-indigo-50 text-indigo-800 border-indigo-200",
   COMPLETED: "bg-emerald-50 text-emerald-800 border-emerald-200",
+  PAID: "bg-emerald-50 text-emerald-800 border-emerald-200",
+  PARTIAL: "bg-blue-50 text-blue-800 border-blue-200",
+  UNPAID: "bg-amber-50 text-amber-800 border-amber-200",
   REJECTED: "bg-rose-50 text-rose-800 border-rose-200",
   CANCELLED: "bg-rose-50 text-rose-800 border-rose-200",
 };
@@ -568,7 +635,6 @@ const dispatchGroups = (countByStock) => [
         cell: (r) => (r.currentAvailableStock != null ? <Qty value={r.currentAvailableStock} unit={r.unit} className="text-emerald-700 font-bold" /> : "—"),
         text: (r) => (r.currentAvailableStock != null ? `${fmt(r.currentAvailableStock)} ${r.unit}` : "—"),
         csv: (r) => (r.currentAvailableStock != null ? r.currentAvailableStock : "—"),
-        // available stock repeats on every dispatch line of the same stock, so count each stock once
         total: (rows) => {
           const byStock = new Map();
           rows.forEach((r) => {
@@ -586,6 +652,157 @@ const dispatchGroups = (countByStock) => [
       dateCol("Expected", "expectedDate", "font-mono text-zinc-600"),
       dateCol("Approved", "approvedDate", "font-mono text-zinc-600"),
       dateCol("Dispatched", "dispatchedDate", "font-mono font-semibold text-zinc-800"),
+    ],
+  },
+  {
+    label: "Status",
+    cols: [
+      {
+        h: "Status", badge: true,
+        cell: (r) => (
+          <span className={`inline-block px-2 py-0.5 rounded-full border text-[11px] font-semibold ${STATUS_STYLES[r.status] || "bg-zinc-50 text-zinc-700 border-zinc-200"}`}>
+            {r.status}
+          </span>
+        ),
+        text: (r) => r.status,
+      },
+    ],
+  },
+];
+
+/* Client Payment Summary (Screen 1): clean client-level columns + sticky Detail Report button */
+const clientPaymentGroups = (onOpenDetail) => [
+  {
+    label: "Client",
+    cols: [
+      textCol("Client name", (r) => r.customerName, "font-semibold text-zinc-950"),
+      countCol("Invoices", "invoiceCount", "text-zinc-800"),
+    ],
+  },
+  {
+    label: "Collection & payment",
+    cols: [
+      moneyCol("Total amount", "grandTotal", "text-zinc-950 font-bold"),
+      moneyCol("Paid amount", "paidAmount", "text-emerald-700 font-semibold"),
+      moneyCol("Unpaid amount", "unpaidAmount", "text-amber-700 font-semibold"),
+    ],
+  },
+  {
+    label: "Charges & tax",
+    cols: [
+      moneyCol("Charges amt", "chargesTotal", "text-zinc-700 font-medium"),
+      moneyCol("GST amt", "gstTotal", "text-indigo-700 font-semibold"),
+    ],
+  },
+  {
+    label: "Status & report",
+    cols: [
+      {
+        h: "Status", badge: true,
+        cell: (r) => (
+          <span className={`inline-block px-2 py-0.5 rounded-full border text-[11px] font-semibold ${STATUS_STYLES[r.status] || "bg-zinc-50 text-zinc-700 border-zinc-200"}`}>
+            {r.status}
+          </span>
+        ),
+        text: (r) => r.status,
+      },
+      {
+        h: "Action", align: "right", sticky: true,
+        cell: (r) => (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => onOpenDetail(r.customerKey)}
+            className="h-7 px-2.5 text-[11px] font-semibold gap-1 border-zinc-300 bg-white hover:bg-zinc-950 hover:text-white transition"
+          >
+            <span>Detail Report</span>
+            <ChevronRight className="w-3 h-3" />
+          </Button>
+        ),
+        text: () => "",
+      },
+    ],
+  },
+];
+
+/* Client Detail Report (Screen 2): structured table columns for PDF / CSV */
+const clientInvoiceDetailGroups = [
+  {
+    label: "Invoice & stock refs",
+    cols: [
+      textCol("Invoice #", (r) => r.invoiceNumber, "font-mono font-bold text-zinc-900"),
+      dateCol("Bill date", "reportDate", "font-mono text-zinc-600"),
+      textCol("Stock IDs", (r) => r.stockIdsText, "font-mono text-[11px] text-amber-800"),
+      countCol("Dispatches", "dispatchCount", "text-indigo-700"),
+    ],
+  },
+  {
+    label: "Dispatch (Inv #) (Weeks) @ Rate/w",
+    cols: [
+      {
+        h: "Dispatch | Inv # | Weeks | Rate/w",
+        html: true,
+        cell: (r) =>
+          !r.dispatchesList || r.dispatchesList.length === 0 ? (
+            <span className="text-zinc-400">—</span>
+          ) : (
+            <div className="border border-zinc-200 rounded overflow-hidden bg-white min-w-[260px]">
+              <table className="w-full text-[11px] font-mono border-collapse">
+                <thead>
+                  <tr className="bg-zinc-100 text-[10px] text-zinc-600 border-b border-zinc-200">
+                    <th className="px-2 py-1 text-left font-semibold">Dispatch</th>
+                    <th className="px-2 py-1 text-left font-semibold">Inv #</th>
+                    <th className="px-2 py-1 text-center font-semibold">Weeks</th>
+                    <th className="px-2 py-1 text-right font-semibold">Rate/w</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-100">
+                  {r.dispatchesList.map((d, idx) => (
+                    <tr key={`${d.dispatchId}-${idx}`}>
+                      <td className="px-2 py-1 font-semibold text-sky-900">{d.dispatchId}</td>
+                      <td className="px-2 py-1 text-indigo-800">{d.dispatchInvoiceNumber || "—"}</td>
+                      <td className="px-2 py-1 text-center text-zinc-800">{d.weeks}w</td>
+                      <td className="px-2 py-1 text-right text-zinc-900">{fmtMoney(d.rate)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ),
+        pdfText: (r) =>
+          !r.dispatchesList || r.dispatchesList.length === 0
+            ? "—"
+            : `<table class="mini-tbl"><tbody>${r.dispatchesList
+                .map(
+                  (d) =>
+                    `<tr><td><strong>${escapeHtml(d.dispatchId)}</strong></td><td>${escapeHtml(
+                      d.dispatchInvoiceNumber || "—"
+                    )}</td><td class="center">${escapeHtml(`${d.weeks}w`)}</td><td class="right">${escapeHtml(
+                      fmtMoney(d.rate)
+                    )}</td></tr>`
+                )
+                .join("")}</tbody></table>`,
+        text: (r) => r.dispatchRateSummaryText || "—",
+        csv: (r) => r.dispatchRateSummaryText || "—",
+      },
+    ],
+  },
+  {
+    label: "Duration (inDate → dispatchDate)",
+    cols: [
+      dateCol("Start (inDate)", "startInDate", "font-mono text-zinc-600"),
+      dateCol("Last dispatch", "lastDispatchDate", "font-mono font-semibold text-zinc-800"),
+    ],
+  },
+  {
+    label: "Amount breakdown",
+    cols: [
+      moneyCol("Storage amt", "storageSubtotal", "text-zinc-700 font-medium"),
+      moneyCol("Charges amt", "chargesAmount", "text-amber-700 font-semibold"),
+      moneyCol("Net total", "netTotal", "text-zinc-900 font-bold"),
+      moneyCol("GST amt", "gstAmount", "text-indigo-700 font-semibold"),
+      moneyCol("Grand total", "grandTotal", "text-emerald-700 font-bold"),
     ],
   },
   {
@@ -666,7 +883,8 @@ const LBL = "block text-[11px] font-semibold text-zinc-500 uppercase tracking-wi
 /* ============================== page ============================== */
 
 export function ReportsPage() {
-  const [reportType, setReportType] = useState("STOCK"); // "STOCK" | "DISPATCH"
+  const [reportType, setReportType] = useState("STOCK"); // "STOCK" | "DISPATCH" | "PAYMENT"
+  const [detailClientKey, setDetailClientKey] = useState(null);
   const [customerId, setCustomerId] = useState("");
   const [selectedStockId, setSelectedStockId] = useState("");
   const [selectedPeriod, setSelectedPeriod] = useState("ALL");
@@ -847,6 +1065,158 @@ export function ReportsPage() {
     });
   }, [inventoryQ.data, enrichedDispatchItems, customerMap, dispatchCountByStock]);
 
+  const enrichedInvoiceRows = useMemo(() => {
+    return (invoicesQ.data || []).map((inv) => {
+      const items = Array.isArray(inv.items) ? inv.items : [];
+      const charges = Array.isArray(inv.additionalCharges) ? inv.additionalCharges : [];
+      const status = (inv.status || "UNPAID").toUpperCase();
+
+      const inDates = items
+        .map((it) => it.inDate)
+        .filter(Boolean)
+        .map((d) => new Date(d).getTime())
+        .filter((t) => !Number.isNaN(t));
+
+      const dispatchDates = [
+        ...items.map((it) => it.dispatchDate).filter(Boolean),
+        inv.dispatchDate,
+        inv.dispatchRequest?.dispatchDate,
+      ]
+        .filter(Boolean)
+        .map((d) => new Date(d).getTime())
+        .filter((t) => !Number.isNaN(t));
+
+      const startInDate = inDates.length > 0 ? new Date(Math.min(...inDates)).toISOString() : null;
+      const lastDispatchDate =
+        dispatchDates.length > 0
+          ? new Date(Math.max(...dispatchDates)).toISOString()
+          : inv.issueDate || inv.createdAt || null;
+
+      const stockIds = Array.from(
+        new Set(
+          items
+            .map((it) => it.stockBusinessId || it.inventoryBusinessId || it.inventory?.businessId || it.stockId)
+            .filter(Boolean)
+        )
+      );
+
+      const defaultWeeks = Number(inv.billableWeeks || 1);
+      const defaultRate = Number(inv.rate ?? inv.customer?.perCartonPerDayRate ?? 0);
+
+      const dispatchMap = new Map();
+      const addDispatch = (dspId, dspInv, weeksVal, rateVal) => {
+        const cleanId = dspId ? String(dspId).trim() : "";
+        const cleanInv = dspInv ? String(dspInv).trim() : "";
+        if (!cleanId && !cleanInv) return;
+        const key = cleanId || cleanInv;
+        const existing = dispatchMap.get(key);
+        const wNum = weeksVal != null ? Number(weeksVal) : existing?.weeks ?? defaultWeeks;
+        const rNum = rateVal != null ? Number(rateVal) : existing?.rate ?? defaultRate;
+        dispatchMap.set(key, {
+          dispatchId: cleanId || existing?.dispatchId || "—",
+          dispatchInvoiceNumber: cleanInv || existing?.dispatchInvoiceNumber || null,
+          weeks: Number.isNaN(wNum) ? defaultWeeks : wNum,
+          rate: Number.isNaN(rNum) ? defaultRate : rNum,
+        });
+      };
+
+      if (inv.dispatchRequest) {
+        addDispatch(
+          inv.dispatchRequest.businessId || inv.dispatchRequest.id,
+          inv.dispatchRequest.dispatchInvoiceNumber,
+          defaultWeeks,
+          defaultRate
+        );
+      }
+      if (inv.dispatchRequestId && !inv.dispatchRequest) {
+        addDispatch(inv.dispatchRequestId, inv.dispatchInvoiceNumber, defaultWeeks, defaultRate);
+      }
+      items.forEach((it) => {
+        const itWeeks = Number(it.billableWeeks || Math.ceil(Number(it.storageDays || 1) / 7) || 1);
+        const itRate = Number(it.rate ?? inv.customer?.perCartonPerDayRate ?? 0);
+        addDispatch(
+          it.dispatchBusinessId || it.dispatchRequest?.businessId || it.dispatchId,
+          it.dispatchInvoiceNumber || it.dispatchRequest?.dispatchInvoiceNumber,
+          itWeeks,
+          itRate
+        );
+      });
+      const dispatchesList = Array.from(dispatchMap.values());
+
+      const dispatchRateSummaryText =
+        dispatchesList.length > 0
+          ? dispatchesList
+              .map((d) => {
+                const invPart = d.dispatchInvoiceNumber ? ` (${d.dispatchInvoiceNumber})` : "";
+                return `${d.dispatchId}${invPart} (${d.weeks}w) @ ${fmtMoney(d.rate)}/w`;
+              })
+              .join(", ")
+          : "—";
+
+      const storageSubtotal =
+        inv.subtotal != null ? Number(inv.subtotal) : sum(items, (it) => Number(it.subtotal || 0));
+      const chargesAmount =
+        inv.additionalChargesTotal != null
+          ? Number(inv.additionalChargesTotal)
+          : sum(charges, (c) => Number(c.amount || 0));
+      const netTotal = +(storageSubtotal + chargesAmount).toFixed(2);
+      const gstPercent = Number(inv.gstPercent ?? 18);
+      const gstAmount =
+        inv.gstAmount != null ? Number(inv.gstAmount) : +((netTotal * gstPercent) / 100).toFixed(2);
+      const grandTotal =
+        inv.grandTotal != null ? Number(inv.grandTotal) : +(netTotal + gstAmount).toFixed(2);
+
+      const custId = inv.customerId || inv.customer?.id || "";
+      const custName =
+        inv.customer?.businessName ||
+        inv.customer?.name ||
+        customerMap.get(custId) ||
+        "—";
+      const customerKey = custId || `name:${custName.toLowerCase()}`;
+
+      const detailedItems = items.map((it, idx) => ({
+        key: it.id || `${inv.id}-item-${idx}`,
+        productName: it.productName || "Item",
+        stockBusinessId: it.stockBusinessId || it.inventory?.businessId || "—",
+        dispatchBusinessId: it.dispatchBusinessId || inv.dispatchRequest?.businessId || "—",
+        dispatchInvoiceNumber: it.dispatchInvoiceNumber || inv.dispatchRequest?.dispatchInvoiceNumber || null,
+        quantity: Number(it.quantity || it.requestedQuantity || 0),
+        unit: it.unit || "CTN",
+        batchNumber: it.batchNumber || "—",
+        inDate: it.inDate || null,
+        dispatchDate: it.dispatchDate || inv.dispatchDate || null,
+        billableWeeks: Number(it.billableWeeks || Math.ceil(Number(it.storageDays || 1) / 7) || 1),
+        rate: Number(it.rate ?? inv.customer?.perCartonPerDayRate ?? 0),
+        subtotal: Number(it.subtotal || 0),
+      }));
+
+      return {
+        id: inv.id,
+        invoiceNumber: inv.invoiceNumber || `INV-${String(inv.id || "").slice(0, 6)}`,
+        customerId: custId,
+        customerKey,
+        customerName: custName,
+        stockIds,
+        stockIdsText: stockIds.length > 0 ? stockIds.join(", ") : "—",
+        dispatchesList,
+        dispatchCount: dispatchesList.length,
+        dispatchRateSummaryText,
+        startInDate,
+        lastDispatchDate,
+        reportDate: inv.issueDate || inv.createdAt || lastDispatchDate,
+        storageSubtotal,
+        chargesAmount,
+        additionalCharges: charges,
+        netTotal,
+        gstPercent,
+        gstAmount,
+        grandTotal,
+        status,
+        items: detailedItems,
+      };
+    });
+  }, [invoicesQ.data, customerMap]);
+
   const withinCustomRange = (rawDate) => {
     if (!dateFrom && !dateTo) return true;
     const itemDt = parseLocalDate(rawDate);
@@ -880,16 +1250,119 @@ export function ReportsPage() {
     [enrichedDispatchItems, customerId, selectedStockId, statusFilter]
   );
 
+  const periodFilteredInvoices = useMemo(
+    () =>
+      enrichedInvoiceRows.filter((r) => {
+        if (customerId && r.customerId !== customerId) return false;
+        return matchesDatePeriod(r.reportDate, selectedPeriod, selectedYear) && withinCustomRange(r.reportDate);
+      }),
+    [enrichedInvoiceRows, customerId, selectedPeriod, selectedYear, dateFrom, dateTo]
+  );
+
+  const clientPaymentRows = useMemo(() => {
+    const byClient = new Map();
+    periodFilteredInvoices.forEach((inv) => {
+      const key = inv.customerKey;
+      if (!byClient.has(key)) {
+        byClient.set(key, {
+          id: key,
+          customerKey: key,
+          customerId: inv.customerId,
+          customerName: inv.customerName,
+          invoiceCount: 0,
+          paidCount: 0,
+          unpaidCount: 0,
+          grandTotal: 0,
+          paidAmount: 0,
+          unpaidAmount: 0,
+          chargesTotal: 0,
+          gstTotal: 0,
+          netTotal: 0,
+          storageTotal: 0,
+        });
+      }
+      const c = byClient.get(key);
+      c.invoiceCount += 1;
+      c.grandTotal = +(c.grandTotal + inv.grandTotal).toFixed(2);
+      c.chargesTotal = +(c.chargesTotal + inv.chargesAmount).toFixed(2);
+      c.gstTotal = +(c.gstTotal + inv.gstAmount).toFixed(2);
+      c.netTotal = +(c.netTotal + inv.netTotal).toFixed(2);
+      c.storageTotal = +(c.storageTotal + inv.storageSubtotal).toFixed(2);
+      if (inv.status === "PAID") {
+        c.paidCount += 1;
+        c.paidAmount = +(c.paidAmount + inv.grandTotal).toFixed(2);
+      } else if (inv.status !== "CANCELLED") {
+        c.unpaidCount += 1;
+        c.unpaidAmount = +(c.unpaidAmount + inv.grandTotal).toFixed(2);
+      }
+    });
+
+    return Array.from(byClient.values())
+      .map((c) => {
+        let status = "UNPAID";
+        if (c.grandTotal === 0 || (c.paidCount > 0 && c.unpaidCount === 0)) status = "PAID";
+        else if (c.paidCount > 0 && c.unpaidCount > 0) status = "PARTIAL";
+        return { ...c, status };
+      })
+      .filter((c) => statusFilter === "ALL" || c.status === statusFilter.toUpperCase());
+  }, [periodFilteredInvoices, statusFilter]);
+
+  const selectedClientDetail = useMemo(() => {
+    if (!detailClientKey) return null;
+    const invoices = periodFilteredInvoices.filter(
+      (inv) =>
+        inv.customerKey === detailClientKey &&
+        (statusFilter === "ALL" || inv.status === statusFilter.toUpperCase())
+    );
+    const first = invoices[0] || periodFilteredInvoices.find((inv) => inv.customerKey === detailClientKey);
+    const clientName = first?.customerName || customerMap.get(detailClientKey) || "Client";
+    const paidInvoices = invoices.filter((i) => i.status === "PAID");
+    const unpaidInvoices = invoices.filter((i) => i.status !== "PAID" && i.status !== "CANCELLED");
+    const storageTotal = sum(invoices, (i) => i.storageSubtotal);
+    const chargesTotal = sum(invoices, (i) => i.chargesAmount);
+    const netTotal = sum(invoices, (i) => i.netTotal);
+    const gstTotal = sum(invoices, (i) => i.gstAmount);
+    const grandTotal = sum(invoices, (i) => i.grandTotal);
+    const paidAmount = sum(paidInvoices, (i) => i.grandTotal);
+    const unpaidAmount = sum(unpaidInvoices, (i) => i.grandTotal);
+
+    return {
+      clientKey: detailClientKey,
+      clientName,
+      invoices,
+      summary: {
+        invoiceCount: invoices.length,
+        paidCount: paidInvoices.length,
+        unpaidCount: unpaidInvoices.length,
+        storageTotal,
+        chargesTotal,
+        netTotal,
+        gstTotal,
+        grandTotal,
+        paidAmount,
+        unpaidAmount,
+      },
+    };
+  }, [detailClientKey, periodFilteredInvoices, statusFilter, customerMap]);
+
+  const isClientDetailMode = reportType === "PAYMENT" && Boolean(detailClientKey);
+
   const periodCounts = useMemo(() => {
     const map = {};
     DATE_PERIOD_OPTIONS.forEach((opt) => {
-      map[opt.key] =
-        reportType === "STOCK"
-          ? clientScopedStock.filter((r) => matchesDatePeriod(r.createdDate, opt.key, selectedYear)).length
-          : clientScopedDispatch.filter((r) => matchesDatePeriod(r.requestedDate, opt.key, selectedYear)).length;
+      if (reportType === "STOCK") {
+        map[opt.key] = clientScopedStock.filter((r) => matchesDatePeriod(r.createdDate, opt.key, selectedYear)).length;
+      } else if (reportType === "DISPATCH") {
+        map[opt.key] = clientScopedDispatch.filter((r) => matchesDatePeriod(r.requestedDate, opt.key, selectedYear)).length;
+      } else {
+        const list = detailClientKey
+          ? enrichedInvoiceRows.filter((r) => r.customerKey === detailClientKey)
+          : enrichedInvoiceRows;
+        map[opt.key] = list.filter((r) => matchesDatePeriod(r.reportDate, opt.key, selectedYear)).length;
+      }
     });
     return map;
-  }, [reportType, clientScopedStock, clientScopedDispatch, selectedYear]);
+  }, [reportType, clientScopedStock, clientScopedDispatch, enrichedInvoiceRows, selectedYear, detailClientKey]);
 
   const filteredStockRows = useMemo(
     () =>
@@ -907,7 +1380,15 @@ export function ReportsPage() {
     [clientScopedDispatch, selectedPeriod, selectedYear, dateFrom, dateTo]
   );
 
-  const activeRows = reportType === "STOCK" ? filteredStockRows : filteredDispatchRows;
+  const activeRows =
+    reportType === "STOCK"
+      ? filteredStockRows
+      : reportType === "DISPATCH"
+      ? filteredDispatchRows
+      : isClientDetailMode
+      ? selectedClientDetail?.invoices || []
+      : clientPaymentRows;
+
   const pageCount = Math.max(1, Math.ceil(activeRows.length / pageSize));
   const safePage = Math.min(page, pageCount);
   const pagedRows = useMemo(
@@ -915,16 +1396,17 @@ export function ReportsPage() {
     [activeRows, safePage, pageSize]
   );
 
-  // go back to page 1 whenever the filters or page size change
   useEffect(() => {
     setPage(1);
-  }, [reportType, customerId, selectedStockId, selectedPeriod, selectedYear, dateFrom, dateTo, statusFilter, pageSize]);
+  }, [reportType, detailClientKey, customerId, selectedStockId, selectedPeriod, selectedYear, dateFrom, dateTo, statusFilter, pageSize]);
+
   const isLoading = inventoryQ.isLoading || dispatchesQ.isLoading || invoicesQ.isLoading;
 
   const selectedCustomerName = useMemo(() => {
+    if (isClientDetailMode && selectedClientDetail) return selectedClientDetail.clientName;
     if (!customerId) return "All Clients";
     return customerMap.get(customerId) || "Selected Client";
-  }, [customerId, customerMap]);
+  }, [isClientDetailMode, selectedClientDetail, customerId, customerMap]);
 
   const activePeriodLabel = useMemo(() => {
     if (dateFrom || dateTo) {
@@ -937,7 +1419,26 @@ export function ReportsPage() {
   }, [selectedPeriod, selectedYear, dateFrom, dateTo]);
 
   const tallySummary = useMemo(() => {
-    let b; // base figures, differ by report type
+    if (reportType === "PAYMENT") {
+      if (isClientDetailMode && selectedClientDetail) {
+        return selectedClientDetail.summary;
+      }
+      const rows = clientPaymentRows;
+      return {
+        clientCount: rows.length,
+        paidCount: sum(rows, (r) => r.paidCount),
+        unpaidCount: sum(rows, (r) => r.unpaidCount),
+        storageTotal: sum(rows, (r) => r.storageTotal),
+        chargesTotal: sum(rows, (r) => r.chargesTotal),
+        netTotal: sum(rows, (r) => r.netTotal),
+        gstTotal: sum(rows, (r) => r.gstTotal),
+        grandTotal: sum(rows, (r) => r.grandTotal),
+        paidAmount: sum(rows, (r) => r.paidAmount),
+        unpaidAmount: sum(rows, (r) => r.unpaidAmount),
+      };
+    }
+
+    let b;
     if (reportType === "STOCK") {
       const rows = filteredStockRows;
       const requestCount = sum(rows, (r) => r.requestCount);
@@ -1002,33 +1503,16 @@ export function ReportsPage() {
     const adjustmentOrOtherDifference = b.receiveQuantity - accounted;
     const receiveTallySum = accounted + adjustmentOrOtherDifference;
 
-    const common = [
-      { label: "Request Count", value: b.requestCount, subLabel: `Request Qty: ${fmt(b.requestQuantity)}` },
-      { label: "Request Quantity", value: b.requestQuantity, subLabel: `${b.requestCount} requests • ${fmt(b.pendingApprovalQty)} pending qty` },
-      { label: "Approved Count", value: b.approvedCount, subLabel: `Approved Qty: ${fmt(b.approvedQuantity)}` },
-      { label: "Approved Quantity", value: b.approvedQuantity, subLabel: `${b.approvedCount} approved • ${fmt(b.approvedAwaitingDispatchQty)} awaiting dispatch` },
-      { label: "Dispatch Count", value: b.dispatchCount, subLabel: `Dispatch Qty: ${fmt(b.dispatchQuantity)}` },
-      { label: "Dispatch Quantity", value: b.dispatchQuantity, subLabel: `${b.dispatchCount} dispatches completed` },
-      { label: "Cancelled Count", value: b.cancelledCount, subLabel: `Cancelled Qty: ${fmt(b.cancelledQuantity)}` },
-      { label: "Cancelled Quantity", value: b.cancelledQuantity, subLabel: `${b.cancelledCount} cancelled / rejected` },
-      { label: "Current Available", value: b.currentAvailable, subLabel: `Net Free: ${fmt(freeUnallocatedStock)}` },
-    ];
-    const stockOnly = [
-      { label: "Stock / Batch Count", value: `${b.stockCount} / ${b.stockBatchCount}`, subLabel: `Receive Qty: ${fmt(b.receiveQuantity)}` },
-      { label: "Stock Total Qnty / Receive Quantity", value: b.receiveQuantity, subLabel: `${b.stockCount} stocks • ${fmt(b.currentAvailable)} available` },
-    ];
-
     return {
       ...b,
       freeUnallocatedStock,
       adjustmentOrOtherDifference,
       receiveTallySum,
-      cards: reportType === "STOCK" ? [...stockOnly, ...common] : common,
     };
-  }, [reportType, filteredStockRows, filteredDispatchRows]);
+  }, [reportType, isClientDetailMode, selectedClientDetail, clientPaymentRows, filteredStockRows, filteredDispatchRows]);
 
   const handleReset = () => {
-    setCustomerId("");
+    if (!isClientDetailMode) setCustomerId("");
     setSelectedStockId("");
     setSelectedPeriod("ALL");
     setSelectedYear(new Date().getFullYear());
@@ -1037,14 +1521,31 @@ export function ReportsPage() {
     setStatusFilter("ALL");
   };
 
-  const reportGroups = () => (reportType === "STOCK" ? stockGroups(() => {}) : dispatchGroups(dispatchCountByStock));
+  const reportGroups = () =>
+    reportType === "STOCK"
+      ? stockGroups(() => {})
+      : reportType === "DISPATCH"
+      ? dispatchGroups(dispatchCountByStock)
+      : isClientDetailMode
+      ? clientInvoiceDetailGroups
+      : clientPaymentGroups(() => {});
 
   const handleDownloadCsv = () => {
     const isStock = reportType === "STOCK";
+    const isPayment = reportType === "PAYMENT";
+    const filePrefix = isStock
+      ? "stock_report"
+      : isPayment && isClientDetailMode
+      ? "client_payment_detail"
+      : isPayment
+      ? "client_payment_summary"
+      : "dispatch_report";
+
     if (activeRows.length === 0) {
-      toast.error(`No ${isStock ? "stock" : "dispatch"} records available to export`);
+      toast.error("No records available to export");
       return;
     }
+
     const slugClient = selectedCustomerName.toLowerCase().replace(/[^a-z0-9]+/g, "_");
     const periodSlug = selectedPeriod === "YEARLY" ? `yearly_${selectedYear}` : selectedPeriod.toLowerCase();
     const groups = reportGroups();
@@ -1054,23 +1555,31 @@ export function ReportsPage() {
     const dataRows = activeRows.map((r) => groups.flatMap((g) => g.cols.map((c) => (c.csv || c.text)(r))));
     const totalRow = groups
       .flatMap((g) => g.cols)
-      .map((c, i) => (i === 0 ? `TOTAL (${activeRows.length})` : c.total ? c.total(activeRows) : ""));
+      .map((c, i) => (i === 0 ? `TOTAL (${activeRows.length})` : c.total ? totalText(c, activeRows) : ""));
 
-    downloadCsvRows(`${isStock ? "stock" : "dispatch"}_report_${slugClient}_${periodSlug}.csv`, [
-      [isStock ? "STOCK REPORT" : "DISPATCH REPORT"],
+    downloadCsvRows(`${filePrefix}_${slugClient}_${periodSlug}.csv`, [
+      [
+        isStock
+          ? "STOCK REPORT"
+          : isPayment && isClientDetailMode
+          ? `CLIENT PAYMENT DETAIL REPORT - ${selectedCustomerName}`
+          : isPayment
+          ? "CLIENT PAYMENT SUMMARY REPORT"
+          : "DISPATCH REPORT",
+      ],
       ["Client", selectedCustomerName],
       ["Period", activePeriodLabel],
       ["Generated", new Date().toLocaleString("en-IN")],
       ["Total records", activeRows.length],
       [],
-      ...csvSummary(tallySummary, reportType),
+      ...csvSummary(tallySummary, reportType, isClientDetailMode),
       [],
       groupRow,
       headRow,
       ...dataRows,
       totalRow,
     ]);
-    toast.success(`${isStock ? "Stock" : "Dispatch"} Report CSV downloaded`);
+    toast.success("CSV report downloaded");
   };
 
   const handleDownloadPdf = () => {
@@ -1079,10 +1588,21 @@ export function ReportsPage() {
       return;
     }
     const isStock = reportType === "STOCK";
+    const isPayment = reportType === "PAYMENT";
     openStructuredPdfWindow({
-      title: isStock ? "STOCK REPORT" : "DISPATCH REPORT",
+      title: isStock
+        ? "STOCK REPORT"
+        : isPayment && isClientDetailMode
+        ? "CLIENT PAYMENT DETAIL REPORT"
+        : isPayment
+        ? "CLIENT PAYMENT SUMMARY REPORT"
+        : "DISPATCH REPORT",
       subtitle: isStock
         ? "Stock Created → Client Request → Warehouse Approval → Dispatched → Finalized Invoice"
+        : isPayment && isClientDetailMode
+        ? "Invoice-Wise Stock IDs, Dispatch Requests & Billing Breakdown"
+        : isPayment
+        ? "Client-Wise Collection, Paid / Unpaid Amounts, Charges & GST Summary"
         : "Dispatch Request & Fulfillment Tracking Linked to Stock Batch",
       clientName: selectedCustomerName,
       periodText: activePeriodLabel,
@@ -1091,6 +1611,7 @@ export function ReportsPage() {
       reportType,
       groups: visibleGroups(reportGroups()),
       rows: activeRows,
+      isClientDetail: isClientDetailMode,
     });
   };
 
@@ -1100,10 +1621,10 @@ export function ReportsPage() {
   };
 
   const t = tallySummary;
-  const reqTallyCount = t.dispatchCount + t.approvedAwaitingDispatchCount + t.pendingApprovalCount + t.cancelledCount;
-  const reqTallyQty = t.dispatchQuantity + t.approvedAwaitingDispatchQty + t.pendingApprovalQty + t.cancelledQuantity;
-  const requestsTally = reqTallyCount === t.requestCount && reqTallyQty === t.requestQuantity;
-  const variance = t.adjustmentOrOtherDifference;
+  const reqTallyCount = (t.dispatchCount || 0) + (t.approvedAwaitingDispatchCount || 0) + (t.pendingApprovalCount || 0) + (t.cancelledCount || 0);
+  const reqTallyQty = (t.dispatchQuantity || 0) + (t.approvedAwaitingDispatchQty || 0) + (t.pendingApprovalQty || 0) + (t.cancelledQuantity || 0);
+  const requestsTally = reqTallyCount === (t.requestCount || 0) && reqTallyQty === (t.requestQuantity || 0);
+  const variance = t.adjustmentOrOtherDifference || 0;
   const REQ_COLS = "grid-cols-[minmax(0,1fr)_72px_104px]";
   const STK_COLS = "grid-cols-[minmax(0,1fr)_104px_56px]";
   const tabClass = (active) =>
@@ -1114,18 +1635,43 @@ export function ReportsPage() {
   return (
     <div className="space-y-6 pb-12" data-testid="reports-page">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <PageHeader
-          title="Warehouse Lifecycle Reports"
-          subtitle="Structured audit reports tracking Stock Creation → Client Dispatch Request → Warehouse Approval → Final Dispatch & Invoice."
-        />
+        <div className="space-y-2">
+          {isClientDetailMode && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => { setDetailClientKey(null); setStatusFilter("ALL"); }}
+              className="h-8 px-3 text-xs font-semibold gap-1.5 border-zinc-300 bg-white"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Back to Payment Summary</span>
+            </Button>
+          )}
+          <PageHeader
+            title={
+              isClientDetailMode
+                ? `Payment Detail Report — ${selectedCustomerName}`
+                : "Warehouse Lifecycle Reports"
+            }
+            subtitle={
+              isClientDetailMode
+                ? "Invoice-wise breakdown of stock IDs, dispatch requests, dispatch invoice numbers, and full billing items."
+                : "Structured audit reports tracking Stock Creation → Client Dispatch Request → Warehouse Approval → Final Dispatch & Invoice."
+            }
+          />
+        </div>
+
         <div className="flex items-center gap-2 shrink-0">
-          <Button
-            type="button" variant="outline" size="icon" onClick={() => setTallyInfoOpen(true)}
-            className="h-9 w-9 border-zinc-300 text-zinc-700 hover:bg-zinc-100"
-            title="Live Tally & Reconciliation" aria-label="Live Tally & Reconciliation"
-          >
-            <Info className="w-4 h-4 text-blue-600" />
-          </Button>
+          {reportType !== "PAYMENT" && (
+            <Button
+              type="button" variant="outline" size="icon" onClick={() => setTallyInfoOpen(true)}
+              className="h-9 w-9 border-zinc-300 text-zinc-700 hover:bg-zinc-100"
+              title="Live Tally & Reconciliation" aria-label="Live Tally & Reconciliation"
+            >
+              <Info className="w-4 h-4 text-blue-600" />
+            </Button>
+          )}
           <Button type="button" variant="outline" onClick={handleDownloadPdf} className="h-9 px-3.5 text-xs font-semibold gap-1.5 border-zinc-300">
             <FileText className="w-4 h-4 text-rose-600" />
             <span>Download PDF</span>
@@ -1138,31 +1684,49 @@ export function ReportsPage() {
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="inline-flex items-center gap-1 bg-zinc-100 p-1 rounded-xl border border-zinc-200">
-          <button type="button" onClick={() => { setReportType("STOCK"); setSelectedStockId(""); }} className={tabClass(reportType === "STOCK")}>
-            <Package className="w-3.5 h-3.5" />
-            <span>Stock Report</span>
-          </button>
-          <button type="button" onClick={() => setReportType("DISPATCH")} className={tabClass(reportType === "DISPATCH")}>
-            <Truck className="w-3.5 h-3.5" />
-            <span>Dispatch Report</span>
-          </button>
-        </div>
+      {!isClientDetailMode && (
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="inline-flex items-center gap-1 bg-zinc-100 p-1 rounded-xl border border-zinc-200">
+            <button
+              type="button"
+              onClick={() => { setReportType("STOCK"); setDetailClientKey(null); setSelectedStockId(""); setStatusFilter("ALL"); }}
+              className={tabClass(reportType === "STOCK")}
+            >
+              <Package className="w-3.5 h-3.5" />
+              <span>Stock Report</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => { setReportType("DISPATCH"); setDetailClientKey(null); setStatusFilter("ALL"); }}
+              className={tabClass(reportType === "DISPATCH")}
+            >
+              <Truck className="w-3.5 h-3.5" />
+              <span>Dispatch Report</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => { setReportType("PAYMENT"); setDetailClientKey(null); setSelectedStockId(""); setStatusFilter("ALL"); }}
+              className={tabClass(reportType === "PAYMENT")}
+            >
+              <Receipt className="w-3.5 h-3.5" />
+              <span>Payment Summary</span>
+            </button>
+          </div>
 
-        <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-600 bg-white px-3 py-1.5 rounded-lg border border-zinc-200">
-          <Users className="w-3.5 h-3.5 text-zinc-400" />
-          <span>Client:</span>
-          <span className="font-bold text-zinc-900">{selectedCustomerName}</span>
-          {selectedStockId && (
-            <>
-              <span className="text-zinc-300">|</span>
-              <Layers className="w-3.5 h-3.5 text-blue-600" />
-              <span className="font-mono font-bold text-blue-700">{selectedStockId}</span>
-            </>
-          )}
+          <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-600 bg-white px-3 py-1.5 rounded-lg border border-zinc-200">
+            <Users className="w-3.5 h-3.5 text-zinc-400" />
+            <span>Client:</span>
+            <span className="font-bold text-zinc-900">{selectedCustomerName}</span>
+            {selectedStockId && reportType === "DISPATCH" && (
+              <>
+                <span className="text-zinc-300">|</span>
+                <Layers className="w-3.5 h-3.5 text-blue-600" />
+                <span className="font-mono font-bold text-blue-700">{selectedStockId}</span>
+              </>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       <div className="bg-white border border-zinc-200 rounded-xl p-4 shadow-sm space-y-4">
         <DatePeriodFilterBar
@@ -1182,21 +1746,23 @@ export function ReportsPage() {
         />
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 pt-2 border-t border-zinc-100">
-          <div>
-            <label className={LBL}>Client / Customer</label>
-            <Select
-              value={customerId || "ALL"}
-              onValueChange={(v) => { setCustomerId(v === "ALL" ? "" : v); setSelectedStockId(""); }}
-            >
-              <SelectTrigger className="h-9 text-xs bg-white"><SelectValue placeholder="All clients" /></SelectTrigger>
-              <SelectContent className="bg-white">
-                <SelectItem value="ALL">All clients</SelectItem>
-                {(customersQ.data || []).map((c) => (
-                  <SelectItem key={c.id || c._id} value={c.id || c._id}>{c.businessName || c.name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          {!isClientDetailMode && (
+            <div>
+              <label className={LBL}>Client / Customer</label>
+              <Select
+                value={customerId || "ALL"}
+                onValueChange={(v) => { setCustomerId(v === "ALL" ? "" : v); setSelectedStockId(""); }}
+              >
+                <SelectTrigger className="h-9 text-xs bg-white"><SelectValue placeholder="All clients" /></SelectTrigger>
+                <SelectContent className="bg-white">
+                  <SelectItem value="ALL">All clients</SelectItem>
+                  {(customersQ.data || []).map((c) => (
+                    <SelectItem key={c.id || c._id} value={c.id || c._id}>{c.businessName || c.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
 
           {reportType === "DISPATCH" && (
             <>
@@ -1230,6 +1796,21 @@ export function ReportsPage() {
             </>
           )}
 
+          {reportType === "PAYMENT" && (
+            <div>
+              <label className={LBL}>Payment Status</label>
+              <Select value={statusFilter} onValueChange={setStatusFilter}>
+                <SelectTrigger className="h-9 text-xs bg-white"><SelectValue placeholder="All statuses" /></SelectTrigger>
+                <SelectContent className="bg-white">
+                  <SelectItem value="ALL">All statuses</SelectItem>
+                  {(isClientDetailMode ? ["PAID", "UNPAID", "CANCELLED"] : ["PAID", "PARTIAL", "UNPAID"]).map((s) => (
+                    <SelectItem key={s} value={s}>{s}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+
           <div>
             <label className={LBL}>From Date</label>
             <Input
@@ -1253,42 +1834,259 @@ export function ReportsPage() {
         </div>
       </div>
 
-      <MetricsSection tally={tallySummary} reportType={reportType} onOpenTally={() => setTallyInfoOpen(true)} />
+      <MetricsSection
+        tally={tallySummary}
+        reportType={reportType}
+        isClientDetail={isClientDetailMode}
+        onOpenTally={() => setTallyInfoOpen(true)}
+      />
 
-      <div className="bg-white border border-zinc-200 rounded-xl overflow-hidden shadow-sm">
-        <div className="px-4 py-3 border-b border-zinc-200 bg-zinc-50/70 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="font-bold text-zinc-900 flex items-center gap-2">
-            <Calendar className="w-4 h-4 text-zinc-500" />
-            <span>{reportType === "STOCK" ? "Stock Report" : "Dispatch Report"} — {selectedCustomerName}</span>
+      {reportType === "PAYMENT" && isClientDetailMode ? (
+        <div className="space-y-4">
+          <div className="bg-white border border-zinc-200 rounded-xl px-4 py-3 shadow-sm flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="font-bold text-zinc-900 flex items-center gap-2">
+              <Receipt className="w-4 h-4 text-zinc-600" />
+              <span>Invoice-Wise Detail — {selectedCustomerName}</span>
+            </div>
+            <div className="font-mono text-[11px] text-zinc-500">
+              {activeRows.length} {activeRows.length === 1 ? "invoice" : "invoices"} • {activePeriodLabel}
+            </div>
           </div>
-          <div className="font-mono text-[11px] text-zinc-500">
-            {activeRows.length} {activeRows.length === 1 ? "record" : "records"} • {activePeriodLabel}
-          </div>
+
+          {isLoading ? (
+            <div className="bg-white border border-zinc-200 rounded-xl py-12 text-center text-xs text-zinc-500">
+              Loading client invoice details...
+            </div>
+          ) : activeRows.length === 0 ? (
+            <div className="bg-white border border-zinc-200 rounded-xl py-14 text-center text-xs text-zinc-500">
+              No invoices found for this client in the selected duration.
+            </div>
+          ) : (
+            <div className="space-y-5">
+              {pagedRows.map((inv) => {
+                const halfGst = (inv.gstPercent / 2).toFixed(1);
+                const halfGstAmt = +(inv.gstAmount / 2).toFixed(2);
+                return (
+                  <div key={inv.id} className="bg-white border border-zinc-300 rounded-xl shadow-sm overflow-hidden text-xs">
+                    <div className="px-4 py-3 bg-zinc-50 border-b border-zinc-200 flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex flex-wrap items-center gap-3">
+                        <span className="font-mono text-sm font-bold text-zinc-950">{inv.invoiceNumber}</span>
+                        <span className={`inline-block px-2 py-0.5 rounded-full border text-[11px] font-semibold ${STATUS_STYLES[inv.status] || "bg-zinc-100 text-zinc-700 border-zinc-200"}`}>
+                          {inv.status}
+                        </span>
+                        <span className="text-[11px] text-zinc-500 font-mono">
+                          Bill Date: <strong className="text-zinc-800">{formatDate(inv.reportDate)}</strong>
+                        </span>
+                        <span className="text-[11px] text-zinc-500 font-mono">
+                          Duration: <strong className="text-zinc-800">{formatDate(inv.startInDate)}</strong> → <strong className="text-zinc-800">{formatDate(inv.lastDispatchDate)}</strong>
+                        </span>
+                      </div>
+                      <div className="font-mono font-bold text-sm text-emerald-700">
+                        Grand Total: {fmtMoney(inv.grandTotal)}
+                      </div>
+                    </div>
+
+                    <div className="px-4 py-3 border-b border-zinc-200 bg-white grid grid-cols-1 md:grid-cols-2 gap-3">
+                      <div>
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 mb-1.5">
+                          Stocks in Invoice ({inv.stockIds.length})
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {inv.stockIds.length === 0 ? (
+                            <span className="text-zinc-400 text-[11px]">—</span>
+                          ) : (
+                            inv.stockIds.map((sid) => (
+                              <span
+                                key={sid}
+                                className="inline-flex items-center px-2 py-0.5 rounded font-mono text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200"
+                              >
+                                {sid}
+                              </span>
+                            ))
+                          )}
+                        </div>
+                      </div>
+
+                      <div>
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 mb-1.5">
+                          Dispatch (Inv #) (Weeks) @ Rate/w ({inv.dispatchCount})
+                        </div>
+                        <div className="border border-zinc-200 rounded overflow-x-auto bg-white">
+                          {inv.dispatchesList.length === 0 ? (
+                            <div className="px-3 py-2 text-zinc-400 text-[11px]">—</div>
+                          ) : (
+                            <table className="w-full text-[11px] font-mono border-collapse">
+                              <thead>
+                                <tr className="bg-zinc-50 text-[10px] text-zinc-500 border-b border-zinc-200">
+                                  <th className="px-2.5 py-1.5 text-left font-semibold">Dispatch</th>
+                                  <th className="px-2.5 py-1.5 text-left font-semibold">Inv #</th>
+                                  <th className="px-2.5 py-1.5 text-center font-semibold">Weeks</th>
+                                  <th className="px-2.5 py-1.5 text-right font-semibold">Rate/w</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-zinc-100">
+                                {inv.dispatchesList.map((d, i) => (
+                                  <tr key={`${d.dispatchId}-${i}`}>
+                                    <td className="px-2.5 py-1.5 font-semibold text-sky-900">{d.dispatchId}</td>
+                                    <td className="px-2.5 py-1.5 text-indigo-800">{d.dispatchInvoiceNumber || "—"}</td>
+                                    <td className="px-2.5 py-1.5 text-center text-zinc-800">{d.weeks}w</td>
+                                    <td className="px-2.5 py-1.5 text-right text-zinc-900">{fmtMoney(d.rate)}</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left border-collapse">
+                        <thead>
+                          <tr className="bg-[#fde047] text-zinc-950 border-b border-zinc-300 text-[11px] font-bold">
+                            <th className="p-2 border-r border-zinc-300">Product Name</th>
+                            <th className="p-2 border-r border-zinc-300">Stock ID</th>
+                            <th className="p-2 border-r border-zinc-300">Dispatch ID</th>
+                            <th className="p-2 border-r border-zinc-300">Dispatch Inv #</th>
+                            <th className="p-2 border-r border-zinc-300 text-center">Qty / Unit</th>
+                            <th className="p-2 border-r border-zinc-300">Batch No</th>
+                            <th className="p-2 border-r border-zinc-300 text-center">In Date</th>
+                            <th className="p-2 border-r border-zinc-300 text-center">Out Date</th>
+                            <th className="p-2 border-r border-zinc-300 text-center">No of Week</th>
+                            <th className="p-2 border-r border-zinc-300 text-right">Rate / Week</th>
+                            <th className="p-2 text-right">Amount (INR)</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-zinc-200">
+                          {inv.items.map((it) => (
+                            <tr key={it.key} className="hover:bg-zinc-50/60">
+                              <td className="p-2 border-r border-zinc-200 font-medium text-zinc-900">{it.productName}</td>
+                              <td className="p-2 border-r border-zinc-200 font-mono text-[11px]">{it.stockBusinessId}</td>
+                              <td className="p-2 border-r border-zinc-200 font-mono text-[11px] font-semibold text-sky-800">{it.dispatchBusinessId}</td>
+                              <td className="p-2 border-r border-zinc-200 font-mono text-[11px]">
+                                {it.dispatchInvoiceNumber ? (
+                                  <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 font-semibold">
+                                    {it.dispatchInvoiceNumber}
+                                  </span>
+                                ) : (
+                                  <span className="text-zinc-400">—</span>
+                                )}
+                              </td>
+                              <td className="p-2 border-r border-zinc-200 text-center font-mono font-semibold whitespace-nowrap">
+                                {fmt(it.quantity)} <span className="text-zinc-500 font-normal text-[10px]">{it.unit}</span>
+                              </td>
+                              <td className="p-2 border-r border-zinc-200 font-mono text-[11px]">{it.batchNumber}</td>
+                              <td className="p-2 border-r border-zinc-200 text-center font-mono text-[11px]">{formatDate(it.inDate)}</td>
+                              <td className="p-2 border-r border-zinc-200 text-center font-mono text-[11px]">{formatDate(it.dispatchDate)}</td>
+                              <td className="p-2 border-r border-zinc-200 text-center font-mono">{it.billableWeeks}</td>
+                              <td className="p-2 border-r border-zinc-200 text-right font-mono">{fmtMoney(it.rate)}</td>
+                              <td className="p-2 text-right font-mono font-semibold">{fmtMoney(it.subtotal)}</td>
+                            </tr>
+                          ))}
+
+                          <tr className="font-bold border-t border-zinc-300 bg-zinc-50">
+                            <td colSpan={10} className="p-2 border-r border-zinc-200">Storage Subtotal</td>
+                            <td className="p-2 text-right font-mono">{fmtMoney(inv.storageSubtotal)}</td>
+                          </tr>
+
+                          {(inv.additionalCharges || []).map((c, cIdx) => (
+                            <tr key={c.id || `ch-${cIdx}`} className="text-zinc-700">
+                              <td colSpan={10} className="p-2 border-r border-zinc-200 pl-4">
+                                <span className="font-medium text-zinc-900">
+                                  {(c.name || "Additional Charge").replace(/charege/i, "Charge").trim()}
+                                </span>
+                              </td>
+                              <td className="p-2 text-right font-mono font-medium">{fmtMoney(c.amount)}</td>
+                            </tr>
+                          ))}
+
+                          <tr className="font-bold border-t border-zinc-300">
+                            <td colSpan={10} className="p-2 border-r border-zinc-200">Net Total (Pre-tax Subtotal)</td>
+                            <td className="p-2 text-right font-mono">{fmtMoney(inv.netTotal)}</td>
+                          </tr>
+
+                          <tr>
+                            <td colSpan={10} className="p-2 text-right border-r border-zinc-200 text-zinc-600">Including TAX: CGST ({halfGst}%)</td>
+                            <td className="p-2 text-right font-mono text-zinc-700">{fmtMoney(halfGstAmt)}</td>
+                          </tr>
+                          <tr>
+                            <td colSpan={10} className="p-2 text-right border-r border-zinc-200 text-zinc-600">SGST ({halfGst}%)</td>
+                            <td className="p-2 text-right font-mono text-zinc-700">{fmtMoney(halfGstAmt)}</td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <div className="flex items-center justify-between bg-[#10b981] text-white px-4 py-2.5 font-bold text-xs">
+                      <span>INVOICE GRAND TOTAL</span>
+                      <span className="font-mono text-sm">{fmtMoney(inv.grandTotal)}</span>
+                    </div>
+                  </div>
+                );
+              })}
+
+              <div className="bg-white border border-zinc-200 rounded-xl overflow-hidden shadow-sm">
+                <Pagination
+                  page={safePage}
+                  pageCount={pageCount}
+                  total={activeRows.length}
+                  pageSize={pageSize}
+                  onPage={setPage}
+                  onPageSize={setPageSize}
+                />
+              </div>
+            </div>
+          )}
         </div>
+      ) : (
+        <div className="bg-white border border-zinc-200 rounded-xl overflow-hidden shadow-sm">
+          <div className="px-4 py-3 border-b border-zinc-200 bg-zinc-50/70 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="font-bold text-zinc-900 flex items-center gap-2">
+              <Calendar className="w-4 h-4 text-zinc-500" />
+              <span>
+                {reportType === "STOCK"
+                  ? "Stock Report"
+                  : reportType === "DISPATCH"
+                  ? "Dispatch Report"
+                  : "Client Payment Summary"}{" "}
+                — {selectedCustomerName}
+              </span>
+            </div>
+            <div className="font-mono text-[11px] text-zinc-500">
+              {activeRows.length} {activeRows.length === 1 ? "record" : "records"} • {activePeriodLabel}
+            </div>
+          </div>
 
-        {isLoading ? (
-          <div className="py-12 text-center text-xs text-zinc-500">Loading lifecycle report data...</div>
-        ) : activeRows.length === 0 ? (
-          <div className="py-14 text-center text-xs text-zinc-500">No records match the selected client and duration filters.</div>
-        ) : (
-          <>
-            <GroupedTable
-              groups={reportType === "STOCK" ? stockGroups(viewStockDispatches) : dispatchGroups(dispatchCountByStock)}
-              rows={pagedRows}
-              totalRows={activeRows}
-              getKey={(r) => (reportType === "STOCK" ? r.id : r.rowKey)}
-            />
-            <Pagination
-              page={safePage}
-              pageCount={pageCount}
-              total={activeRows.length}
-              pageSize={pageSize}
-              onPage={setPage}
-              onPageSize={setPageSize}
-            />
-          </>
-        )}
-      </div>
+          {isLoading ? (
+            <div className="py-12 text-center text-xs text-zinc-500">Loading lifecycle report data...</div>
+          ) : activeRows.length === 0 ? (
+            <div className="py-14 text-center text-xs text-zinc-500">No records match the selected client and duration filters.</div>
+          ) : (
+            <>
+              <GroupedTable
+                groups={
+                  reportType === "STOCK"
+                    ? stockGroups(viewStockDispatches)
+                    : reportType === "DISPATCH"
+                    ? dispatchGroups(dispatchCountByStock)
+                    : clientPaymentGroups((cKey) => setDetailClientKey(cKey))
+                }
+                rows={pagedRows}
+                totalRows={activeRows}
+                getKey={(r) => (reportType === "DISPATCH" ? r.rowKey : r.id)}
+              />
+              <Pagination
+                page={safePage}
+                pageCount={pageCount}
+                total={activeRows.length}
+                pageSize={pageSize}
+                onPage={setPage}
+                onPageSize={setPageSize}
+              />
+            </>
+          )}
+        </div>
+      )}
 
       <Dialog open={tallyInfoOpen} onOpenChange={setTallyInfoOpen}>
         <DialogContent className="sm:max-w-2xl bg-white p-0 gap-0 overflow-hidden">

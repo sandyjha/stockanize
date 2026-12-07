@@ -116,7 +116,6 @@ export function InvoicesList() {
     return Array.from(map.entries()).map(([id, name]) => ({ id, name }));
   }, [invoices]);
 
-  // Search-filtered invoices (used to compute live period chip counts)
   const searchFilteredInvoices = useMemo(() => {
     const term = search.toLowerCase().trim();
     if (!term) return invoices;
@@ -153,7 +152,6 @@ export function InvoicesList() {
     });
   }, [invoices, search]);
 
-  // Live counts for every period chip
   const periodCounts = useMemo(() => {
     const map = {};
     DATE_PERIOD_OPTIONS.forEach((opt) => {
@@ -206,7 +204,6 @@ export function InvoicesList() {
       </div>
 
       <div className="bg-white border border-zinc-200 rounded-xl p-4 shadow-sm space-y-3">
-        {/* Period Filter Chip Strip with Counts & Active Date Range */}
         <div className="pb-2 border-b border-zinc-100">
           <DatePeriodFilterBar
             selectedPeriod={selectedPeriod}
@@ -521,13 +518,38 @@ export function InvoiceDetail({ invoice: propInvoice }) {
   const halfGstAmount = +(totalGst / 2).toFixed(2);
   const grandTotal = Number(inv.grandTotal ?? inv.totalAmount ?? (preTaxSubtotal + totalGst));
 
-  const wh = warehouse || inv.warehouse || {};
+  const wh = inv.warehouse || {};
+  const whp = wh.profile || {};
+  const liveWh = warehouse || {};
   const cust = inv.customer || {};
+  const custp = cust.profile || {};
 
-  const whGst = wh.gstNumber || wh.gstin || "27AAACW1234F1Z5";
-  const whPan = wh.panNumber || wh.pan || "AAACW1234F";
-  const custGst = cust.gstNumber || cust.gstin || "22ABCDE1234F1Z5";
-  const custPan = cust.panNumber || cust.pan || "ABCDE1234F";
+  const whLogoUrl = inv.warehouseLogoUrl ?? wh.logoUrl ?? liveWh.logoUrl ?? "";
+  const rawName = inv.warehouseName ?? wh.name ?? liveWh.name ?? "Mumbai Jha Warehouse";
+  const rawCompany = inv.warehouseCompanyName ?? whp.companyName ?? "";
+  const whTitle =
+    rawCompany && rawName && rawCompany !== rawName ? `${rawName} (${rawCompany})` : rawName;
+
+  const whFullAddress =
+    inv.warehouseAddress ??
+    ([
+      wh.address || whp.billingAddress || "",
+      whp.city || "",
+      whp.state || "",
+      whp.pincode ? `PIN: ${whp.pincode}` : "",
+    ]
+      .filter(Boolean)
+      .join(", ") ||
+      liveWh.address ||
+      "—");
+
+  const whGst = inv.warehouseGstNumber ?? whp.gstNumber ?? "27AAACW1234F1Z5";
+  const whPan = inv.warehousePanNumber ?? whp.panNumber ?? "AAACW1234F";
+  const whEmail = inv.warehouseEmail ?? wh.email ?? liveWh.email ?? "sandeepkumarjha94@yahoo.com";
+  const whMobile = inv.warehouseMobile ?? wh.mobile ?? liveWh.mobile ?? "89822723729";
+
+  const custGst = custp.gstNumber || cust.gstNumber || cust.gstin || "22ABCDE1234F1Z5";
+  const custPan = custp.panNumber || cust.panNumber || cust.pan || "ABCDE1234F";
 
   const isPaid = inv.status === "PAID";
 
@@ -582,16 +604,26 @@ export function InvoiceDetail({ invoice: propInvoice }) {
         <div className="lg:col-span-3 bg-white border border-zinc-300 rounded-lg shadow-sm overflow-hidden text-zinc-900 font-sans text-xs">
           <div className="grid grid-cols-1 sm:grid-cols-3 border-b border-zinc-300 p-4 gap-4 items-center">
             <div className="flex items-center gap-3 sm:col-span-2">
-              <div className="w-16 h-16 bg-[#0a1128] text-white flex flex-col items-center justify-center rounded border border-zinc-800 shrink-0">
-                <span className="text-2xl font-bold font-serif leading-none">M</span>
-                <span className="text-[7px] tracking-widest uppercase mt-1 text-zinc-300">WAREHOUSE</span>
-              </div>
+              {whLogoUrl ? (
+                <img
+                  src={whLogoUrl}
+                  alt={whTitle}
+                  className="w-16 h-16 object-contain rounded border border-zinc-300 bg-white p-1 shrink-0"
+                />
+              ) : (
+                <div className="w-16 h-16 bg-[#0a1128] text-white flex flex-col items-center justify-center rounded border border-zinc-800 shrink-0">
+                  <span className="text-2xl font-bold font-serif leading-none">
+                    {(whTitle || "M").trim().charAt(0).toUpperCase()}
+                  </span>
+                  <span className="text-[7px] tracking-widest uppercase mt-1 text-zinc-300">WAREHOUSE</span>
+                </div>
+              )}
               <div>
-                <h2 className="text-base font-bold text-zinc-950">{wh.name || "Mumbai Jha Warehouse"}</h2>
+                <h2 className="text-base font-bold text-zinc-950">{whTitle}</h2>
                 <p className="text-[11px] text-zinc-600 mt-0.5">Warehousing, Storage & Freight Dispatch Facility</p>
-                <p className="text-[11px] text-zinc-600">{wh.address || "Juhu, Mumbai"}</p>
+                <p className="text-[11px] text-zinc-600">{whFullAddress}</p>
                 <p className="text-[11px] text-zinc-600">
-                  Email: {wh.email || "sandeepkumarjha94@yahoo.com"} | Mobile: {wh.mobile || wh.phone || "89822723729"}
+                  Email: {whEmail} | Mobile: {whMobile}
                 </p>
                 <p className="text-[10px] font-semibold text-zinc-700">
                   GSTIN: {whGst} | PAN: {whPan}
@@ -608,14 +640,14 @@ export function InvoiceDetail({ invoice: propInvoice }) {
             </div>
             <p className="text-xs text-zinc-600 mt-0.5 whitespace-pre-line">{cust.address || "—"}</p>
             <p className="text-[11px] font-medium text-zinc-700 mt-1">
-              GSTIN: {custGst}  |  PAN: {custPan}  |  Phone: {cust.businessPhone || cust.phone || "8449807302"}
+              GSTIN: {custGst}  |  PAN: {custPan}  |  Phone: {cust.businessPhone || cust.phone || "8449807302"}
             </p>
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-5 bg-[#38bdf8] text-zinc-950 text-[11px] font-bold border-b border-zinc-300 text-center divide-x divide-sky-300">
             <div className="p-2">Invoice No<div className="font-normal text-xs">{inv.invoiceNumber}</div></div>
             <div className="p-2">To Messers<div className="font-normal text-xs truncate px-1">{cust.businessName || cust.name || "Relaince Jio"}</div></div>
-            <div className="p-2">Location / Hub<div className="font-normal text-xs">{wh.name || "Mumbai Jha Warehouse"}</div></div>
+            <div className="p-2">Location / Hub<div className="font-normal text-xs">{rawName}</div></div>
             <div className="p-2">A/C (Status)<div className="font-normal text-xs">{inv.status || "UNPAID"}</div></div>
             <div className="p-2">Bill Date<div className="font-normal text-xs">{inv.dispatchDate ? new Date(inv.dispatchDate).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "—"}</div></div>
           </div>
@@ -735,7 +767,7 @@ export function InvoiceDetail({ invoice: propInvoice }) {
               <p>Storage fee calculated on completed weekly billing cycles. Interest @ 18% p.a. charged on overdue invoices.</p>
             </div>
             <div className="text-right">
-              <p className="font-semibold text-zinc-700">For {wh.name || "Mumbai Jha Warehouse"}</p>
+              <p className="font-semibold text-zinc-700">For {rawName}</p>
               <div className="h-8"></div>
               <p className="border-t border-zinc-300 pt-1">Authorized Signatory</p>
             </div>

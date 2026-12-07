@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from "react";
+import { Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import API from "@/lib/api";
 import PageHeader from "@/components/PageHeader";
@@ -45,6 +46,7 @@ import {
   CheckCircle2,
   XCircle,
   Layers,
+  Truck,
 } from "lucide-react";
 import { toast } from "sonner";
 import { formatDate } from "@/lib/format";
@@ -53,6 +55,7 @@ import { formatDate } from "@/lib/format";
 
 const fmt = (n) => Number(n ?? 0).toLocaleString("en-IN");
 const pct = (part, whole) => (whole > 0 ? Math.max(0, Math.min(100, Math.round((part / whole) * 100))) : 0);
+const normRef = (v) => String(v || "").replace(/[^a-zA-Z0-9]/g, "").toLowerCase();
 const LABEL = "block text-[11px] font-semibold text-zinc-500 mb-1.5";
 
 function formatTxDate(dateStr) {
@@ -280,18 +283,53 @@ export function InventoryPage() {
     queryFn: () => API.get("/product-master", { params: { limit: 100 } }).then((r) => r.data.data || []),
   });
 
-  const hasClientDateFilter = selectedPeriod !== "ALL" || Boolean(startDate) || Boolean(endDate);
+  const dispatchesQ = useQuery({
+    queryKey: ["inventory-linked-dispatches"],
+    queryFn: () =>
+      API.get("/dispatch-requests", { params: { page: 1, limit: 100 } }).then((r) => {
+        const raw = r.data?.data ?? r.data ?? [];
+        return Array.isArray(raw) ? raw : raw.items || raw.data || [];
+      }),
+  });
+
+  const dispatchesByStock = useMemo(() => {
+    const map = new Map();
+    (dispatchesQ.data || []).forEach((d) => {
+      const items = Array.isArray(d.items) ? d.items : [];
+      items.forEach((it) => {
+        const keys = [
+          it.inventory?.businessId,
+          it.stockBusinessId,
+          it.inventoryId,
+          it.inventory?.id,
+        ]
+          .map(normRef)
+          .filter(Boolean);
+
+        keys.forEach((key) => {
+          if (!map.has(key)) map.set(key, new Map());
+          map.get(key).set(d.id, d);
+        });
+      });
+    });
+    return map;
+  }, [dispatchesQ.data]);
+
+  const hasClientFilter =
+    Boolean(search.trim()) ||
+    Boolean(customerId) ||
+    Boolean(approvalStatus) ||
+    selectedPeriod !== "ALL" ||
+    Boolean(startDate) ||
+    Boolean(endDate);
 
   const q = useQuery({
-    queryKey: ["inventory", { page, pageSize, search, customerId, approvalStatus, hasClientDateFilter }],
+    queryKey: ["inventory", { page, pageSize, hasClientFilter }],
     queryFn: () =>
       API.get("/inventory", {
         params: {
-          page: hasClientDateFilter ? 1 : page,
-          limit: hasClientDateFilter ? 100 : pageSize,
-          search: search || undefined,
-          customerId: customerId || undefined,
-          approvalStatus: approvalStatus || undefined,
+          page: hasClientFilter ? 1 : page,
+          limit: hasClientFilter ? 100 : pageSize,
         },
       }).then((r) => r.data),
   });
@@ -333,18 +371,67 @@ export function InventoryPage() {
     onError: (err) => toast.error(err.response?.data?.message || "Delete failed"),
   });
 
+  const customerList = customersQ.data || [];
+  const productList = productsQ.data || [];
+
+  const customerMap = useMemo(() => {
+    const map = new Map();
+    customerList.forEach((c) => {
+      if (c?.id) {
+        map.set(c.id, c.businessName || c.name || "");
+      }
+    });
+    return map;
+  }, [customerList]);
+
+  const getCustomerName = (item) => {
+    if (!item) return "";
+    return (
+      item.customerName ||
+      item.customer?.businessName ||
+      item.customer?.name ||
+      customerMap.get(item.customerId) ||
+      ""
+    );
+  };
+
   const rawItems = q.data?.data || [];
+
+  // Search-filtered items (includes customer name, product, company, batch, stock ID)
+  const searchFilteredItems = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    return rawItems.filter((item) => {
+      if (customerId && item.customerId !== customerId) return false;
+      if (approvalStatus && (item.approvalStatus || "APPROVED") !== approvalStatus) return false;
+
+      if (!term) return true;
+
+      const custName = getCustomerName(item).toLowerCase();
+      const prodName = String(item.productName || "").toLowerCase();
+      const compName = String(item.companyName || "").toLowerCase();
+      const batchNo = String(item.batchNumber || "").toLowerCase();
+      const stockId = String(item.businessId || item.id || "").toLowerCase();
+
+      return (
+        custName.includes(term) ||
+        prodName.includes(term) ||
+        compName.includes(term) ||
+        batchNo.includes(term) ||
+        stockId.includes(term)
+      );
+    });
+  }, [rawItems, search, customerId, approvalStatus, customerMap]);
 
   const periodCounts = useMemo(() => {
     const map = {};
     DATE_PERIOD_OPTIONS.forEach((opt) => {
-      map[opt.key] = rawItems.filter((i) => matchesDatePeriod(i.inDate, opt.key, selectedYear)).length;
+      map[opt.key] = searchFilteredItems.filter((i) => matchesDatePeriod(i.inDate, opt.key, selectedYear)).length;
     });
     return map;
-  }, [rawItems, selectedYear]);
+  }, [searchFilteredItems, selectedYear]);
 
   const items = useMemo(() => {
-    return rawItems.filter((i) => {
+    return searchFilteredItems.filter((i) => {
       if (!matchesDatePeriod(i.inDate, selectedPeriod, selectedYear)) return false;
       if (startDate) {
         const itemDt = parseLocalDate(i.inDate);
@@ -360,21 +447,17 @@ export function InventoryPage() {
       }
       return true;
     });
-  }, [rawItems, selectedPeriod, selectedYear, startDate, endDate]);
+  }, [searchFilteredItems, selectedPeriod, selectedYear, startDate, endDate]);
 
-  // Pagination: server-side normally; client-side when a date filter is active
   const meta = q.data?.meta?.pagination || { page: 1, totalPages: 1 };
   const serverTotal = meta.total ?? meta.totalItems ?? meta.totalCount ?? null;
-  const pageCount = hasClientDateFilter ? Math.max(1, Math.ceil(items.length / pageSize)) : Math.max(1, meta.totalPages || 1);
+  const pageCount = hasClientFilter ? Math.max(1, Math.ceil(items.length / pageSize)) : Math.max(1, meta.totalPages || 1);
   const safePage = Math.min(page, pageCount);
-  const totalRecords = hasClientDateFilter ? items.length : serverTotal;
+  const totalRecords = hasClientFilter ? items.length : serverTotal;
   const pagedItems = useMemo(
-    () => (hasClientDateFilter ? items.slice((safePage - 1) * pageSize, safePage * pageSize) : items),
-    [hasClientDateFilter, items, safePage, pageSize]
+    () => (hasClientFilter ? items.slice((safePage - 1) * pageSize, safePage * pageSize) : items),
+    [hasClientFilter, items, safePage, pageSize]
   );
-
-  const productList = productsQ.data || [];
-  const customerList = customersQ.data || [];
 
   const getItemUnit = (item) => {
     if (!item) return "CTN";
@@ -401,7 +484,6 @@ export function InventoryPage() {
   const allTotals = totals(items);
   const pendingCount = items.filter((i) => (i.approvalStatus || "APPROVED") === "PENDING_APPROVAL").length;
 
-  // Running available stock for each transaction row
   const historyRowsWithAvailable = useMemo(() => {
     const rawTxs = historyQ.data?.transactions || historyQ.data?.inventoryTransactions || [];
     if (rawTxs.length === 0) return [];
@@ -498,7 +580,7 @@ export function InventoryPage() {
           <ListToolbar
             search={search}
             onSearchChange={resetToFirst(setSearch)}
-            placeholder="Search product, company, batch…"
+            placeholder="Search customer, product, company, batch…"
             testIdPrefix="inv"
           />
         </div>
@@ -552,7 +634,7 @@ export function InventoryPage() {
       {/* Summary */}
       {!q.isLoading && items.length > 0 && (
         <div className="bg-white border border-zinc-200 rounded-xl shadow-sm grid grid-cols-2 lg:grid-cols-4 divide-x divide-zinc-100">
-          <Stat label={hasClientDateFilter ? "Batches in view" : "Batches on this page"} value={fmt(items.length)} sub={totalRecords != null && !hasClientDateFilter ? `${fmt(totalRecords)} in total` : undefined} />
+          <Stat label={hasClientFilter ? "Batches in view" : "Batches on this page"} value={fmt(items.length)} sub={totalRecords != null && !hasClientFilter ? `${fmt(totalRecords)} in total` : undefined} />
           <Stat label="Total quantity" value={fmt(allTotals.total)} sub={allTotals.unit || "mixed units"} />
           <Stat
             label="Available"
@@ -571,8 +653,8 @@ export function InventoryPage() {
         ) : items.length === 0 ? (
           <EmptyState
             icon={Package}
-            title={hasClientDateFilter ? "No inventory found for selected period" : "No inventory yet"}
-            description={hasClientDateFilter ? "Try switching to another period or All Time." : "Add your first stock batch to get started."}
+            title={hasClientFilter ? "No inventory found for selected filter" : "No inventory yet"}
+            description={hasClientFilter ? "Try clearing your search or switching to another period or customer." : "Add your first stock batch to get started."}
           />
         ) : (
           <>
@@ -602,19 +684,43 @@ export function InventoryPage() {
                 <tbody className="divide-y divide-zinc-100">
                   {pagedItems.map((i) => {
                     const cust = customerList.find((c) => c.id === i.customerId);
+                    const custLabel = getCustomerName(i) || "—";
                     const dailyRate = i.perCartonPerDayRate ?? cust?.perCartonPerDayRate;
                     const isApproved = (i.approvalStatus || "APPROVED") === "APPROVED";
                     const unit = getItemUnit(i);
                     const availPct = pct(Number(i.availableQuantity || 0), Number(i.cartonQuantity || 0));
+
+                    const linkedMap = new Map([
+                      ...(dispatchesByStock.get(normRef(i.businessId))?.entries() || []),
+                      ...(dispatchesByStock.get(normRef(i.id))?.entries() || []),
+                    ]);
+                    const linkedDispatches = Array.from(linkedMap.values());
+                    const stockRef = i.businessId || i.id;
+
                     return (
                       <tr key={i.id} className="hover:bg-zinc-50/80 transition" data-testid={"inv-row-" + i.id}>
-                        <td className="px-4 py-3 font-mono text-xs font-semibold text-blue-600 whitespace-nowrap">{i.businessId || i.id}</td>
+                        <td className="px-4 py-3 font-mono text-xs whitespace-nowrap">
+                          <div className="font-semibold text-blue-600">{i.businessId || i.id}</div>
+                          <Link
+                            to={`/warehouse/dispatch?stockId=${encodeURIComponent(stockRef)}`}
+                            className={`mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded font-mono text-[10px] font-semibold border transition ${
+                              linkedDispatches.length > 0
+                                ? "bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100"
+                                : "bg-zinc-50 text-zinc-500 border-zinc-200 hover:bg-zinc-100"
+                            }`}
+                          >
+                            <Truck className="w-3 h-3" />
+                            <span>
+                              {linkedDispatches.length} {linkedDispatches.length === 1 ? "request" : "requests"} →
+                            </span>
+                          </Link>
+                        </td>
                         <td className="px-4 py-3 font-mono text-xs font-medium text-zinc-800 whitespace-nowrap">{i.batchNumber || "—"}</td>
                         <td className="px-4 py-3 border-l border-zinc-100">
                           <div className="font-semibold text-zinc-900 leading-snug">{i.productName}</div>
                           <div className="text-xs text-zinc-500 mt-0.5">{i.companyName || "—"}</div>
                         </td>
-                        <td className="px-4 py-3 text-zinc-600">{i.customerName || cust?.businessName || "—"}</td>
+                        <td className="px-4 py-3 text-zinc-600">{custLabel}</td>
                         <td className="px-4 py-3 text-right font-mono text-xs text-zinc-800 whitespace-nowrap border-l border-zinc-100">
                           {dailyRate != null ? `₹ ${Number(dailyRate).toFixed(2)}` : "—"}
                         </td>
@@ -641,6 +747,16 @@ export function InventoryPage() {
                               </button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end" className="w-52 bg-white shadow-lg rounded-lg border border-zinc-100 p-1">
+                              <DropdownMenuItem asChild>
+                                <Link
+                                  to={`/warehouse/dispatch?stockId=${encodeURIComponent(stockRef)}`}
+                                  className="flex items-center gap-2 px-3 py-2 text-xs text-zinc-700 hover:bg-zinc-50 cursor-pointer rounded"
+                                >
+                                  <Truck className="w-4 h-4 text-indigo-600" />
+                                  <span>View dispatch requests ({linkedDispatches.length})</span>
+                                </Link>
+                              </DropdownMenuItem>
+                              <DropdownMenuSeparator className="my-1 border-t border-zinc-100" />
                               <DropdownMenuItem
                                 disabled={!isApproved}
                                 onClick={() => isApproved && openAdjust("increase", i)}
@@ -699,7 +815,7 @@ export function InventoryPage() {
                 <tfoot className="border-t-2 border-zinc-300 text-xs font-bold">
                   {[
                     { label: `Page total (${pagedItems.length})`, t: pageTotals, cls: "bg-zinc-50", show: true },
-                    { label: `Grand total (${items.length})`, t: allTotals, cls: "bg-zinc-100", show: hasClientDateFilter && items.length !== pagedItems.length },
+                    { label: `Grand total (${items.length})`, t: allTotals, cls: "bg-zinc-100", show: hasClientFilter && items.length !== pagedItems.length },
                   ]
                     .filter((r) => r.show)
                     .map((r) => (

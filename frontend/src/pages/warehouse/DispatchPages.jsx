@@ -1,16 +1,29 @@
-import api from '@/lib/api';
-import React, { useState, useEffect, useMemo } from 'react';
-import { Link, useParams } from "react-router-dom";
+import React, { useState, useEffect, useMemo } from "react";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, X } from "lucide-react";
+import {
+  ArrowLeft, X, Layers, Search, Truck, Plus, Trash2, Loader2, XCircle, Receipt,
+} from "lucide-react";
+import { toast } from "sonner";
 import API from "@/lib/api";
 import DatePeriodFilterBar, {
   DATE_PERIOD_OPTIONS,
   matchesDatePeriod,
   parseLocalDate,
 } from "@/components/DatePeriodFilterBar";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 
 const STATUS_TABS = ["All", "Pending", "Approved", "Dispatched", "Rejected", "Cancelled"];
+
+/* ============================ helpers ============================ */
+
+const fmt = (n) => Number(n ?? 0).toLocaleString("en-IN");
+const normRef = (v) => String(v || "").replace(/[^a-zA-Z0-9]/g, "").toLowerCase();
+const LABEL = "block text-[11px] font-semibold text-zinc-500 mb-1.5";
+const BORDER = "border-l border-zinc-200";
 
 function formatDate(val) {
   if (!val) return "—";
@@ -19,26 +32,167 @@ function formatDate(val) {
   return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
 }
 
+const itemQty = (i) => Number(i.requestedQuantity || i.requested_quantity || i.quantity || i.qty || 0);
+const itemUnit = (i) => i.unit || i.inventory?.unit || "CTN";
+const dispatchQty = (d) => (Array.isArray(d.items) ? d.items.reduce((s, i) => s + itemQty(i), 0) : 0);
+const dispatchUnit = (d) => {
+  const units = new Set((d.items || []).map(itemUnit));
+  return units.size === 1 ? Array.from(units)[0] : "";
+};
+const dispatchRef = (d) => d.businessId || d.dispatchId || (d.id ? `DSP-${String(d.id).slice(0, 6)}` : "—");
+
+const pageList = (page, count) => {
+  if (count <= 7) return Array.from({ length: count }, (_, i) => i + 1);
+  const nums = Array.from(new Set([1, count, page - 1, page, page + 1]))
+    .filter((n) => n >= 1 && n <= count)
+    .sort((a, b) => a - b);
+  const out = [];
+  nums.forEach((n, i) => {
+    if (i && n - nums[i - 1] > 1) out.push("…");
+    out.push(n);
+  });
+  return out;
+};
+
+/* ======================== shared UI pieces ======================== */
+
+const STATUS_STYLES = {
+  PENDING: "bg-amber-50 text-amber-700 border-amber-200",
+  APPROVED: "bg-sky-50 text-sky-700 border-sky-200",
+  DISPATCHED: "bg-indigo-50 text-indigo-700 border-indigo-200",
+  COMPLETED: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  REJECTED: "bg-rose-50 text-rose-700 border-rose-200",
+  CANCELLED: "bg-rose-50 text-rose-700 border-rose-200",
+};
+
 function StatusBadge({ status }) {
   const s = (status || "PENDING").toUpperCase();
-  let color = "bg-zinc-100 text-zinc-700 border-zinc-200";
-
-  if (s === "PENDING") color = "bg-amber-50 text-amber-700 border-amber-200";
-  else if (s === "APPROVED") color = "bg-blue-50 text-blue-700 border-blue-200";
-  else if (s === "DISPATCHED") color = "bg-zinc-100 text-zinc-800 border-zinc-300";
-  else if (s === "COMPLETED") color = "bg-emerald-50 text-emerald-700 border-emerald-200";
-  else if (s === "REJECTED" || s === "CANCELLED") color = "bg-rose-50 text-rose-700 border-rose-200";
-
   return (
-    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold tracking-wider border ${color}`}>
+    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border ${STATUS_STYLES[s] || "bg-zinc-100 text-zinc-700 border-zinc-200"}`}>
       <span className="h-1.5 w-1.5 rounded-full bg-current" />
       {s}
     </span>
   );
 }
 
+function Stat({ label, value, sub, tone = "text-zinc-950" }) {
+  return (
+    <div className="px-4 py-3">
+      <div className="text-[11px] text-zinc-500">{label}</div>
+      <div className={`text-xl font-bold font-mono tabular-nums ${tone}`}>{value}</div>
+      {sub && <div className="text-[11px] text-zinc-500 mt-0.5">{sub}</div>}
+    </div>
+  );
+}
+
+function Pagination({ page, pageCount, total, pageSize, shown, onPage, onPageSize }) {
+  const from = shown === 0 ? 0 : (page - 1) * pageSize + 1;
+  const to = (page - 1) * pageSize + shown;
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-zinc-200 bg-zinc-50/70 text-xs text-zinc-600">
+      <div className="flex flex-wrap items-center gap-4">
+        <span>
+          Showing <strong className="text-zinc-900">{from}–{to}</strong> of <strong className="text-zinc-900">{fmt(total)}</strong>
+        </span>
+        <div className="flex items-center gap-2">
+          <span>Rows per page</span>
+          <Select value={String(pageSize)} onValueChange={(v) => onPageSize(Number(v))}>
+            <SelectTrigger className="h-8 w-[76px] text-xs bg-white"><SelectValue /></SelectTrigger>
+            <SelectContent className="bg-white">
+              {[10, 20, 50, 100].map((n) => (
+                <SelectItem key={n} value={String(n)}>{n}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+      <div className="flex items-center gap-1">
+        <Button type="button" variant="outline" size="sm" disabled={page <= 1} onClick={() => onPage(page - 1)} className="h-8 px-3 text-xs">
+          Previous
+        </Button>
+        {pageList(page, pageCount).map((p, i) =>
+          p === "…" ? (
+            <span key={`gap-${i}`} className="px-1.5 text-zinc-400">…</span>
+          ) : (
+            <button
+              key={p}
+              type="button"
+              onClick={() => onPage(p)}
+              aria-current={p === page ? "page" : undefined}
+              className={`h-8 min-w-8 px-2 rounded-md border text-xs font-semibold ${
+                p === page ? "bg-zinc-950 text-white border-zinc-950" : "bg-white border-zinc-200 text-zinc-700 hover:bg-zinc-100"
+              }`}
+            >
+              {p}
+            </button>
+          )
+        )}
+        <Button type="button" variant="outline" size="sm" disabled={page >= pageCount} onClick={() => onPage(page + 1)} className="h-8 px-3 text-xs">
+          Next
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+const ICON_TONES = {
+  blue: "bg-blue-50 border-blue-100 text-blue-600",
+  emerald: "bg-emerald-50 border-emerald-100 text-emerald-600",
+  rose: "bg-rose-50 border-rose-100 text-rose-600",
+};
+
+function ModalShell({ open, onOpenChange, icon: Icon, tone = "blue", title, subtitle, size = "sm:max-w-lg", footer, children }) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className={`${size} bg-white p-0 gap-0 overflow-hidden`}>
+        <DialogHeader className="px-6 pt-6 pb-4 border-b border-zinc-200 text-left space-y-0">
+          <div className="flex items-start gap-3 pr-6">
+            <div className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${ICON_TONES[tone]}`}>
+              <Icon className="w-5 h-5" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <DialogTitle className="text-base font-bold text-zinc-950">{title}</DialogTitle>
+              {subtitle && <DialogDescription className="text-xs text-zinc-500 mt-0.5">{subtitle}</DialogDescription>}
+            </div>
+          </div>
+        </DialogHeader>
+        <div className="px-6 py-5 space-y-4 max-h-[68vh] overflow-y-auto bg-zinc-50/50">{children}</div>
+        {footer && <DialogFooter className="px-6 py-3 border-t border-zinc-200 bg-white gap-2 sm:justify-end">{footer}</DialogFooter>}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function Card({ title, subtitle, children, className = "" }) {
+  return (
+    <section className={`bg-white border border-zinc-200 rounded-xl shadow-sm overflow-hidden ${className}`}>
+      {title && (
+        <div className="px-5 py-3 border-b border-zinc-200 bg-zinc-50">
+          <h2 className="text-sm font-semibold text-zinc-900">{title}</h2>
+          {subtitle && <p className="text-xs text-zinc-500 mt-0.5">{subtitle}</p>}
+        </div>
+      )}
+      {children}
+    </section>
+  );
+}
+
+function InfoRow({ label, children }) {
+  return (
+    <div className="flex items-center justify-between gap-4 px-5 py-2.5 text-xs border-b border-zinc-100 last:border-b-0">
+      <span className="text-zinc-500">{label}</span>
+      <span className="font-medium text-zinc-900 text-right">{children}</span>
+    </div>
+  );
+}
+
+/* ========================== dispatch list ========================== */
+
 export function DispatchList() {
-  const [activeTab, setActiveTab] = useState("Pending");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const stockFilterId = (searchParams.get("stockId") || "").trim();
+
+  const [activeTab, setActiveTab] = useState(() => (stockFilterId ? "All" : "Pending"));
   const [selectedPeriod, setSelectedPeriod] = useState("ALL");
   const [selectedYear, setSelectedYear] = useState(() => new Date().getFullYear());
   const [dateFrom, setDateFrom] = useState("");
@@ -47,10 +201,20 @@ export function DispatchList() {
   const [selected, setSelected] = useState({});
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCustomerId, setSelectedCustomerId] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+
+  useEffect(() => {
+    if (stockFilterId) setActiveTab("All");
+  }, [stockFilterId]);
 
   const { data: dispatches = [], isLoading } = useQuery({
     queryKey: ["dispatch-requests"],
-    queryFn: () => API.get("/dispatch-requests").then((r) => r.data?.data || r.data || []),
+    queryFn: () =>
+      API.get("/dispatch-requests", { params: { page: 1, limit: 100 } }).then((r) => {
+        const raw = r.data?.data ?? r.data ?? [];
+        return Array.isArray(raw) ? raw : raw.items || raw.data || [];
+      }),
   });
 
   const { data: customers = [] } = useQuery({
@@ -68,16 +232,26 @@ export function DispatchList() {
     (dispatches || []).forEach((d) => {
       const cId = d.customerId || d.customer?.id || d.customer?._id;
       const cName = d.customer?.businessName || d.customerName || d.customer?.name;
-      if (cId && cName && !map.has(cId)) {
-        map.set(cId, cName);
-      }
+      if (cId && cName && !map.has(cId)) map.set(cId, cName);
     });
     return Array.from(map.entries()).map(([id, name]) => ({ id, name }));
   }, [customers, dispatches]);
 
-  // Filtered by Customer & Search first (used to calculate live counts per period chip)
   const customerAndSearchFiltered = useMemo(() => {
     return (dispatches || []).filter((d) => {
+      if (stockFilterId) {
+        const qStock = normRef(stockFilterId);
+        const matchesStock =
+          Array.isArray(d.items) &&
+          d.items.some((i) => {
+            const bizId = normRef(i.inventory?.businessId || i.stockBusinessId);
+            const invId = normRef(i.inventoryId || i.inventory?.id);
+            const batch = normRef(i.batchNumber || i.inventory?.batchNumber);
+            return (bizId && bizId === qStock) || (invId && invId === qStock) || (batch && batch === qStock);
+          });
+        if (!matchesStock) return false;
+      }
+
       if (selectedCustomerId) {
         const dCustId = d.customerId || d.customer?.id || d.customer?._id;
         if (dCustId !== selectedCustomerId) return false;
@@ -87,302 +261,290 @@ export function DispatchList() {
         const q = searchTerm.toLowerCase().trim();
         const dId = String(d.businessId || d.dispatchId || d.id || "").toLowerCase();
         const custName = String(d.customer?.businessName || d.customerName || "").toLowerCase();
-
-        const itemMatches = Array.isArray(d.items) && d.items.some((i) => {
-          const pName = String(i.productName || i.inventory?.productName || "").toLowerCase();
-          const bNum = String(i.batchNumber || i.inventory?.batchNumber || "").toLowerCase();
-          const sId = String(i.inventory?.businessId || i.stockBusinessId || "").toLowerCase();
-          return pName.includes(q) || bNum.includes(q) || sId.includes(q);
-        });
-
+        const itemMatches =
+          Array.isArray(d.items) &&
+          d.items.some((i) => {
+            const pName = String(i.productName || i.inventory?.productName || "").toLowerCase();
+            const bNum = String(i.batchNumber || i.inventory?.batchNumber || "").toLowerCase();
+            const sId = String(i.inventory?.businessId || i.stockBusinessId || "").toLowerCase();
+            return pName.includes(q) || bNum.includes(q) || sId.includes(q);
+          });
         const dispatchInv = String(d.dispatchInvoiceNumber || d.dispatchInvNo || "").toLowerCase();
         const billingInv = String(d.invoiceNumber || d.invoice?.invoiceNumber || d.customerInvoiceNumber || "").toLowerCase();
-
-        if (!dId.includes(q) && !custName.includes(q) && !itemMatches && !dispatchInv.includes(q) && !billingInv.includes(q)) {
-          return false;
-        }
+        if (!dId.includes(q) && !custName.includes(q) && !itemMatches && !dispatchInv.includes(q) && !billingInv.includes(q)) return false;
       }
-
       return true;
     });
-  }, [dispatches, searchTerm, selectedCustomerId]);
+  }, [dispatches, stockFilterId, searchTerm, selectedCustomerId]);
 
-  // Live counts for every period chip (respecting active status tab, customer & search)
   const periodCounts = useMemo(() => {
-    const statusScoped = (!activeTab || activeTab.toLowerCase() === "all")
-      ? customerAndSearchFiltered
-      : customerAndSearchFiltered.filter((d) => (d.status || "").toLowerCase() === activeTab.toLowerCase());
-
+    const statusScoped =
+      !activeTab || activeTab.toLowerCase() === "all"
+        ? customerAndSearchFiltered
+        : customerAndSearchFiltered.filter((d) => (d.status || "").toLowerCase() === activeTab.toLowerCase());
     const map = {};
     DATE_PERIOD_OPTIONS.forEach((opt) => {
-      map[opt.key] = statusScoped.filter((d) =>
-        matchesDatePeriod(d.requestedAt || d.createdAt, opt.key, selectedYear)
-      ).length;
+      map[opt.key] = statusScoped.filter((d) => matchesDatePeriod(d.requestedAt || d.createdAt, opt.key, selectedYear)).length;
     });
     return map;
   }, [customerAndSearchFiltered, activeTab, selectedYear]);
 
-  // Base filtered by Customer, Search, Period Chip & Custom Date Range (used for status tab counts)
   const baseFilteredItems = useMemo(() => {
     return customerAndSearchFiltered.filter((d) => {
       const targetDate = d.requestedAt || d.createdAt;
-
-      if (!matchesDatePeriod(targetDate, selectedPeriod, selectedYear)) {
-        return false;
-      }
-
+      if (!matchesDatePeriod(targetDate, selectedPeriod, selectedYear)) return false;
       if (appliedDateRange.from) {
         const itemDate = parseLocalDate(targetDate);
         const fromDt = parseLocalDate(appliedDateRange.from);
         if (!itemDate || !fromDt) return false;
-        const fromStart = new Date(fromDt.getFullYear(), fromDt.getMonth(), fromDt.getDate(), 0, 0, 0, 0);
-        if (itemDate < fromStart) return false;
+        if (itemDate < new Date(fromDt.getFullYear(), fromDt.getMonth(), fromDt.getDate(), 0, 0, 0, 0)) return false;
       }
       if (appliedDateRange.to) {
         const itemDate = parseLocalDate(targetDate);
         const toDt = parseLocalDate(appliedDateRange.to);
         if (!itemDate || !toDt) return false;
-        const toEnd = new Date(toDt.getFullYear(), toDt.getMonth(), toDt.getDate(), 23, 59, 59, 999);
-        if (itemDate > toEnd) return false;
+        if (itemDate > new Date(toDt.getFullYear(), toDt.getMonth(), toDt.getDate(), 23, 59, 59, 999)) return false;
       }
-
       return true;
     });
   }, [customerAndSearchFiltered, selectedPeriod, selectedYear, appliedDateRange]);
 
   const filteredItems = useMemo(() => {
     if (!activeTab || activeTab.toLowerCase() === "all") return baseFilteredItems;
-    return baseFilteredItems.filter(
-      (d) => (d.status || "").toLowerCase() === activeTab.toLowerCase()
-    );
+    return baseFilteredItems.filter((d) => (d.status || "").toLowerCase() === activeTab.toLowerCase());
   }, [baseFilteredItems, activeTab]);
 
-  const allSelected = filteredItems.length > 0 && filteredItems.every((d) => selected[d.id]);
+  /* pagination (client side) */
+  const pageCount = Math.max(1, Math.ceil(filteredItems.length / pageSize));
+  const safePage = Math.min(page, pageCount);
+  const pagedItems = useMemo(
+    () => filteredItems.slice((safePage - 1) * pageSize, safePage * pageSize),
+    [filteredItems, safePage, pageSize]
+  );
 
-  const toggleSelectAll = () => {
-    if (allSelected) {
-      setSelected({});
-    } else {
-      const next = {};
-      filteredItems.forEach((d) => { next[d.id] = true; });
-      setSelected(next);
-    }
+  useEffect(() => {
+    setPage(1);
+  }, [activeTab, selectedPeriod, selectedYear, appliedDateRange, searchTerm, selectedCustomerId, stockFilterId, pageSize]);
+
+  /* summary + totals */
+  const countStatus = (list, s) => list.filter((d) => (d.status || "").toUpperCase() === s).length;
+  const allQty = filteredItems.reduce((s, d) => s + dispatchQty(d), 0);
+  const pageQty = pagedItems.reduce((s, d) => s + dispatchQty(d), 0);
+  const unitSet = new Set(filteredItems.map(dispatchUnit).filter(Boolean));
+  const totalUnit = unitSet.size === 1 ? Array.from(unitSet)[0] : "";
+  const paged = pagedItems.length !== filteredItems.length;
+
+  const pageAllSelected = pagedItems.length > 0 && pagedItems.every((d) => selected[d.id]);
+  const selectedCount = Object.values(selected).filter(Boolean).length;
+  const togglePage = () => {
+    const next = { ...selected };
+    pagedItems.forEach((d) => {
+      next[d.id] = !pageAllSelected;
+    });
+    setSelected(next);
   };
 
   const handleApplyDate = () => {
     setSelectedPeriod("ALL");
     setAppliedDateRange({ from: dateFrom, to: dateTo });
   };
-
   const handleClearDate = () => {
     setDateFrom("");
     setDateTo("");
     setAppliedDateRange({ from: "", to: "" });
   };
+  const clearStockFilter = () => {
+    const next = new URLSearchParams(searchParams);
+    next.delete("stockId");
+    setSearchParams(next);
+  };
+
+  const qtyTotalRow = (label, qty, cls) => (
+    <tr className={cls}>
+      <td colSpan={6} className="px-4 py-2.5 text-zinc-900">{label}</td>
+      <td className={`px-4 py-2.5 text-right font-mono whitespace-nowrap ${BORDER}`}>{fmt(qty)} {totalUnit}</td>
+      <td colSpan={6} className={BORDER} />
+    </tr>
+  );
 
   return (
-    <div className="space-y-6 pb-12">
-      <div>
-        <h1 className="text-3xl font-extrabold text-zinc-950 tracking-tight">Dispatch requests</h1>
-        <p className="text-sm text-zinc-500 mt-1">
-          Approve, reject, or dispatch customer requests. Same-day dispatches for one customer are grouped into a single invoice.
-        </p>
+    <div className="space-y-4 pb-12">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-extrabold text-zinc-950 tracking-tight">Dispatch requests</h1>
+          <p className="text-sm text-zinc-500 mt-1">
+            Approve, reject, or dispatch customer requests. Same-day dispatches for one customer are grouped into a single invoice.
+          </p>
+        </div>
+        {stockFilterId && (
+          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-blue-50 border border-blue-200 text-xs font-medium text-blue-900">
+            <Layers className="w-3.5 h-3.5 text-blue-600" />
+            <span>Stock filter:</span>
+            <span className="font-mono font-bold">{stockFilterId}</span>
+            <button type="button" onClick={clearStockFilter} className="ml-1 inline-flex items-center gap-0.5 text-blue-700 hover:text-blue-950 font-semibold" title="Clear stock filter">
+              <span>Clear</span>
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
       </div>
 
-      {/* Period Filter Chip Strip with Counts & Active Date Range */}
-      <div className="pt-1">
-        <DatePeriodFilterBar
-          selectedPeriod={selectedPeriod}
-          selectedYear={selectedYear}
-          counts={periodCounts}
-          onPeriodChange={(period) => {
-            setSelectedPeriod(period);
-            if (period !== "ALL") {
-              setDateFrom("");
-              setDateTo("");
-              setAppliedDateRange({ from: "", to: "" });
-            }
-          }}
-          onYearChange={(yr) => {
-            setSelectedYear(yr);
-            setSelectedPeriod("YEARLY");
+      <DatePeriodFilterBar
+        selectedPeriod={selectedPeriod}
+        selectedYear={selectedYear}
+        counts={periodCounts}
+        onPeriodChange={(period) => {
+          setSelectedPeriod(period);
+          if (period !== "ALL") {
             setDateFrom("");
             setDateTo("");
             setAppliedDateRange({ from: "", to: "" });
-          }}
-        />
-      </div>
+          }
+        }}
+        onYearChange={(yr) => {
+          setSelectedYear(yr);
+          setSelectedPeriod("YEARLY");
+          setDateFrom("");
+          setDateTo("");
+          setAppliedDateRange({ from: "", to: "" });
+        }}
+      />
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+      {/* Filters */}
+      <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_220px_auto] gap-3 items-end">
         <div className="relative">
-          <input
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400 pointer-events-none" />
+          <Input
             type="text"
-            placeholder="Search Dispatch ID, Dispatch Inv #, Invoice #, customer..."
+            placeholder="Search dispatch ID, dispatch inv #, invoice #, customer…"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full h-9 pl-9 pr-8 rounded-lg border border-zinc-200 bg-white text-xs text-zinc-800 shadow-sm focus:outline-none focus:ring-2 focus:ring-zinc-950 placeholder:text-zinc-400"
+            className="h-10 pl-9 pr-8 text-xs bg-white"
           />
-          <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-zinc-400">
-            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-            </svg>
-          </div>
           {searchTerm && (
-            <button
-              onClick={() => setSearchTerm("")}
-              className="absolute inset-y-0 right-0 pr-2.5 flex items-center text-zinc-400 hover:text-zinc-600"
-            >
+            <button type="button" onClick={() => setSearchTerm("")} className="absolute inset-y-0 right-0 pr-2.5 flex items-center text-zinc-400 hover:text-zinc-600" aria-label="Clear search">
               <X className="w-3.5 h-3.5" />
             </button>
           )}
         </div>
 
-        <div>
-          <select
-            value={selectedCustomerId}
-            onChange={(e) => setSelectedCustomerId(e.target.value)}
-            className="w-full h-9 px-3 rounded-lg border border-zinc-200 bg-white text-xs text-zinc-800 shadow-sm focus:outline-none focus:ring-2 focus:ring-zinc-950"
-          >
-            <option value="">All Customers</option>
+        <Select value={selectedCustomerId || "ALL"} onValueChange={(v) => setSelectedCustomerId(v === "ALL" ? "" : v)}>
+          <SelectTrigger className="h-10 text-xs bg-white"><SelectValue placeholder="All customers" /></SelectTrigger>
+          <SelectContent className="bg-white max-h-60">
+            <SelectItem value="ALL">All customers</SelectItem>
             {customerOptions.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
+              <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
             ))}
-          </select>
+          </SelectContent>
+        </Select>
+
+        <div className="flex items-end gap-2">
+          <div>
+            <label className={LABEL}>Date from</label>
+            <Input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="h-10 w-36 text-xs bg-white" />
+          </div>
+          <div>
+            <label className={LABEL}>Date to</label>
+            <Input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="h-10 w-36 text-xs bg-white" />
+          </div>
+          <Button type="button" onClick={handleApplyDate} className="h-10 px-4 text-xs font-semibold bg-zinc-950 text-white hover:bg-zinc-800">Apply</Button>
+          {(dateFrom || dateTo || appliedDateRange.from || appliedDateRange.to) && (
+            <Button type="button" variant="outline" onClick={handleClearDate} className="h-10 w-10 p-0" title="Clear dates" aria-label="Clear dates">
+              <X className="w-4 h-4" />
+            </Button>
+          )}
         </div>
       </div>
 
-      <div className="flex flex-wrap items-end justify-between gap-4 pt-1 pb-1">
-        <div className="flex items-center gap-1 bg-zinc-100/80 p-1 rounded-xl border border-zinc-200">
-          {STATUS_TABS.map((tab) => {
-            const tabKey = tab.toUpperCase();
-            const count = tabKey === "ALL"
-              ? baseFilteredItems.length
-              : baseFilteredItems.filter((item) => (item.status || "").toUpperCase() === tabKey).length;
-            return (
-              <button
-                key={tab}
-                onClick={() => setActiveTab(tab)}
-                className={`px-4 py-1.5 rounded-lg text-xs font-medium transition-all ${
-                  activeTab === tab
-                    ? "bg-zinc-950 text-white shadow-sm"
-                    : "text-zinc-600 hover:text-zinc-950 hover:bg-zinc-200/60"
-                }`}
-              >
-                {tab} ({count})
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="flex items-center gap-3">
-          <div>
-            <label className="block text-[10px] font-mono tracking-wider text-zinc-400 uppercase mb-1">
-              DATE FROM
-            </label>
-            <input
-              type="date"
-              value={dateFrom}
-              onChange={(e) => setDateFrom(e.target.value)}
-              className="h-9 px-3 rounded-lg border border-zinc-200 bg-white text-xs font-mono text-zinc-800 shadow-sm focus:outline-none focus:ring-2 focus:ring-zinc-950"
-            />
-          </div>
-
-          <div>
-            <label className="block text-[10px] font-mono tracking-wider text-zinc-400 uppercase mb-1">
-              DATE TO
-            </label>
-            <input
-              type="date"
-              value={dateTo}
-              onChange={(e) => setDateTo(e.target.value)}
-              className="h-9 px-3 rounded-lg border border-zinc-200 bg-white text-xs font-mono text-zinc-800 shadow-sm focus:outline-none focus:ring-2 focus:ring-zinc-950"
-            />
-          </div>
-
-          <div className="flex items-center gap-1.5 pt-4">
+      {/* Status tabs */}
+      <div className="flex flex-wrap items-center gap-1 bg-zinc-100/80 p-1 rounded-xl border border-zinc-200 w-fit max-w-full overflow-x-auto">
+        {STATUS_TABS.map((tab) => {
+          const tabKey = tab.toUpperCase();
+          const count = tabKey === "ALL" ? baseFilteredItems.length : countStatus(baseFilteredItems, tabKey);
+          return (
             <button
-              onClick={handleApplyDate}
-              className="h-9 px-4 rounded-lg bg-zinc-950 text-white text-xs font-medium hover:bg-zinc-800 shadow-sm transition-all"
+              key={tab}
+              type="button"
+              onClick={() => setActiveTab(tab)}
+              className={`px-4 py-1.5 rounded-lg text-xs font-medium transition-all whitespace-nowrap ${
+                activeTab === tab ? "bg-zinc-950 text-white shadow-sm" : "text-zinc-600 hover:text-zinc-950 hover:bg-zinc-200/60"
+              }`}
             >
-              Apply
+              {tab} ({count})
             </button>
-            {(dateFrom || dateTo || appliedDateRange.from || appliedDateRange.to) && (
-              <button
-                onClick={handleClearDate}
-                className="h-9 w-9 inline-flex items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-500 hover:text-zinc-900 shadow-sm transition-all"
-                title="Clear Dates"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            )}
-          </div>
-        </div>
+          );
+        })}
       </div>
 
+      {/* Summary */}
+      {!isLoading && filteredItems.length > 0 && (
+        <div className="bg-white border border-zinc-200 rounded-xl shadow-sm grid grid-cols-2 lg:grid-cols-5 divide-x divide-zinc-100">
+          <Stat label="Requests in view" value={fmt(filteredItems.length)} />
+          <Stat label="Awaiting approval" value={fmt(countStatus(filteredItems, "PENDING"))} tone="text-amber-700" />
+          <Stat label="Approved, to dispatch" value={fmt(countStatus(filteredItems, "APPROVED"))} tone="text-sky-700" />
+          <Stat label="Dispatched" value={fmt(countStatus(filteredItems, "DISPATCHED") + countStatus(filteredItems, "COMPLETED"))} tone="text-indigo-700" />
+          <Stat label="Total requested qty" value={fmt(allQty)} sub={totalUnit || "mixed units"} />
+        </div>
+      )}
+
+      {selectedCount > 0 && (
+        <div className="flex items-center justify-between rounded-lg border border-blue-200 bg-blue-50 px-4 py-2 text-xs text-blue-900">
+          <span><strong>{selectedCount}</strong> selected</span>
+          <button type="button" onClick={() => setSelected({})} className="font-semibold hover:underline">Clear selection</button>
+        </div>
+      )}
+
+      {/* Table */}
       <div className="rounded-xl border border-zinc-200 bg-white overflow-hidden shadow-sm">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs whitespace-nowrap">
-            <thead>
-              <tr className="border-b border-zinc-200 bg-zinc-50/50 text-[11px] font-mono tracking-wider text-zinc-500 uppercase">
-                <th className="px-4 py-3.5 w-10">
-                  <input
-                    type="checkbox"
-                    checked={allSelected}
-                    onChange={toggleSelectAll}
-                    className="rounded border-zinc-300 text-zinc-950 focus:ring-zinc-950"
-                  />
+          <table className="w-full text-left text-xs">
+            <thead className="bg-zinc-50 border-b border-zinc-200">
+              <tr className="border-b border-zinc-200">
+                <th className="w-10" />
+                <th colSpan={3} className="px-3 py-2 text-center text-xs font-bold text-zinc-800">Dispatch</th>
+                <th colSpan={2} className={`px-3 py-2 text-center text-xs font-bold text-zinc-800 ${BORDER}`}>Customer and products</th>
+                <th className={`px-3 py-2 text-center text-xs font-bold text-amber-700 ${BORDER}`}>Quantity</th>
+                <th colSpan={4} className={`px-3 py-2 text-center text-xs font-bold text-zinc-800 ${BORDER}`}>Timeline</th>
+                <th className={`px-3 py-2 text-center text-xs font-bold text-zinc-800 ${BORDER}`}>Status</th>
+                <th className={`w-16 ${BORDER}`} />
+              </tr>
+              <tr className="text-[11px] font-semibold text-zinc-500 whitespace-nowrap">
+                <th className="px-4 py-2.5">
+                  <input type="checkbox" checked={pageAllSelected} onChange={togglePage} aria-label="Select all on this page" className="rounded border-zinc-300 text-zinc-950 focus:ring-zinc-950" />
                 </th>
-                <th className="px-4 py-3.5">DISPATCH ID</th>
-                <th className="px-4 py-3.5">DISPATCH INV ID</th>
-                <th className="px-4 py-3.5">BILLING INVOICE #</th>
-                <th className="px-4 py-3.5">CUSTOMER</th>
-                <th className="px-4 py-3.5">PRODUCT NAME & QTY</th>
-                <th className="px-4 py-3.5">IN DATE</th>
-                <th className="px-4 py-3.5">REQUESTED DATE</th>
-                <th className="px-4 py-3.5">EXPECTED DISPATCH</th>
-                <th className="px-4 py-3.5">DISPATCH DATE</th>
-                <th className="px-4 py-3.5">STATUS</th>
-                <th className="px-4 py-3.5 text-right">VIEW</th>
+                <th className="px-3 py-2.5">Dispatch ID</th>
+                <th className="px-3 py-2.5">Dispatch inv.</th>
+                <th className="px-3 py-2.5">Billing inv.</th>
+                <th className={`px-3 py-2.5 ${BORDER}`}>Customer</th>
+                <th className="px-3 py-2.5">Products</th>
+                <th className={`px-3 py-2.5 text-right ${BORDER}`}>Requested</th>
+                <th className={`px-3 py-2.5 ${BORDER}`}>In date</th>
+                <th className="px-3 py-2.5">Requested</th>
+                <th className="px-3 py-2.5">Expected</th>
+                <th className="px-3 py-2.5">Dispatched</th>
+                <th className={`px-3 py-2.5 ${BORDER}`}>Status</th>
+                <th className={`px-3 py-2.5 text-right ${BORDER}`}>View</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-100">
               {isLoading ? (
-                <tr>
-                  <td colSpan="12" className="px-4 py-12 text-center text-zinc-400">
-                    Loading dispatch requests...
-                  </td>
-                </tr>
+                <tr><td colSpan={13} className="px-4 py-12 text-center text-zinc-400">Loading dispatch requests...</td></tr>
               ) : filteredItems.length === 0 ? (
-                <tr>
-                  <td colSpan="12" className="px-4 py-12 text-center text-zinc-400">
-                    No dispatch requests found.
-                  </td>
-                </tr>
+                <tr><td colSpan={13} className="px-4 py-12 text-center text-zinc-400">No dispatch requests found.</td></tr>
               ) : (
-                filteredItems.map((d) => {
+                pagedItems.map((d) => {
                   const cust = customers.find((c) => c.id === d.customerId);
                   const custName = d.customer?.businessName || cust?.businessName || d.customerName || "Customer";
-                  const mergedProductDisplay = Array.isArray(d.items) && d.items.length > 0
-                    ? d.items
-                        .map((i) => {
-                          const qty = i.requestedQuantity || i.requested_quantity || 0;
-                          const unit = i.unit || i.inventory?.unit || "CTN";
-                          return `${i.productName || i.product_name || "Item"} (${qty} ${unit})`;
-                        })
-                        .join(", ")
-                    : "—";
                   const dispatchInvNo = d.dispatchInvoiceNumber || d.dispatchInvNo || null;
                   const isDispatched = String(d.status).toUpperCase() === "DISPATCHED";
-                  const billingInv = isDispatched
-                    ? (d.invoice?.invoiceNumber || d.invoiceNumber || d.customerInvoiceNumber)
-                    : null;
+                  const billingInv = isDispatched ? d.invoice?.invoiceNumber || d.invoiceNumber || d.customerInvoiceNumber : null;
                   const stockInDate = d.inDate || d.items?.[0]?.inDate || d.items?.[0]?.inventory?.inDate || null;
+                  const items = Array.isArray(d.items) ? d.items : [];
+                  const unit = dispatchUnit(d);
 
                   return (
                     <tr key={d.id} className="hover:bg-zinc-50/80 transition-colors">
-                      <td className="px-4 py-3.5">
+                      <td className="px-4 py-3 align-top">
                         <input
                           type="checkbox"
                           checked={!!selected[d.id]}
@@ -390,68 +552,48 @@ export function DispatchList() {
                           className="rounded border-zinc-300 text-zinc-950 focus:ring-zinc-950"
                         />
                       </td>
-                      <td className="px-4 py-3.5 font-mono font-bold text-zinc-900">
-                        {d.businessId || d.dispatchId || (d.id ? `DSP-${d.id.slice(0, 6)}` : "—")}
-                      </td>
-                      <td className="px-4 py-3.5">
+                      <td className="px-3 py-3 font-mono font-bold text-zinc-900 whitespace-nowrap align-top">{dispatchRef(d)}</td>
+                      <td className="px-3 py-3 whitespace-nowrap align-top">
                         {dispatchInvNo ? (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-mono font-semibold bg-indigo-50 text-indigo-800 border border-indigo-200">
-                            {dispatchInvNo}
-                          </span>
-                        ) : (
-                          <span className="text-zinc-400 text-xs">—</span>
-                        )}
+                          <span className="inline-flex px-2 py-0.5 rounded text-[11px] font-mono font-semibold bg-indigo-50 text-indigo-800 border border-indigo-200">{dispatchInvNo}</span>
+                        ) : <span className="text-zinc-400">—</span>}
                       </td>
-                      <td className="px-4 py-3.5">
+                      <td className="px-3 py-3 whitespace-nowrap align-top">
                         {billingInv ? (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-mono font-semibold bg-emerald-50 text-emerald-800 border border-emerald-300 ring-1 ring-emerald-400/20">
-                            {billingInv}
-                          </span>
-                        ) : (
-                          <span className="text-zinc-400 text-xs">—</span>
+                          <span className="inline-flex px-2 py-0.5 rounded text-[11px] font-mono font-semibold bg-emerald-50 text-emerald-800 border border-emerald-300">{billingInv}</span>
+                        ) : <span className="text-zinc-400">—</span>}
+                      </td>
+                      <td className={`px-3 py-3 font-medium text-zinc-900 whitespace-nowrap align-top ${BORDER}`}>{custName}</td>
+                      <td className="px-3 py-3 align-top min-w-[220px]">
+                        {items.length === 0 ? "—" : (
+                          <div className="space-y-1.5">
+                            {items.map((i, idx) => {
+                              const ref = i.inventory?.businessId || i.stockBusinessId || i.batchNumber;
+                              return (
+                                <div key={idx} className="flex items-center gap-2">
+                                  <span className="font-medium text-zinc-900">
+                                    {i.productName || i.product_name || "Item"}{" "}
+                                    <span className="text-zinc-500 font-mono">({fmt(itemQty(i))} {itemUnit(i)})</span>
+                                  </span>
+                                  {ref && (
+                                    <span className="inline-flex px-1.5 py-0.5 rounded text-[10px] font-mono font-medium bg-zinc-100 text-zinc-700 border border-zinc-200">{ref}</span>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
                         )}
                       </td>
-                      <td className="px-4 py-3.5 font-medium text-zinc-900">
-                        {custName}
+                      <td className={`px-3 py-3 text-right font-mono font-semibold text-amber-700 whitespace-nowrap align-top ${BORDER}`}>
+                        {fmt(dispatchQty(d))} <span className="text-zinc-400 font-normal text-[11px]">{unit}</span>
                       </td>
-                      <td className="px-4 py-3.5">
-                        <div className="font-medium text-zinc-900">
-                          {mergedProductDisplay}
-                        </div>
-                        <div className="flex gap-1.5 mt-1 flex-wrap">
-                          {Array.isArray(d.items) && d.items.map((it, idx) => {
-                            const ref = it.inventory?.businessId || it.stockBusinessId || it.batchNumber;
-                            return ref ? (
-                              <span
-                                key={idx}
-                                className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-mono font-medium bg-zinc-100 text-zinc-700 border border-zinc-200"
-                              >
-                                {ref}
-                              </span>
-                            ) : null;
-                          })}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3.5 font-mono text-zinc-600">
-                        {formatDate(stockInDate)}
-                      </td>
-                      <td className="px-4 py-3.5 font-mono text-zinc-600">
-                        {formatDate(d.requestedAt || d.createdAt)}
-                      </td>
-                      <td className="px-4 py-3.5 font-mono text-zinc-600">
-                        {formatDate(d.requestedDispatchDate || d.expectedDispatchDate)}
-                      </td>
-                      <td className="px-4 py-3.5 font-mono text-zinc-600">
-                        {formatDate(d.dispatchDate || d.dispatchedAt || d.completedAt)}
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <StatusBadge status={d.status} />
-                      </td>
-                      <td className="px-4 py-3.5 text-right">
-                        <Link
-                          to={"/warehouse/dispatch/" + d.id}
-                          className="inline-flex items-center justify-center rounded-lg bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-zinc-800"
-                        >
+                      <td className={`px-3 py-3 font-mono text-zinc-600 whitespace-nowrap align-top ${BORDER}`}>{formatDate(stockInDate)}</td>
+                      <td className="px-3 py-3 font-mono text-zinc-600 whitespace-nowrap align-top">{formatDate(d.requestedAt || d.createdAt)}</td>
+                      <td className="px-3 py-3 font-mono text-zinc-600 whitespace-nowrap align-top">{formatDate(d.requestedDispatchDate || d.expectedDispatchDate)}</td>
+                      <td className="px-3 py-3 font-mono font-semibold text-zinc-800 whitespace-nowrap align-top">{formatDate(d.dispatchDate || d.dispatchedAt || d.completedAt)}</td>
+                      <td className={`px-3 py-3 whitespace-nowrap align-top ${BORDER}`}><StatusBadge status={d.status} /></td>
+                      <td className={`px-3 py-3 text-right align-top ${BORDER}`}>
+                        <Link to={"/warehouse/dispatch/" + d.id} className="inline-flex items-center justify-center rounded-lg bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-zinc-800">
                           View
                         </Link>
                       </td>
@@ -460,50 +602,67 @@ export function DispatchList() {
                 })
               )}
             </tbody>
+            {filteredItems.length > 0 && (
+              <tfoot className="border-t-2 border-zinc-300 text-xs font-bold">
+                {paged && qtyTotalRow(`Page total (${pagedItems.length})`, pageQty, "bg-zinc-50 border-b border-zinc-200")}
+                {qtyTotalRow(paged ? `Grand total (${filteredItems.length})` : `Total (${filteredItems.length})`, allQty, "bg-zinc-100")}
+              </tfoot>
+            )}
           </table>
         </div>
+
+        {filteredItems.length > 0 && (
+          <Pagination
+            page={safePage}
+            pageCount={pageCount}
+            total={filteredItems.length}
+            pageSize={pageSize}
+            shown={pagedItems.length}
+            onPage={setPage}
+            onPageSize={setPageSize}
+          />
+        )}
       </div>
     </div>
   );
 }
 
+/* ========================== dispatch detail ========================== */
+
 export function DispatchDetail() {
   const [completeModalOpen, setCompleteModalOpen] = useState(false);
+  const [rejectModalOpen, setRejectModalOpen] = useState(false);
+  const [rejectReason, setRejectReason] = useState("");
   const { id } = useParams();
   const queryClient = useQueryClient();
+
+  const refresh = () => {
+    queryClient.invalidateQueries({ queryKey: ["dispatch-detail", id] });
+    queryClient.invalidateQueries({ queryKey: ["dispatch-requests"] });
+  };
 
   const approveMutation = useMutation({
     mutationFn: () => API.post(`/dispatch-requests/${id}/approve`, {}),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["dispatch-detail", id] });
-      queryClient.invalidateQueries({ queryKey: ["dispatch-requests"] });
+      refresh();
+      toast.success("Dispatch request approved");
     },
-    onError: (err) => alert(err?.response?.data?.message || "Failed to approve dispatch request"),
+    onError: (err) => toast.error(err?.response?.data?.message || "Failed to approve dispatch request"),
   });
 
   const rejectMutation = useMutation({
     mutationFn: (rejectionReason) => API.post(`/dispatch-requests/${id}/reject`, { rejectionReason }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["dispatch-detail", id] });
-      queryClient.invalidateQueries({ queryKey: ["dispatch-requests"] });
+      refresh();
+      toast.success("Dispatch request rejected");
     },
-    onError: (err) => alert(err?.response?.data?.message || "Failed to reject dispatch request"),
+    onError: (err) => toast.error(err?.response?.data?.message || "Failed to reject dispatch request"),
   });
-
-  const [rejectModalOpen, setRejectModalOpen] = useState(false);
-  const [rejectReason, setRejectReason] = useState("");
-
-  const handleOpenReject = () => {
-    setRejectReason("");
-    setRejectModalOpen(true);
-  };
 
   const handleConfirmReject = (e) => {
     e?.preventDefault?.();
     if (!rejectReason.trim()) return;
-    rejectMutation.mutate(rejectReason.trim(), {
-      onSuccess: () => setRejectModalOpen(false),
-    });
+    rejectMutation.mutate(rejectReason.trim(), { onSuccess: () => setRejectModalOpen(false) });
   };
 
   const { data: d, isLoading } = useQuery({
@@ -516,43 +675,41 @@ export function DispatchDetail() {
   const customerEmail = d?.customer?.email || d?.customerEmail || "—";
   const customerPhone = d?.customer?.phone || d?.customerPhone || "—";
   const dispatchLocation = d?.dispatchLocation || d?.location || "—";
-  const inventoryRef = items
-    .map((i) => i.inventory?.businessId || i.stockBusinessId || (i.batchNumber ? `BATCH-${i.batchNumber}` : null))
-    .filter(Boolean)
-    .join(", ") || "—";
+  const inventoryRef =
+    items
+      .map((i) => i.inventory?.businessId || i.stockBusinessId || (i.batchNumber ? `BATCH-${i.batchNumber}` : null))
+      .filter(Boolean)
+      .join(", ") || "—";
   const dispatchId = d?.businessId || d?.dispatchId || `DSP-${String(d?.id || "").padStart(6, "0")}`;
   const dispatchInvNo = d?.dispatchInvoiceNumber || d?.dispatchInvoiceNo || "—";
   const invoiceNo = d?.invoiceNumber || d?.invoice?.invoiceNumber || d?.invoiceNo;
   const invoiceStatus = (d?.invoiceStatus || d?.invoice?.status || "UNPAID").toUpperCase();
   const stockInDate = d?.inDate || items[0]?.inDate || items[0]?.inventory?.inDate || null;
   const dispatchedDate = d?.dispatchDate || d?.completedAt || d?.actualDispatchDate || (d?.status === "DISPATCHED" ? d?.updatedAt : null);
+  const totalQty = items.reduce((s, i) => s + itemQty(i), 0);
+  const unitSet = new Set(items.map(itemUnit));
+  const totalUnit = unitSet.size === 1 ? Array.from(unitSet)[0] : "";
 
-  if (isLoading) {
-    return <div className="p-8 text-zinc-500 text-xs font-medium">Loading dispatch details...</div>;
-  }
+  if (isLoading) return <div className="p-8 text-zinc-500 text-xs font-medium">Loading dispatch details...</div>;
+  if (!d) return <div className="p-8 text-center text-zinc-500 text-xs">Dispatch request not found.</div>;
 
-  if (!d) {
-    return (
-      <div className="p-8 text-center text-zinc-500 text-xs">
-        Dispatch request not found.
-      </div>
-    );
-  }
+  const timeline = [
+    { label: "Stock in", date: stockInDate },
+    { label: "Requested", date: d.requestedDate || d.requestedAt || d.createdAt },
+    { label: "Expected dispatch", date: d.requestedDispatchDate || d.expectedDispatchDate, expected: true },
+    { label: "Approved", date: d.approvedDate || d.approvedAt },
+    { label: "Dispatched", date: dispatchedDate },
+  ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5 pb-12">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <Link
-            to="/warehouse/dispatch"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-500 hover:text-zinc-900 transition-colors"
-          >
+          <Link to="/warehouse/dispatch" className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-500 hover:text-zinc-900 transition-colors">
             <ArrowLeft className="w-3.5 h-3.5" /> Back to dispatches
           </Link>
           <div className="flex items-center gap-2.5 mt-2">
-            <h1 className="text-2xl font-bold text-zinc-900 tracking-tight">
-              {dispatchId}
-            </h1>
+            <h1 className="text-2xl font-bold text-zinc-900 tracking-tight">{dispatchId}</h1>
             <StatusBadge status={d.status} />
           </div>
           <p className="text-xs text-zinc-500 mt-0.5">
@@ -563,272 +720,198 @@ export function DispatchDetail() {
         <div className="flex items-center gap-2">
           {d.status === "PENDING" && (
             <>
-              <button
+              <Button
                 type="button"
-                onClick={handleOpenReject}
+                variant="outline"
+                onClick={() => {
+                  setRejectReason("");
+                  setRejectModalOpen(true);
+                }}
                 disabled={rejectMutation.isPending}
-                className="px-3 py-2 text-xs font-semibold text-rose-600 bg-rose-50 border border-rose-200 rounded-lg hover:bg-rose-100 transition disabled:opacity-50"
+                className="h-9 px-4 text-xs font-semibold text-rose-600 border-rose-200 bg-rose-50 hover:bg-rose-100"
               >
-                {rejectMutation.isPending ? "Rejecting..." : "Reject"}
-              </button>
-              <button
-                type="button"
-                onClick={() => approveMutation.mutate()}
-                disabled={approveMutation.isPending}
-                className="px-4 py-2 text-xs font-semibold text-white bg-zinc-900 rounded-lg hover:bg-zinc-800 transition disabled:opacity-50 shadow-sm"
-              >
-                {approveMutation.isPending ? "Approving..." : "Approve Request"}
-              </button>
+                Reject
+              </Button>
+              <Button type="button" onClick={() => approveMutation.mutate()} disabled={approveMutation.isPending} className="h-9 px-4 text-xs font-semibold bg-zinc-900 text-white hover:bg-zinc-800 gap-1.5">
+                {approveMutation.isPending && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                Approve request
+              </Button>
             </>
           )}
-
           {d.status === "APPROVED" && (
-            <button
-              type="button"
-              onClick={() => setCompleteModalOpen(true)}
-              className="px-4 py-2 text-xs font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 transition shadow-sm"
-            >
-              Dispatch & Generate Invoice
-            </button>
+            <Button type="button" onClick={() => setCompleteModalOpen(true)} className="h-9 px-4 text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700 gap-1.5">
+              <Truck className="w-4 h-4" />
+              Dispatch and generate invoice
+            </Button>
           )}
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-        <div className="lg:col-span-2 space-y-6">
-          <div className="bg-white border border-zinc-200 rounded-xl p-5 shadow-sm">
-            <h2 className="text-[11px] font-mono tracking-wider text-zinc-400 uppercase font-semibold mb-3">
-              CUSTOMER & DISPATCH INFO
-            </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+      <div className="bg-white border border-zinc-200 rounded-xl shadow-sm grid grid-cols-2 lg:grid-cols-4 divide-x divide-zinc-100">
+        <Stat label="Items requested" value={fmt(items.length)} />
+        <Stat label="Total quantity" value={fmt(totalQty)} sub={totalUnit || "mixed units"} />
+        <Stat label="Payment status" value={invoiceStatus} tone={invoiceStatus === "PAID" ? "text-emerald-700" : "text-amber-700"} />
+        <Stat label="Billing invoice" value={invoiceNo || "—"} />
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
+        <div className="lg:col-span-2 space-y-5">
+          <Card title="Customer and dispatch info">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4 p-5 text-xs">
               <div>
-                <span className="text-zinc-400 block mb-0.5">Customer Name</span>
+                <span className="text-zinc-500 block mb-0.5">Customer name</span>
                 <span className="font-semibold text-zinc-900">{customerName}</span>
               </div>
               <div>
-                <span className="text-zinc-400 block mb-0.5">Contact</span>
-                <span className="font-medium text-zinc-700">{customerPhone} • {customerEmail}</span>
+                <span className="text-zinc-500 block mb-0.5">Contact</span>
+                <span className="font-medium text-zinc-700">{customerPhone} · {customerEmail}</span>
               </div>
               <div className="sm:col-span-2">
-                <span className="text-zinc-400 block mb-0.5">Dispatch Location</span>
+                <span className="text-zinc-500 block mb-0.5">Dispatch location</span>
                 <span className="font-medium text-zinc-700">{dispatchLocation}</span>
               </div>
               {d?.notes && (
-                <div className="sm:col-span-2 pt-2 border-t border-zinc-100">
-                  <span className="text-zinc-400 block mb-0.5 font-mono text-[10px] uppercase">Notes / Instructions</span>
+                <div className="sm:col-span-2 pt-3 border-t border-zinc-100">
+                  <span className="text-zinc-500 block mb-0.5">Notes and instructions</span>
                   <p className="font-medium text-zinc-700 italic">{d.notes}</p>
                 </div>
               )}
             </div>
-          </div>
+          </Card>
 
-          <div className="bg-white border border-zinc-200 rounded-xl p-5 shadow-sm space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="text-[11px] font-mono tracking-wider text-zinc-400 uppercase font-semibold">
-                  DISPATCH ITEMS
-                </h2>
-                <p className="text-xs text-zinc-500 font-medium mt-0.5">
-                  {items.length} {items.length === 1 ? "item" : "items"} requested
-                </p>
-              </div>
-            </div>
-
-            <div className="overflow-x-auto border-t border-zinc-100 pt-2">
+          <Card title="Dispatch items" subtitle={`${items.length} ${items.length === 1 ? "item" : "items"} requested`}>
+            <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
-                  <tr className="text-[11px] font-mono text-zinc-400 uppercase border-b border-zinc-100">
-                    <th className="pb-3 font-semibold">#</th>
-                    <th className="pb-3 font-semibold">PRODUCT NAME</th>
-                    <th className="pb-3 font-semibold">BATCH / LOT #</th>
-                    <th className="pb-3 font-semibold">IN DATE</th>
-                    <th className="pb-3 font-semibold">UNIT</th>
-                    <th className="pb-3 font-semibold text-right">REQUESTED QTY</th>
+                  <tr className="text-[11px] font-semibold text-zinc-500 border-b border-zinc-100 bg-white">
+                    <th className="px-5 py-2.5 w-10">#</th>
+                    <th className="px-3 py-2.5">Product</th>
+                    <th className="px-3 py-2.5">Batch / lot #</th>
+                    <th className="px-3 py-2.5">In date</th>
+                    <th className="px-3 py-2.5">Unit</th>
+                    <th className="px-5 py-2.5 text-right">Requested qty</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-zinc-50">
+                <tbody className="divide-y divide-zinc-100">
                   {items.length === 0 ? (
-                    <tr>
-                      <td colSpan="6" className="py-6 text-center text-zinc-400">
-                        No items found in this dispatch request.
-                      </td>
-                    </tr>
+                    <tr><td colSpan={6} className="py-8 text-center text-zinc-400">No items found in this dispatch request.</td></tr>
                   ) : (
                     items.map((it, idx) => {
-                      const unit = it.unit || it.inventory?.unit || "CTN";
-                      const qty = it.requestedQuantity || it.quantity || it.qty || 0;
+                      const unit = itemUnit(it);
                       return (
-                        <tr key={idx} className="hover:bg-zinc-50/50">
-                          <td className="py-3 text-zinc-400 font-mono text-[11px]">{idx + 1}</td>
-                          <td className="py-3 font-semibold text-zinc-900">
-                            {it.productName || it.product?.name || it.name || "—"}
+                        <tr key={idx} className="hover:bg-zinc-50/60">
+                          <td className="px-5 py-3 text-zinc-400 font-mono text-[11px]">{idx + 1}</td>
+                          <td className="px-3 py-3 font-semibold text-zinc-900">{it.productName || it.product?.name || it.name || "—"}</td>
+                          <td className="px-3 py-3 font-mono text-zinc-600">{it.batchNumber || it.batch?.batchNumber || it.batchNo || "—"}</td>
+                          <td className="px-3 py-3 font-mono text-zinc-600">{formatDate(it.inDate || it.inventory?.inDate)}</td>
+                          <td className="px-3 py-3">
+                            <span className="inline-flex px-2 py-0.5 rounded text-[11px] font-mono font-semibold bg-zinc-100 text-zinc-700 border border-zinc-200">{unit}</span>
                           </td>
-                          <td className="py-3 font-mono text-zinc-600">
-                            {it.batchNumber || it.batch?.batchNumber || it.batchNo || "—"}
-                          </td>
-                          <td className="py-3 font-mono text-zinc-600">
-                            {formatDate(it.inDate || it.inventory?.inDate)}
-                          </td>
-                          <td className="py-3">
-                            <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-mono font-semibold bg-zinc-100 text-zinc-700 border border-zinc-200">
-                              {unit}
-                            </span>
-                          </td>
-                          <td className="py-3 font-semibold text-zinc-900 text-right font-mono">
-                            {qty} <span className="text-zinc-400 font-normal text-[11px]">{unit}</span>
+                          <td className="px-5 py-3 font-semibold text-zinc-900 text-right font-mono">
+                            {fmt(itemQty(it))} <span className="text-zinc-400 font-normal text-[11px]">{unit}</span>
                           </td>
                         </tr>
                       );
                     })
                   )}
                 </tbody>
+                {items.length > 0 && (
+                  <tfoot>
+                    <tr className="bg-zinc-100 border-t-2 border-zinc-300 font-bold text-xs">
+                      <td colSpan={5} className="px-5 py-2.5 text-zinc-900">Total ({items.length})</td>
+                      <td className="px-5 py-2.5 text-right font-mono">{fmt(totalQty)} {totalUnit}</td>
+                    </tr>
+                  </tfoot>
+                )}
               </table>
             </div>
-          </div>
+          </Card>
         </div>
 
-        <div className="space-y-6">
-          <div className="bg-white border border-zinc-200 rounded-xl p-5 shadow-sm space-y-4">
-            <h2 className="text-[11px] font-mono tracking-wider text-zinc-400 uppercase font-semibold">
-              BILLING & INVOICE
-            </h2>
-            <div className="space-y-3 text-xs">
-              <div className="flex items-center justify-between pb-2 border-b border-zinc-100">
-                <span className="text-zinc-500">Dispatch Inv ID</span>
-                <span className="font-mono font-bold text-indigo-700">{dispatchInvNo}</span>
-              </div>
-              <div className="flex items-center justify-between pb-2 border-b border-zinc-100">
-                <span className="text-zinc-500">Billing Invoice #</span>
-                <span className="font-mono font-bold text-zinc-900">{invoiceNo || "—"}</span>
-              </div>
-              <div className="flex items-center justify-between pb-2 border-b border-zinc-100">
-                <span className="text-zinc-500">Payment Status</span>
-                <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold tracking-wider uppercase border ${
-                  invoiceStatus === "PAID"
-                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                    : "bg-amber-50 text-amber-700 border-amber-200"
-                }`}>
-                  {invoiceStatus}
-                </span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-zinc-500">Inventory Ref</span>
-                <span className="font-mono font-semibold text-zinc-900 bg-zinc-100 px-2 py-0.5 rounded text-xs">{inventoryRef}</span>
-              </div>
-            </div>
-          </div>
+        <div className="space-y-5">
+          <Card title="Billing and invoice">
+            <InfoRow label="Dispatch inv. ID"><span className="font-mono font-bold text-indigo-700">{dispatchInvNo}</span></InfoRow>
+            <InfoRow label="Billing invoice #"><span className="font-mono font-bold">{invoiceNo || "—"}</span></InfoRow>
+            <InfoRow label="Payment status">
+              <span className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold tracking-wider border ${
+                invoiceStatus === "PAID" ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-amber-50 text-amber-700 border-amber-200"
+              }`}>{invoiceStatus}</span>
+            </InfoRow>
+            <InfoRow label="Inventory ref"><span className="font-mono bg-zinc-100 px-2 py-0.5 rounded">{inventoryRef}</span></InfoRow>
+          </Card>
 
-          <div className="bg-white border border-zinc-200 rounded-xl p-5 shadow-sm space-y-3">
-            <h2 className="text-[11px] font-mono tracking-wider text-zinc-400 uppercase font-semibold">
-              DISPATCH TIMELINE
-            </h2>
-            <div className="space-y-2.5 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="text-zinc-500">Stock In Date</span>
-                <span className="font-medium text-zinc-900">{formatDate(stockInDate)}</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-zinc-500">Requested Date</span>
-                <span className="font-medium text-zinc-900">{formatDate(d.requestedDate || d.createdAt)}</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-zinc-500">Expected Dispatch</span>
-                <span className="font-medium text-zinc-900">{formatDate(d.requestedDispatchDate || d.expectedDispatchDate)}</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-zinc-500">Approved Date</span>
-                <span className="font-medium text-zinc-900">{formatDate(d.approvedDate || d.approvedAt)}</span>
-              </div>
-              <div className="flex items-center justify-between border-t border-zinc-100 pt-2 font-semibold">
-                <span className="text-zinc-500 font-medium">Dispatched Date</span>
-                <span className="font-semibold text-zinc-900">{formatDate(dispatchedDate)}</span>
-              </div>
-            </div>
-          </div>
+          <Card title="Dispatch timeline">
+            <ol className="p-5 space-y-4">
+              {timeline.map((t, i) => (
+                <li key={t.label} className="flex items-start gap-3">
+                  <div className="flex flex-col items-center">
+                    <span className={`mt-0.5 w-3 h-3 rounded-full border-2 ${t.date ? "bg-emerald-500 border-emerald-500" : "bg-white border-zinc-300"}`} />
+                    {i < timeline.length - 1 && <span className="w-px flex-1 min-h-[18px] bg-zinc-200 mt-1" />}
+                  </div>
+                  <div className="flex-1 flex items-center justify-between gap-3 text-xs -mt-0.5">
+                    <span className={t.date ? "text-zinc-800 font-medium" : "text-zinc-400"}>{t.label}</span>
+                    <span className={`font-mono ${t.date ? "text-zinc-900 font-semibold" : "text-zinc-400"}`}>{formatDate(t.date)}</span>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </Card>
         </div>
       </div>
 
-      {rejectModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-zinc-950/60 backdrop-blur-sm">
-          <div className="w-full max-w-md bg-white rounded-2xl border border-zinc-200 shadow-2xl overflow-hidden p-6 space-y-4">
-            <div className="flex items-start justify-between">
-              <div>
-                <h3 className="text-base font-semibold text-zinc-900">Reject Dispatch Request</h3>
-                <p className="text-xs text-zinc-500 mt-1">Please specify a reason for rejecting this request.</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setRejectModalOpen(false)}
-                className="text-zinc-400 hover:text-zinc-600 p-1 rounded-lg hover:bg-zinc-100 transition"
-              >
-                ✕
-              </button>
-            </div>
-
-            <form onSubmit={handleConfirmReject} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-zinc-700 mb-1.5">
-                  Rejection Reason <span className="text-rose-500">*</span>
-                </label>
-                <textarea
-                  rows={3}
-                  required
-                  placeholder="e.g. Insufficient stock, damaged items, incorrect batch..."
-                  value={rejectReason}
-                  onChange={(e) => setRejectReason(e.target.value)}
-                  className="w-full text-xs rounded-lg border border-zinc-200 p-2.5 focus:border-rose-500 focus:ring-1 focus:ring-rose-500 outline-none transition resize-none"
-                  autoFocus
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-zinc-100">
-                <button
-                  type="button"
-                  onClick={() => setRejectModalOpen(false)}
-                  disabled={rejectMutation.isPending}
-                  className="px-3.5 py-2 text-xs font-medium text-zinc-600 hover:bg-zinc-100 rounded-lg transition disabled:opacity-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={rejectMutation.isPending || !rejectReason.trim()}
-                  className="px-4 py-2 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-lg transition disabled:opacity-50 shadow-sm"
-                >
-                  {rejectMutation.isPending ? "Rejecting..." : "Confirm Rejection"}
-                </button>
-              </div>
-            </form>
-          </div>
+      {/* Reject */}
+      <ModalShell
+        open={rejectModalOpen}
+        onOpenChange={setRejectModalOpen}
+        icon={XCircle}
+        tone="rose"
+        title="Reject dispatch request"
+        subtitle={`Tell ${customerName} why ${dispatchId} cannot be dispatched.`}
+        footer={
+          <>
+            <Button type="button" variant="outline" className="h-9 px-4 text-xs" onClick={() => setRejectModalOpen(false)} disabled={rejectMutation.isPending}>Cancel</Button>
+            <Button type="button" onClick={handleConfirmReject} disabled={rejectMutation.isPending || !rejectReason.trim()} className="h-9 px-4 text-xs font-semibold bg-rose-600 text-white hover:bg-rose-700 gap-1.5">
+              {rejectMutation.isPending && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              Confirm rejection
+            </Button>
+          </>
+        }
+      >
+        <div>
+          <label className={LABEL}>Rejection reason <span className="text-rose-500">*</span></label>
+          <textarea
+            rows={4}
+            placeholder="e.g. Insufficient stock, damaged items, incorrect batch…"
+            value={rejectReason}
+            onChange={(e) => setRejectReason(e.target.value)}
+            className="w-full text-sm rounded-lg border border-zinc-200 bg-white p-3 focus:border-rose-500 focus:ring-1 focus:ring-rose-500 outline-none transition resize-none"
+            autoFocus
+          />
         </div>
-      )}
+      </ModalShell>
 
       <CompleteDispatchDialog
         open={completeModalOpen}
-        onOpenChange={setCompleteModalOpen}
         onClose={() => setCompleteModalOpen(false)}
         dispatchRequest={d}
         onCompleted={() => {
           setCompleteModalOpen(false);
-          queryClient.invalidateQueries({ queryKey: ["dispatch-detail", id] });
-          queryClient.invalidateQueries({ queryKey: ["dispatch-requests"] });
-        }}
-        onComplete={() => {
-          setCompleteModalOpen(false);
-          queryClient.invalidateQueries({ queryKey: ["dispatch-detail", id] });
-          queryClient.invalidateQueries({ queryKey: ["dispatch-requests"] });
+          refresh();
+          toast.success("Dispatch completed and invoice generated");
         }}
       />
     </div>
   );
 }
 
+/* ====================== dispatch and bill dialog ====================== */
+
 function CompleteDispatchDialog(props) {
   const { open, onClose, setOpen, dispatchRequest, onCompleted } = props;
   const handleClose = () => {
-    if (typeof onClose === 'function') onClose();
-    else if (typeof setOpen === 'function') setOpen(false);
-    else if (typeof props.onOpenChange === 'function') props.onOpenChange(false);
+    if (typeof onClose === "function") onClose();
+    else if (typeof setOpen === "function") setOpen(false);
+    else if (typeof props.onOpenChange === "function") props.onOpenChange(false);
   };
   const [gstPercentage, setGstPercentage] = useState(18);
   const [chargePresets, setChargePresets] = useState([]);
@@ -843,56 +926,28 @@ function CompleteDispatchDialog(props) {
       setGstPercentage(18);
       setSelectedPresets([]);
       setCustomCharges([]);
-      api.get('/charge-masters')
-        .then((res) => {
-          const items = res.data?.data || res.data || [];
-          setChargePresets(items);
-        })
+      API.get("/charge-masters")
+        .then((res) => setChargePresets(res.data?.data || res.data || []))
         .catch(() => setChargePresets([]));
     }
   }, [open]);
-
-  if (!open) return null;
 
   const togglePreset = (preset) => {
     const exists = selectedPresets.find((c) => c.chargeMasterId === preset.id);
     if (exists) {
       setSelectedPresets(selectedPresets.filter((c) => c.chargeMasterId !== preset.id));
     } else {
-      setSelectedPresets([
-        ...selectedPresets,
-        {
-          chargeMasterId: preset.id,
-          name: preset.name,
-          amount: preset.defaultAmount || 0,
-        },
-      ]);
+      setSelectedPresets([...selectedPresets, { chargeMasterId: preset.id, name: preset.name, amount: preset.defaultAmount || 0 }]);
     }
   };
 
-  const handlePresetAmountChange = (chargeMasterId, amount) => {
-    setSelectedPresets(
-      selectedPresets.map((c) =>
-        c.chargeMasterId === chargeMasterId ? { ...c, amount: Number(amount) || 0 } : c
-      )
-    );
-  };
+  const handlePresetAmountChange = (chargeMasterId, amount) =>
+    setSelectedPresets(selectedPresets.map((c) => (c.chargeMasterId === chargeMasterId ? { ...c, amount: Number(amount) || 0 } : c)));
 
-  const addCustomCharge = () => {
-    setCustomCharges([...customCharges, { id: Date.now(), name: '', amount: 0 }]);
-  };
-
-  const removeCustomCharge = (id) => {
-    setCustomCharges(customCharges.filter((c) => c.id !== id));
-  };
-
-  const updateCustomCharge = (id, field, value) => {
-    setCustomCharges(
-      customCharges.map((c) =>
-        c.id === id ? { ...c, [field]: field === 'amount' ? Number(value) || 0 : value } : c
-      )
-    );
-  };
+  const addCustomCharge = () => setCustomCharges([...customCharges, { id: Date.now(), name: "", amount: 0 }]);
+  const removeCustomCharge = (cid) => setCustomCharges(customCharges.filter((c) => c.id !== cid));
+  const updateCustomCharge = (cid, field, value) =>
+    setCustomCharges(customCharges.map((c) => (c.id === cid ? { ...c, [field]: field === "amount" ? Number(value) || 0 : value } : c)));
 
   const handleSubmit = async (e) => {
     e?.preventDefault?.();
@@ -900,31 +955,17 @@ function CompleteDispatchDialog(props) {
     setError(null);
     try {
       const additionalCharges = [
-        ...selectedPresets.map((c) => ({
-          chargeMasterId: c.chargeMasterId,
-          name: c.name,
-          amount: Number(c.amount) || 0,
-        })),
-        ...customCharges
-          .filter((c) => c.name.trim() !== '')
-          .map((c) => ({
-            name: c.name.trim(),
-            amount: Number(c.amount) || 0,
-          })),
+        ...selectedPresets.map((c) => ({ chargeMasterId: c.chargeMasterId, name: c.name, amount: Number(c.amount) || 0 })),
+        ...customCharges.filter((c) => c.name.trim() !== "").map((c) => ({ name: c.name.trim(), amount: Number(c.amount) || 0 })),
       ];
-
-      const payload = {
-        gstPercentage: Number(gstPercentage) || 0,
-        additionalCharges,
-      };
-
-      const res = await api.post(`/dispatch-requests/${dispatchRequest.id}/complete`, payload);
+      const payload = { gstPercentage: Number(gstPercentage) || 0, additionalCharges };
+      const res = await API.post(`/dispatch-requests/${dispatchRequest.id}/complete`, payload);
       const data = res.data?.data || res.data;
       if (typeof onCompleted === "function") onCompleted(data);
       if (typeof props.onComplete === "function") props.onComplete(data);
       handleClose();
     } catch (err) {
-      setError(err.response?.data?.message || err.message || 'Failed to complete dispatch');
+      setError(err.response?.data?.message || err.message || "Failed to complete dispatch");
     } finally {
       setSubmitting(false);
     }
@@ -935,152 +976,88 @@ function CompleteDispatchDialog(props) {
     customCharges.reduce((sum, c) => sum + (Number(c.amount) || 0), 0);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
-      <div className="w-full max-w-lg rounded-xl bg-white p-6 shadow-2xl border border-zinc-200 my-8">
-        <div className="flex items-center justify-between pb-3 border-b border-zinc-100">
+    <ModalShell
+      open={!!open}
+      onOpenChange={(o) => !o && handleClose()}
+      icon={Receipt}
+      tone="emerald"
+      title="Dispatch and bill"
+      subtitle={dispatchRequest?.businessId ? `Ref ${dispatchRequest.businessId}. Choose the tax and any extra charges for the invoice.` : "Choose the tax and any extra charges for the invoice."}
+      footer={
+        <>
+          <Button type="button" variant="outline" onClick={handleClose} disabled={submitting} className="h-9 px-4 text-xs">Cancel</Button>
+          <Button type="button" onClick={handleSubmit} disabled={submitting} className="h-9 px-4 text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700 gap-1.5">
+            {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+            {submitting ? "Processing..." : "Dispatch and bill"}
+          </Button>
+        </>
+      }
+    >
+      {error && (
+        <div className="rounded-lg bg-rose-50 p-3 text-xs text-rose-700 border border-rose-200 font-medium">{error}</div>
+      )}
+
+      <div className="rounded-xl border border-zinc-200 bg-white p-4">
+        <label className={LABEL}>GST percentage</label>
+        <div className="relative w-32">
+          <Input type="number" min="0" max="100" value={gstPercentage} onChange={(e) => setGstPercentage(e.target.value)} className="h-10 pr-8 text-sm font-mono bg-white" />
+          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-zinc-400">%</span>
+        </div>
+      </div>
+
+      <div className="rounded-xl border border-zinc-200 bg-white overflow-hidden">
+        <div className="flex items-center justify-between px-4 py-3 border-b border-zinc-100 bg-zinc-50">
           <div>
-            <h2 className="text-lg font-bold text-zinc-900">Dispatch & bill</h2>
-            {dispatchRequest?.businessId && (
-              <p className="text-xs text-zinc-500 font-mono mt-0.5">Ref: {dispatchRequest.businessId}</p>
-            )}
+            <div className="text-sm font-semibold text-zinc-900">Additional charges</div>
+            <div className="text-xs text-zinc-500">Tick a saved charge or add your own.</div>
           </div>
-          <button
-            type="button"
-            onClick={handleClose}
-            className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-600 transition"
-          >
-            ✕
-          </button>
+          <Button type="button" variant="outline" onClick={addCustomCharge} className="h-8 px-3 text-xs gap-1">
+            <Plus className="w-3.5 h-3.5" /> Add custom
+          </Button>
         </div>
 
-        {error && (
-          <div className="mt-3 rounded-lg bg-red-50 p-3 text-xs text-red-600 border border-red-200">
-            {error}
-          </div>
-        )}
+        <div className="divide-y divide-zinc-100">
+          {chargePresets.map((preset) => {
+            const active = selectedPresets.find((c) => c.chargeMasterId === preset.id);
+            return (
+              <div key={preset.id} className="flex items-center justify-between gap-3 px-4 py-2.5 text-xs">
+                <label className="flex items-center gap-2.5 cursor-pointer font-medium text-zinc-800">
+                  <input type="checkbox" checked={!!active} onChange={() => togglePreset(preset)} className="h-4 w-4 rounded border-zinc-300 text-zinc-900 focus:ring-zinc-900" />
+                  <span>{preset.name}</span>
+                </label>
+                {active && (
+                  <div className="relative w-28">
+                    <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400 text-xs">₹</span>
+                    <Input type="number" value={active.amount ?? preset.defaultAmount ?? 0} onChange={(e) => handlePresetAmountChange(preset.id, e.target.value)} className="h-8 pl-6 pr-2 text-right text-xs font-mono bg-white" />
+                  </div>
+                )}
+              </div>
+            );
+          })}
 
-        <div className="mt-4 space-y-4">
-          <div>
-            <label className="block text-xs font-semibold text-zinc-700 mb-1.5">GST %</label>
-            <input
-              type="number"
-              min="0"
-              max="100"
-              value={gstPercentage}
-              onChange={(e) => setGstPercentage(e.target.value)}
-              className="w-28 rounded-lg border border-zinc-300 px-3 py-2 text-sm font-mono text-zinc-900 focus:border-zinc-900 focus:outline-none"
-            />
-          </div>
-
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <label className="text-xs font-semibold text-zinc-700">Additional charges</label>
-              <button
-                type="button"
-                onClick={addCustomCharge}
-                className="flex items-center gap-1 rounded-lg border border-zinc-200 px-2.5 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50 transition"
-              >
-                <span>+</span> Add custom
+          {customCharges.map((charge) => (
+            <div key={charge.id} className="flex items-center gap-2 px-4 py-2.5">
+              <Input type="text" placeholder="Charge name" value={charge.name} onChange={(e) => updateCustomCharge(charge.id, "name", e.target.value)} className="h-8 flex-1 text-xs bg-white" />
+              <div className="relative w-28">
+                <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400 text-xs">₹</span>
+                <Input type="number" placeholder="Amount" value={charge.amount || ""} onChange={(e) => updateCustomCharge(charge.id, "amount", e.target.value)} className="h-8 pl-6 pr-2 text-right text-xs font-mono bg-white" />
+              </div>
+              <button type="button" onClick={() => removeCustomCharge(charge.id)} className="rounded-lg p-1.5 text-zinc-400 hover:bg-rose-50 hover:text-rose-600 transition" aria-label="Remove charge">
+                <Trash2 className="w-4 h-4" />
               </button>
             </div>
+          ))}
 
-            {chargePresets.length > 0 && (
-              <div className="space-y-2 mb-3 max-h-40 overflow-y-auto pr-1">
-                {chargePresets.map((preset) => {
-                  const isChecked = selectedPresets.some((c) => c.chargeMasterId === preset.id);
-                  const active = selectedPresets.find((c) => c.chargeMasterId === preset.id);
-                  return (
-                    <div
-                      key={preset.id}
-                      className="flex items-center justify-between p-2.5 rounded-lg border border-zinc-200 hover:bg-zinc-50/50 transition text-xs"
-                    >
-                      <label className="flex items-center gap-2.5 cursor-pointer font-medium text-zinc-800">
-                        <input
-                          type="checkbox"
-                          checked={isChecked}
-                          onChange={() => togglePreset(preset)}
-                          className="h-4 w-4 rounded border-zinc-300 text-zinc-900 focus:ring-zinc-900"
-                        />
-                        <span>{preset.name}</span>
-                      </label>
-                      {isChecked && (
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-zinc-400 text-xs">₹</span>
-                          <input
-                            type="number"
-                            value={active?.amount ?? preset.defaultAmount ?? 0}
-                            onChange={(e) => handlePresetAmountChange(preset.id, e.target.value)}
-                            className="w-24 rounded-md border border-zinc-300 px-2 py-1 text-right text-xs font-mono focus:border-zinc-900 focus:outline-none"
-                          />
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            {customCharges.length > 0 && (
-              <div className="space-y-2">
-                {customCharges.map((charge) => (
-                  <div key={charge.id} className="flex items-center gap-2">
-                    <input
-                      type="text"
-                      placeholder="Charge name"
-                      value={charge.name}
-                      onChange={(e) => updateCustomCharge(charge.id, 'name', e.target.value)}
-                      className="flex-1 rounded-lg border border-zinc-300 px-3 py-2 text-xs focus:border-zinc-900 focus:outline-none"
-                    />
-                    <div className="relative w-28">
-                      <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400 text-xs">₹</span>
-                      <input
-                        type="number"
-                        placeholder="Amount"
-                        value={charge.amount || ''}
-                        onChange={(e) => updateCustomCharge(charge.id, 'amount', e.target.value)}
-                        className="w-full rounded-lg border border-zinc-300 pl-6 pr-2 py-2 text-right text-xs font-mono focus:border-zinc-900 focus:outline-none"
-                      />
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => removeCustomCharge(charge.id)}
-                      className="rounded-lg p-2 text-zinc-400 hover:bg-zinc-100 hover:text-red-600 transition text-sm"
-                    >
-                      🗑️
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {totalAdditional > 0 && (
-            <div className="flex justify-between items-center bg-zinc-50 p-3 rounded-lg border border-zinc-200 text-xs font-medium">
-              <span className="text-zinc-600">Total Additional Charges:</span>
-              <span className="font-mono font-bold text-zinc-900">₹{totalAdditional.toLocaleString('en-IN')}</span>
-            </div>
+          {chargePresets.length === 0 && customCharges.length === 0 && (
+            <div className="px-4 py-6 text-center text-xs text-zinc-400">No additional charges. Use "Add custom" if you need one.</div>
           )}
         </div>
 
-        <div className="mt-6 flex items-center justify-end gap-2 border-t border-zinc-100 pt-4">
-          <button
-            type="button"
-            onClick={handleClose}
-            disabled={submitting}
-            className="rounded-lg border border-zinc-300 px-4 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50 transition"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={handleSubmit}
-            disabled={submitting}
-            className="rounded-lg bg-zinc-900 px-4 py-2 text-xs font-semibold text-white hover:bg-zinc-800 transition disabled:opacity-50"
-          >
-            {submitting ? 'Processing...' : 'Dispatch & bill'}
-          </button>
+        <div className="flex items-center justify-between px-4 py-3 border-t border-zinc-200 bg-zinc-100 text-xs font-bold">
+          <span className="text-zinc-700">Total additional charges</span>
+          <span className="font-mono text-zinc-900">₹{totalAdditional.toLocaleString("en-IN")}</span>
         </div>
       </div>
-    </div>
+    </ModalShell>
   );
 }
