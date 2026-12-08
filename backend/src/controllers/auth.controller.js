@@ -1,7 +1,7 @@
 const prisma = require('../config/prisma');
 const authService = require('../services/auth.service');
 const ApiError = require('../utils/ApiError');
-const { ok, created } = require('../utils/apiResponse');
+const { ok } = require('../utils/apiResponse');
 
 function ctx(req) {
   return { ip: req.ip, userAgent: req.headers['user-agent'] || null };
@@ -59,8 +59,13 @@ async function forgotPassword(req, res) {
   return ok(res, result, result.message);
 }
 
+async function verifyResetOtp(req, res) {
+  const result = await authService.verifyResetOtp(req.body);
+  return ok(res, result, result.message);
+}
+
 async function resetPassword(req, res) {
-  const result = await authService.resetPassword(req.body.token, req.body.newPassword);
+  const result = await authService.resetPassword(req.body);
   return ok(res, null, result.message);
 }
 
@@ -74,10 +79,21 @@ async function me(req, res) {
   return ok(res, user);
 }
 
-async function updateProfile(req, res) {
-  const user = await authService.updateProfile(req.user.id, req.body, req.user.id);
-  return ok(res, user, 'Profile updated');
+async function getProfile(req, res) {
+  const profile = await authService.getProfile(req.user.id);
+  return ok(res, profile);
 }
+
+async function updateProfile(req, res) {
+  const profile = await authService.updateProfileData(
+    req.user.id,
+    req.user.customerId,
+    req.body,
+    req.user.id
+  );
+  return ok(res, profile, 'Profile updated');
+}
+
 async function updateFcmToken(req, res) {
   const { fcmToken } = req.body;
   if (!fcmToken || typeof fcmToken !== 'string') {
@@ -89,6 +105,7 @@ async function updateFcmToken(req, res) {
   });
   return ok(res, { saved: true }, 'FCM token updated');
 }
+
 module.exports = {
   loginSuperAdmin,
   loginWarehouse,
@@ -98,9 +115,11 @@ module.exports = {
   logout,
   refresh,
   forgotPassword,
+  verifyResetOtp,
   resetPassword,
   changePassword,
   me,
+  getProfile,
   updateProfile,
   updateFcmToken,
 };

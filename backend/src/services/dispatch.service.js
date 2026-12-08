@@ -3,15 +3,28 @@ const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
 const ApiError = require('../utils/ApiError');
 const { emitSyncEvent } = require('../realtime/socket');
+const { notifyCustomerUsers } = require('./fcm.service');
 
 async function nextInvoiceNumber(tx) {
   const year = new Date().getFullYear();
   const prefix = `INV-${year}-`;
   const client = tx || prisma;
-  const count = await client.invoice.count({
+
+  const latest = await client.invoice.findFirst({
     where: { invoiceNumber: { startsWith: prefix } },
+    orderBy: { invoiceNumber: 'desc' },
+    select: { invoiceNumber: true },
   });
-  return `${prefix}${String(count + 1).padStart(6, "0")}`;
+
+  let maxSeq = 0;
+  if (latest?.invoiceNumber) {
+    const parsed = parseInt(latest.invoiceNumber.slice(prefix.length), 10);
+    if (!Number.isNaN(parsed)) {
+      maxSeq = parsed;
+    }
+  }
+
+  return `${prefix}${String(maxSeq + 1).padStart(6, "0")}`;
 }
 
 async function buildWarehouseInvoiceSnapshot(txOrPrisma, warehouseId) {
@@ -426,6 +439,17 @@ async function cancelByWarehouse(warehouseId, id, actor, reason) {
   });
 
   const result = await getById(warehouseId, id);
+  const label = result.businessId || id;
+  await notifyCustomerUsers({
+    customerId: result.customerId,
+    warehouseId,
+    type: 'DISPATCH_CANCELLED',
+    title: 'Dispatch Cancelled',
+    body: reason
+      ? `Your dispatch request (${label}) has been cancelled by warehouse: ${reason}`
+      : `Your dispatch request (${label}) has been cancelled by warehouse.`,
+    referenceId: id,
+  });
   emitSyncEvent({ warehouseId, customerId: result.customerId, entity: 'DISPATCH', action: 'CANCELLED', recordId: id });
   emitSyncEvent({ warehouseId, customerId: result.customerId, entity: 'INVENTORY', action: 'UPDATED', recordId: id });
   return result;
@@ -472,6 +496,15 @@ async function approve(warehouseId, id, actor) {
   });
 
   const result = await getById(warehouseId, id);
+  const label = result.businessId || id;
+  await notifyCustomerUsers({
+    customerId: result.customerId,
+    warehouseId,
+    type: 'DISPATCH_APPROVED',
+    title: 'Dispatch Approved',
+    body: `Your dispatch request (${label}) has been approved.`,
+    referenceId: id,
+  });
   emitSyncEvent({ warehouseId, customerId: result.customerId, entity: 'DISPATCH', action: 'APPROVED', recordId: id });
   return result;
 }
@@ -509,6 +542,17 @@ async function reject(warehouseId, id, actor, reason) {
   });
 
   const result = await getById(warehouseId, id);
+  const label = result.businessId || id;
+  await notifyCustomerUsers({
+    customerId: result.customerId,
+    warehouseId,
+    type: 'DISPATCH_REJECTED',
+    title: 'Dispatch Rejected',
+    body: reason
+      ? `Your dispatch request (${label}) was rejected: ${reason}`
+      : `Your dispatch request (${label}) was rejected.`,
+    referenceId: id,
+  });
   emitSyncEvent({ warehouseId, customerId: result.customerId, entity: 'DISPATCH', action: 'REJECTED', recordId: id });
   emitSyncEvent({ warehouseId, customerId: result.customerId, entity: 'INVENTORY', action: 'UPDATED', recordId: id });
   return result;
@@ -571,6 +615,7 @@ async function complete(warehouseId, id, actor, data = {}) {
   dayEnd.setHours(23, 59, 59, 999);
 
   let targetInvoiceNumber = null;
+  let generatedInvoice = null;
 
   await prisma.$transaction(async (tx) => {
     let existingInv = await tx.invoice.findFirst({
@@ -614,7 +659,7 @@ async function complete(warehouseId, id, actor, data = {}) {
       const taxable = +(newItemsTotal + newAddlTotal).toFixed(2);
       const gstAmount = +(taxable * (gp / 100)).toFixed(2);
       const grandTotal = +(taxable + gstAmount).toFixed(2);
-      await tx.invoice.update({
+      generatedInvoice = await tx.invoice.update({
         where: { id: existingInv.id },
         data: {
           subtotal: newItemsTotal,
@@ -650,6 +695,7 @@ async function complete(warehouseId, id, actor, data = {}) {
           updatedBy: actorId,
         },
       });
+      generatedInvoice = inv;
       for (const item of items) {
         await tx.invoiceItem.create({ data: { invoiceId: inv.id, ...item } });
       }
@@ -671,9 +717,28 @@ async function complete(warehouseId, id, actor, data = {}) {
   });
 
   const result = await getById(warehouseId, id);
+  const label = result.businessId || id;
+  await notifyCustomerUsers({
+    customerId: result.customerId,
+    warehouseId,
+    type: 'DISPATCH_DISPATCHED',
+    title: 'Order Dispatched',
+    body: `Your dispatch request (${label}) has been dispatched.`,
+    referenceId: id,
+  });
+  if (generatedInvoice) {
+    await notifyCustomerUsers({
+      customerId: result.customerId,
+      warehouseId,
+      type: 'INVOICE_GENERATED',
+      title: 'Invoice Generated',
+      body: `Invoice (${generatedInvoice.invoiceNumber}) of ₹${Number(generatedInvoice.grandTotal).toFixed(2)} has been generated.`,
+      referenceId: generatedInvoice.id,
+    });
+  }
   emitSyncEvent({ warehouseId, customerId: result.customerId, entity: 'DISPATCH', action: 'DISPATCHED', recordId: id });
   emitSyncEvent({ warehouseId, customerId: result.customerId, entity: 'INVENTORY', action: 'UPDATED', recordId: id });
-  emitSyncEvent({ warehouseId, customerId: result.customerId, entity: 'INVOICE', action: 'CREATED', recordId: result.invoiceId || id });
+  emitSyncEvent({ warehouseId, customerId: result.customerId, entity: 'INVOICE', action: 'CREATED', recordId: generatedInvoice?.id || result.invoiceId || id });
   return result;
 }
 

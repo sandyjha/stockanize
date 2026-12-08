@@ -3,13 +3,15 @@ const asyncHandler = require('../utils/asyncHandler');
 const validate = require('../middlewares/validate');
 const { requireAuth, requireRole } = require('../middlewares/auth');
 const prisma = require('../config/prisma');
+const authService = require('../services/auth.service');
+const { updateProfileSchema } = require('../validators/profile.validator');
 const dispatchCtrl = require('../controllers/dispatch.controller');
 const invoiceCtrl = require('../controllers/invoice.controller');
 const { createDispatchSchema, updateDispatchSchema, listQuerySchema: dispatchListSchema } = require('../validators/dispatch.validator');
 const { listQuerySchema: invListSchema } = require('../validators/invoice.validator');
 const { z } = require('zod');
 const { parsePagination } = require('../utils/pagination');
-const { paginated } = require('../utils/apiResponse');
+const { paginated, ok } = require('../utils/apiResponse');
 const ApiError = require('../utils/ApiError');
 const dispatchService = require('../services/dispatch.service');
 
@@ -17,10 +19,10 @@ const router = express.Router();
 router.use(requireAuth, requireRole('CUSTOMER'));
 
 /**
- * @openapi
- * tags:
- *   - name: Customer (Mobile)
- *     description: Endpoints consumed by the Customer mobile app
+- @openapi
+- tags:
+-   - name: Customer (Mobile)
+-     description: Endpoints consumed by the Customer mobile app
  */
 
 const inventoryQuery = z.object({
@@ -31,14 +33,36 @@ const inventoryQuery = z.object({
   sortOrder: z.enum(['asc', 'desc']).default('desc').optional(),
 });
 
+router.get(
+  '/profile',
+  asyncHandler(async (req, res) => {
+    const profile = await authService.getProfile(req.user.id);
+    return ok(res, profile);
+  })
+);
+
+router.patch(
+  '/profile',
+  validate({ body: updateProfileSchema }),
+  asyncHandler(async (req, res) => {
+    const profile = await authService.updateProfileData(
+      req.user.id,
+      req.user.customerId,
+      req.body,
+      req.user.id
+    );
+    return ok(res, profile, 'Profile updated');
+  })
+);
+
 /**
- * @openapi
- * /api/customer/inventory:
- *   get:
- *     tags: [Customer (Mobile)]
- *     summary: List approved inventory for this customer with full stock breakdown & panel unit
- *     security: [{ bearerAuth: [] }]
- *     responses: { 200: { description: OK } }
+- @openapi
+- /api/customer/inventory:
+-   get:
+-     tags: [Customer (Mobile)]
+-     summary: List approved inventory for this customer with full stock breakdown & panel unit
+-     security: [{ bearerAuth: [] }]
+-     responses: { 200: { description: OK } }
  */
 router.get(
   '/inventory',
@@ -80,7 +104,6 @@ router.get(
     const productNames = [...new Set(items.map((it) => it.productName).filter(Boolean))];
     const breakdownMap = new Map();
 
-    // Warehouse panel par ProductMaster mein select ki gayi unit fetch karein
     const productMasters = productNames.length > 0
       ? await prisma.productMaster.findMany({
           where: {

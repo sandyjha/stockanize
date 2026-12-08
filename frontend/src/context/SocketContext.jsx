@@ -9,6 +9,7 @@ const SocketContext = createContext({
 });
 
 const SOCKET_URL = (process.env.REACT_APP_BACKEND_URL || 'http://127.0.0.1:5000').replace(/\/api\/?$/, '');
+const SOCKET_PATH = '/api/socket.io';
 
 // Map backend sync entities to @tanstack/react-query keys
 const ENTITY_QUERY_KEYS = {
@@ -61,8 +62,10 @@ export function SocketProvider({ children }) {
     }
 
     const socket = io(SOCKET_URL, {
+      path: SOCKET_PATH,
       auth: { token },
       transports: ['websocket', 'polling'],
+      withCredentials: true,
       reconnection: true,
       reconnectionAttempts: Infinity,
       reconnectionDelay: 2000,
@@ -71,6 +74,10 @@ export function SocketProvider({ children }) {
 
     socket.on('connect', () => {
       setConnected(true);
+    });
+
+    socket.on('connect_error', (err) => {
+      console.warn('[Socket] connect_error:', err?.message || err);
     });
 
     socket.on('disconnect', () => {

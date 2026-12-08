@@ -14,6 +14,10 @@ const prisma = require('../config/prisma');
 const { sendEmail, templates } = require('./mailer.service');
 const otpService = require('./otp.service');
 
+function hashResetOtp(otp) {
+  return crypto.createHash('sha256').update(String(otp).trim()).digest('hex');
+}
+
 function publicUser(user) {
   return {
     id: user.id,
@@ -28,6 +32,38 @@ function publicUser(user) {
     lastLoginAt: user.lastLoginAt,
     createdAt: user.createdAt,
     updatedAt: user.updatedAt,
+  };
+}
+
+function formatCustomerProfile(customer) {
+  if (!customer) return null;
+  const p = customer.profile || {};
+  return {
+    id: customer.id,
+    warehouseId: customer.warehouseId,
+    warehouseName: customer.warehouse ? customer.warehouse.name : null,
+    businessName: customer.businessName,
+    businessLogoUrl: customer.businessLogoUrl,
+    contactPerson: customer.contactPerson,
+    businessEmail: customer.businessEmail,
+    businessPhone: customer.businessPhone,
+    businessCategory: customer.businessCategory,
+    category: customer.businessCategory,
+    address: customer.address,
+    perCartonPerDayRate:
+      customer.perCartonPerDayRate != null ? Number(customer.perCartonPerDayRate) : null,
+    ratePerCartonPerDay:
+      customer.perCartonPerDayRate != null ? Number(customer.perCartonPerDayRate) : null,
+    status: customer.status,
+    gstNumber: p.gstNumber || null,
+    pan: p.panNumber || null,
+    panNumber: p.panNumber || null,
+    city: p.city || null,
+    state: p.state || null,
+    country: p.country || null,
+    pincode: p.pincode || null,
+    createdAt: customer.createdAt,
+    updatedAt: customer.updatedAt,
   };
 }
 
@@ -70,7 +106,8 @@ async function loginWithRole(email, password, expectedRole, { ip, userAgent } = 
   // Step 1 of 2-step login — issue an OTP challenge.
   const challenge = await otpService.createChallenge({
     user: { id: user.id, email: user.email, fullName: user.fullName },
-    ip, userAgent,
+    ip,
+    userAgent,
   });
   return {
     step: 'otp_required',
@@ -83,20 +120,36 @@ async function verifyOtp(challengeId, code) {
   const user = await otpService.verify({ challengeId, code });
   await userRepo.updateLastLogin(user.id);
   const tokens = await issueTokens(user);
-  // Attach warehouseName if user is scoped to a warehouse
+
   let warehouseName = null;
-  if (user.warehouseId) {
-    const wh = await prisma.warehouse.findUnique({ where: { id: user.warehouseId }, select: { name: true } });
-    warehouseName = wh ? wh.name : null;
-  } else if (user.customerId) {
+  let customerProfile = null;
+
+  if (user.customerId) {
     const cust = await prisma.customer.findUnique({
       where: { id: user.customerId },
-      select: { warehouseId: true, warehouse: { select: { name: true } } },
+      include: {
+        warehouse: { select: { name: true } },
+        profile: true,
+      },
     });
-    if (cust) warehouseName = cust.warehouse ? cust.warehouse.name : null;
+    if (cust) {
+      warehouseName = cust.warehouse ? cust.warehouse.name : null;
+      customerProfile = formatCustomerProfile(cust);
+    }
+  } else if (user.warehouseId) {
+    const wh = await prisma.warehouse.findUnique({
+      where: { id: user.warehouseId },
+      select: { name: true },
+    });
+    warehouseName = wh ? wh.name : null;
   }
+
   const pub = publicUser(user);
-  return { user: { ...pub, warehouseName }, ...tokens };
+  return {
+    user: { ...pub, warehouseName },
+    customer: customerProfile,
+    ...tokens,
+  };
 }
 
 async function resendOtp(challengeId, { ip, userAgent } = {}) {
@@ -123,12 +176,10 @@ async function refresh(refreshToken) {
   return { user: publicUser(user), ...tokens };
 }
 
-async function forgotPassword(email, { portalRole, origin } = {}) {
+async function forgotPassword(email, { portalRole } = {}) {
   const normalizedEmail = String(email || '').trim().toLowerCase();
   const user = await userRepo.findByEmail(normalizedEmail);
 
-  // If portalRole is specified from web panel (/admin/login or /warehouse/login),
-  // block CUSTOMER accounts and enforce exact portal-role matching.
   if (portalRole === 'SUPER_ADMIN' || portalRole === 'WAREHOUSE_ADMIN') {
     if (user) {
       if (user.role.name === 'CUSTOMER') {
@@ -143,8 +194,42 @@ async function forgotPassword(email, { portalRole, origin } = {}) {
     throw ApiError.forbidden('Admin accounts must reset their password from the web portal.');
   }
 
-  // Do not reveal whether the account exists when email is not found
-  if (!user) return { message: 'If this email exists, a reset link has been sent.' };
+  if (!user || user.isDeleted) {
+    return { message: 'If this email exists, reset instructions have been sent.' };
+  }
+
+  if (user.status !== 'ACTIVE') {
+    throw ApiError.forbidden('Account is disabled');
+  }
+
+  if (user.role.name === 'CUSTOMER') {
+    const otp = String(crypto.randomInt(100000, 999999));
+    const otpHash = hashResetOtp(otp);
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+
+    await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        passwordResetToken: otpHash,
+        passwordResetExpiresAt: expiresAt,
+      },
+    });
+
+    await sendEmail({
+      to: user.email,
+      subject: 'Password Reset OTP — Stockanize',
+      text: `Hi ${user.fullName || 'User'}, your 6-digit password reset OTP is ${otp}. It is valid for 10 minutes.`,
+      html: `<p>Hi ${user.fullName || 'User'},</p><p>Your 6-digit password reset OTP is <b>${otp}</b>. It is valid for 10 minutes.</p>`,
+    });
+
+    const response = {
+      flow: 'OTP',
+      message: 'If this email exists, a 6-digit OTP has been sent.',
+      expiresAt,
+    };
+    if (config.env !== 'production') response.devOtp = otp;
+    return response;
+  }
 
   const token = signResetToken({ sub: user.id, purpose: 'reset', role: user.role.name });
   const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
@@ -178,13 +263,73 @@ async function forgotPassword(email, { portalRole, origin } = {}) {
   const tpl = templates.passwordResetTemplate({ fullName: user.fullName, resetUrl });
   await sendEmail({ to: user.email, ...tpl });
 
-  const response = { message: 'If this email exists, a reset link has been sent.' };
-  // Only expose resetUrl in non-production to help local development / testing.
+  const response = {
+    flow: 'LINK',
+    message: 'If this email exists, a reset link has been sent.',
+  };
   if (config.env !== 'production') response.resetUrl = resetUrl;
   return response;
 }
 
-async function resetPassword(rawToken, newPassword) {
+async function verifyResetOtp({ email, otp }) {
+  const normalizedEmail = String(email || '').trim().toLowerCase();
+  const cleanOtp = String(otp || '').trim();
+  const user = await userRepo.findByEmail(normalizedEmail);
+
+  if (!user || user.isDeleted || user.role.name !== 'CUSTOMER') {
+    throw ApiError.badRequest('Invalid or expired OTP');
+  }
+  if (!user.passwordResetToken) {
+    throw ApiError.badRequest('Invalid or expired OTP');
+  }
+  if (user.passwordResetExpiresAt && user.passwordResetExpiresAt < new Date()) {
+    throw ApiError.badRequest('OTP has expired');
+  }
+  if (user.passwordResetToken !== hashResetOtp(cleanOtp)) {
+    throw ApiError.badRequest('Invalid OTP');
+  }
+
+  return { verified: true, message: 'OTP verified successfully' };
+}
+
+async function resetPassword(payloadOrToken, maybeNewPassword) {
+  const isObjectPayload = typeof payloadOrToken === 'object' && payloadOrToken !== null;
+  const email = isObjectPayload ? payloadOrToken.email : undefined;
+  const otp = isObjectPayload ? payloadOrToken.otp : undefined;
+  const rawToken = isObjectPayload ? payloadOrToken.token : payloadOrToken;
+  const newPassword = isObjectPayload ? payloadOrToken.newPassword : maybeNewPassword;
+
+  if (email && otp) {
+    const normalizedEmail = String(email).trim().toLowerCase();
+    const cleanOtp = String(otp).trim();
+    const user = await userRepo.findByEmail(normalizedEmail);
+
+    if (!user || user.isDeleted || user.role.name !== 'CUSTOMER') {
+      throw ApiError.badRequest('Invalid or expired OTP');
+    }
+    if (!user.passwordResetToken) {
+      throw ApiError.badRequest('Invalid or expired OTP');
+    }
+    if (user.passwordResetExpiresAt && user.passwordResetExpiresAt < new Date()) {
+      throw ApiError.badRequest('OTP has expired');
+    }
+    if (user.passwordResetToken !== hashResetOtp(cleanOtp)) {
+      throw ApiError.badRequest('Invalid OTP');
+    }
+
+    const hash = await bcrypt.hash(newPassword, config.bcryptSaltRounds);
+    await userRepo.updatePassword(user.id, hash, false);
+    await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        passwordResetToken: null,
+        passwordResetExpiresAt: null,
+      },
+    });
+    await refreshTokenRepo.revokeAllForUser(user.id);
+    return { message: 'Password has been reset. Please log in again.' };
+  }
+
   let token = String(rawToken || '').trim();
   try {
     if (token.includes('%')) token = decodeURIComponent(token).trim();
@@ -221,8 +366,6 @@ async function resetPassword(rawToken, newPassword) {
   return { message: 'Password has been reset. Please log in again.' };
 }
 
-
-
 async function changePassword(userId, currentPassword, newPassword) {
   const user = await userRepo.findById(userId);
   if (!user) throw ApiError.notFound('User not found');
@@ -242,16 +385,174 @@ async function me(userId) {
   return publicUser(user);
 }
 
+async function getProfile(userId) {
+  const user = await userRepo.findById(userId);
+  if (!user || user.isDeleted) throw ApiError.notFound('User not found');
+
+  let warehouseName = null;
+  let customerProfile = null;
+
+  if (user.customerId) {
+    const cust = await prisma.customer.findUnique({
+      where: { id: user.customerId },
+      include: {
+        warehouse: { select: { name: true } },
+        profile: true,
+      },
+    });
+    if (cust) {
+      warehouseName = cust.warehouse ? cust.warehouse.name : null;
+      customerProfile = formatCustomerProfile(cust);
+    }
+  } else if (user.warehouseId) {
+    const wh = await prisma.warehouse.findUnique({
+      where: { id: user.warehouseId },
+      select: { name: true },
+    });
+    warehouseName = wh ? wh.name : null;
+  }
+
+  return {
+    user: { ...publicUser(user), warehouseName },
+    customer: customerProfile,
+  };
+}
+
+async function updateProfileData(userId, customerId, payload, updatedBy) {
+  const user = await userRepo.findById(userId);
+  if (!user || user.isDeleted) throw ApiError.notFound('User not found');
+
+  const userUpdates = {};
+  if (payload.fullName !== undefined) {
+    userUpdates.fullName = String(payload.fullName).trim();
+  } else if (payload.contactPerson !== undefined) {
+    userUpdates.fullName = String(payload.contactPerson).trim();
+  }
+
+  if (payload.mobile !== undefined) {
+    userUpdates.mobile = payload.mobile === null ? null : String(payload.mobile).trim();
+  } else if (payload.businessPhone !== undefined) {
+    userUpdates.mobile = String(payload.businessPhone).trim();
+  }
+
+  let updatedUser = user;
+  if (Object.keys(userUpdates).length > 0) {
+    updatedUser = await prisma.user.update({
+      where: { id: userId },
+      data: { ...userUpdates, updatedBy },
+      include: { role: true },
+    });
+  }
+
+  const targetCustomerId = customerId || user.customerId;
+  let customerProfile = null;
+
+  if (targetCustomerId) {
+    const customerData = {};
+    if (payload.businessName !== undefined) customerData.businessName = String(payload.businessName).trim();
+    if (payload.businessLogoUrl !== undefined) {
+      customerData.businessLogoUrl = payload.businessLogoUrl ? String(payload.businessLogoUrl).trim() : null;
+    }
+    if (payload.contactPerson !== undefined) {
+      customerData.contactPerson = String(payload.contactPerson).trim();
+    } else if (payload.fullName !== undefined) {
+      customerData.contactPerson = String(payload.fullName).trim();
+    }
+    if (payload.businessEmail !== undefined) {
+      customerData.businessEmail = String(payload.businessEmail).trim().toLowerCase();
+    }
+    if (payload.businessPhone !== undefined) {
+      customerData.businessPhone = String(payload.businessPhone).trim();
+    } else if (payload.mobile !== undefined && payload.mobile) {
+      customerData.businessPhone = String(payload.mobile).trim();
+    }
+
+    const categoryInput =
+      payload.businessCategory !== undefined ? payload.businessCategory : payload.category;
+    if (categoryInput !== undefined) {
+      const cleanCat = categoryInput === null ? null : String(categoryInput).trim();
+      customerData.businessCategory =
+        !cleanCat || cleanCat.toLowerCase() === 'none / clear' || cleanCat.toLowerCase() === 'none'
+          ? null
+          : cleanCat;
+    }
+
+    if (payload.address !== undefined) {
+      customerData.address = String(payload.address).trim();
+    }
+
+    // Note: perCartonPerDayRate is billing rate; allow only if explicitly passed by non-customer or keep protected
+    if (Object.keys(customerData).length > 0) {
+      customerData.updatedBy = updatedBy;
+      await prisma.customer.update({
+        where: { id: targetCustomerId },
+        data: customerData,
+      });
+    }
+
+    const profileData = {};
+    if (payload.gstNumber !== undefined) {
+      profileData.gstNumber = payload.gstNumber ? String(payload.gstNumber).trim().toUpperCase() : null;
+    }
+    const panInput = payload.pan !== undefined ? payload.pan : payload.panNumber;
+    if (panInput !== undefined) {
+      profileData.panNumber = panInput ? String(panInput).trim().toUpperCase() : null;
+    }
+    if (payload.city !== undefined) {
+      profileData.city = payload.city ? String(payload.city).trim() : null;
+    }
+    if (payload.state !== undefined) {
+      profileData.state = payload.state ? String(payload.state).trim() : null;
+    }
+    if (payload.country !== undefined) {
+      profileData.country = payload.country ? String(payload.country).trim() : null;
+    }
+    if (payload.pincode !== undefined) {
+      profileData.pincode = payload.pincode ? String(payload.pincode).trim() : null;
+    }
+
+    if (Object.keys(profileData).length > 0) {
+      await prisma.customerProfile.upsert({
+        where: { customerId: targetCustomerId },
+        create: {
+          customerId: targetCustomerId,
+          ...profileData,
+        },
+        update: profileData,
+      });
+    }
+
+    const refreshedCustomer = await prisma.customer.findUnique({
+      where: { id: targetCustomerId },
+      include: {
+        warehouse: { select: { name: true } },
+        profile: true,
+      },
+    });
+    customerProfile = formatCustomerProfile(refreshedCustomer);
+  }
+
+  const warehouseName =
+    customerProfile?.warehouseName ||
+    (updatedUser.warehouseId
+      ? (
+          await prisma.warehouse.findUnique({
+            where: { id: updatedUser.warehouseId },
+            select: { name: true },
+          })
+        )?.name || null
+      : null);
+
+  return {
+    user: { ...publicUser(updatedUser), warehouseName },
+    customer: customerProfile,
+  };
+}
+
+// Keep backward compatibility for existing callers
 async function updateProfile(userId, data, updatedBy) {
-  const allowed = {};
-  if (data.fullName !== undefined) allowed.fullName = data.fullName;
-  if (data.mobile !== undefined) allowed.mobile = data.mobile;
-  const updated = await prisma.user.update({
-    where: { id: userId },
-    data: { ...allowed, updatedBy },
-    include: { role: true },
-  });
-  return publicUser(updated);
+  const user = await userRepo.findById(userId);
+  return updateProfileData(userId, user?.customerId, data, updatedBy);
 }
 
 module.exports = {
@@ -261,9 +562,12 @@ module.exports = {
   logout,
   refresh,
   forgotPassword,
+  verifyResetOtp,
   resetPassword,
   changePassword,
   me,
+  getProfile,
+  updateProfileData,
   updateProfile,
   publicUser,
   issueTokens,

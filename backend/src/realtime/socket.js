@@ -5,6 +5,7 @@ let io = null;
 
 function initSocket(httpServer, corsOrigins) {
   io = new Server(httpServer, {
+    path: '/api/socket.io',
     cors: {
       origin: corsOrigins || '*',
       credentials: true,

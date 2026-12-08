@@ -23,7 +23,7 @@ if (config.firebase?.projectId && config.firebase?.clientEmail && config.firebas
   }
 }
 
-async function notifyCustomerUsers({ customerId, warehouseId, type, title, body, referenceId }) {
+async function notifyCustomerUsers({ customerId, warehouseId, type, dbType, title, body, referenceId }) {
   if (!customerId) return;
 
   const customerUsers = await prisma.user.findMany({
@@ -43,7 +43,7 @@ async function notifyCustomerUsers({ customerId, warehouseId, type, title, body,
       userId: u.id,
       customerId,
       warehouseId: warehouseId || null,
-      type,
+      type: dbType || type,
       title,
       body,
       referenceId: referenceId || null,

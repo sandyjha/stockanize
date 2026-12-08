@@ -219,7 +219,7 @@ export function DispatchList() {
 
   const { data: customers = [] } = useQuery({
     queryKey: ["customers"],
-    queryFn: () => API.get("/warehouse/customers").then((r) => r.data?.data || r.data || []),
+    queryFn: () => API.get("/customers").then((r) => r.data?.data || r.data || []),
   });
 
   const customerOptions = useMemo(() => {

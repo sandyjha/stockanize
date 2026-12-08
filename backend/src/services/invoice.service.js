@@ -1,6 +1,7 @@
 const prisma = require('../config/prisma');
 const ApiError = require('../utils/ApiError');
 const { emitSyncEvent } = require('../realtime/socket');
+const { notifyCustomerUsers } = require('./fcm.service');
 
 async function buildUnitMapForInvoices(invoices) {
   const list = Array.isArray(invoices) ? invoices : [invoices];
@@ -211,11 +212,13 @@ async function markPaid(warehouseId, id, data, actor) {
   if (inv.status === 'PAID') throw ApiError.badRequest('Invoice already paid');
   if (inv.status === 'CANCELLED') throw ApiError.badRequest('Cancelled invoices cannot be paid');
 
+  const paidAmount = data.amount !== undefined ? Number(data.amount) : Number(inv.grandTotal);
+
   await prisma.$transaction(async (tx) => {
     await tx.payment.create({
       data: {
         invoiceId: id,
-        amount: data.amount !== undefined ? data.amount : inv.grandTotal,
+        amount: paidAmount,
         method: data.method || null,
         reference: data.paymentReference || null,
         paidAt: data.paidAt ? new Date(data.paidAt) : new Date(),
@@ -234,6 +237,14 @@ async function markPaid(warehouseId, id, data, actor) {
   });
 
   const result = await getById(warehouseId, id);
+  await notifyCustomerUsers({
+    customerId: result.customerId,
+    warehouseId,
+    type: 'INVOICE_PAID',
+    title: 'Payment Received',
+    body: `Payment of ₹${paidAmount.toFixed(2)} received for invoice (${result.invoiceNumber}).`,
+    referenceId: id,
+  });
   emitSyncEvent({ warehouseId, customerId: result.customerId, entity: 'INVOICE', action: 'PAID', recordId: id });
   return result;
 }
