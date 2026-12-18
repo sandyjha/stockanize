@@ -42,6 +42,29 @@ const dispatchUnit = (d) => {
 };
 const dispatchRef = (d) => d.businessId || d.dispatchId || (d.id ? `DSP-${String(d.id).slice(0, 6)}` : "—");
 
+function dispatchReasonInfo(d) {
+  if (!d) return null;
+  const status = String(d.status || "").toUpperCase();
+  const rejectionReason = String(d.rejectionReason || "").trim();
+  const cancellationReason = String(d.cancellationNote || d.cancellationReason || "").trim();
+
+  if (status === "REJECTED" || rejectionReason) {
+    return {
+      label: "Rejected",
+      reason: rejectionReason || "—",
+    };
+  }
+  if (status === "CANCELLED" || cancellationReason) {
+    const byRole = String(d.cancelledByRole || "").toUpperCase();
+    const byLabel = byRole === "CUSTOMER" ? "Customer" : byRole === "WAREHOUSE" ? "Warehouse" : d.cancelledBy || null;
+    return {
+      label: byLabel ? `Cancelled (${byLabel})` : "Cancelled",
+      reason: cancellationReason || "—",
+    };
+  }
+  return null;
+}
+
 const pageList = (page, count) => {
   if (count <= 7) return Array.from({ length: count }, (_, i) => i + 1);
   const nums = Array.from(new Set([1, count, page - 1, page, page + 1]))
@@ -413,9 +436,9 @@ export function DispatchList() {
 
   const qtyTotalRow = (label, qty, cls) => (
     <tr className={cls}>
-      <td colSpan={6} className="px-4 py-2.5 text-zinc-900">{label}</td>
+      <td colSpan={7} className="px-4 py-2.5 text-zinc-900">{label}</td>
       <td className={`px-4 py-2.5 text-right font-mono whitespace-nowrap ${BORDER}`}>{fmt(qty)} {totalUnit}</td>
-      <td colSpan={6} className={BORDER} />
+      <td colSpan={7} className={BORDER} />
     </tr>
   );
 
@@ -600,10 +623,10 @@ export function DispatchList() {
               <tr className="border-b border-zinc-200">
                 <th className="w-10" />
                 <th colSpan={3} className="px-3 py-2 text-center text-xs font-bold text-zinc-800">Dispatch</th>
-                <th colSpan={2} className={`px-3 py-2 text-center text-xs font-bold text-zinc-800 ${BORDER}`}>Customer and products</th>
+                <th colSpan={3} className={`px-3 py-2 text-center text-xs font-bold text-zinc-800 ${BORDER}`}>Customer and products</th>
                 <th className={`px-3 py-2 text-center text-xs font-bold text-amber-700 ${BORDER}`}>Quantity</th>
                 <th colSpan={4} className={`px-3 py-2 text-center text-xs font-bold text-zinc-800 ${BORDER}`}>Timeline</th>
-                <th className={`px-3 py-2 text-center text-xs font-bold text-zinc-800 ${BORDER}`}>Status</th>
+                <th colSpan={2} className={`px-3 py-2 text-center text-xs font-bold text-zinc-800 ${BORDER}`}>Status &amp; reason</th>
                 <th className={`w-16 ${BORDER}`} />
               </tr>
               <tr className="text-[11px] font-semibold text-zinc-500 whitespace-nowrap">
@@ -622,6 +645,7 @@ export function DispatchList() {
                 <th className="px-3 py-2.5">Dispatch inv.</th>
                 <th className="px-3 py-2.5">Billing inv.</th>
                 <th className={`px-3 py-2.5 ${BORDER}`}>Customer</th>
+                <th className="px-3 py-2.5">Stock ID</th>
                 <th className="px-3 py-2.5">Products</th>
                 <th className={`px-3 py-2.5 text-right ${BORDER}`}>Requested</th>
                 <th className={`px-3 py-2.5 ${BORDER}`}>In date</th>
@@ -629,14 +653,15 @@ export function DispatchList() {
                 <th className="px-3 py-2.5">Expected</th>
                 <th className="px-3 py-2.5">Dispatched</th>
                 <th className={`px-3 py-2.5 ${BORDER}`}>Status</th>
+                <th className="px-3 py-2.5">Reason</th>
                 <th className={`px-3 py-2.5 text-right ${BORDER}`}>View</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-100">
               {isLoading ? (
-                <tr><td colSpan={13} className="px-4 py-12 text-center text-zinc-400">Loading dispatch requests...</td></tr>
+                <tr><td colSpan={15} className="px-4 py-12 text-center text-zinc-400">Loading dispatch requests...</td></tr>
               ) : filteredItems.length === 0 ? (
-                <tr><td colSpan={13} className="px-4 py-12 text-center text-zinc-400">No dispatch requests found.</td></tr>
+                <tr><td colSpan={15} className="px-4 py-12 text-center text-zinc-400">No dispatch requests found.</td></tr>
               ) : (
                 pagedItems.map((d) => {
                   const cust = customers.find((c) => c.id === d.customerId);
@@ -648,6 +673,7 @@ export function DispatchList() {
                   const items = Array.isArray(d.items) ? d.items : [];
                   const unit = dispatchUnit(d);
                   const isPending = String(d.status || "").toUpperCase() === "PENDING";
+                  const reasonInfo = dispatchReasonInfo(d);
 
                   return (
                     <tr key={d.id} className="hover:bg-zinc-50/80 transition-colors">
@@ -674,23 +700,39 @@ export function DispatchList() {
                         ) : <span className="text-zinc-400">—</span>}
                       </td>
                       <td className={`px-3 py-3 font-medium text-zinc-900 whitespace-nowrap align-top ${BORDER}`}>{custName}</td>
-                      <td className="px-3 py-3 align-top min-w-[220px]">
-                        {items.length === 0 ? "—" : (
+                      <td className="px-3 py-3 whitespace-nowrap align-top">
+                        {items.length === 0 ? (
+                          <span className="text-zinc-400">—</span>
+                        ) : (
                           <div className="space-y-1.5">
                             {items.map((i, idx) => {
                               const ref = i.inventory?.businessId || i.stockBusinessId || i.batchNumber;
                               return (
-                                <div key={idx} className="flex items-center gap-2">
-                                  <span className="font-medium text-zinc-900">
-                                    {i.productName || i.product_name || "Item"}{" "}
-                                    <span className="text-zinc-500 font-mono">({fmt(itemQty(i))} {itemUnit(i)})</span>
-                                  </span>
-                                  {ref && (
-                                    <span className="inline-flex px-1.5 py-0.5 rounded text-[10px] font-mono font-medium bg-zinc-100 text-zinc-700 border border-zinc-200">{ref}</span>
+                                <div key={idx} className="min-h-[22px] flex items-center">
+                                  {ref ? (
+                                    <span className="inline-flex px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-zinc-100 text-zinc-800 border border-zinc-200">
+                                      {ref}
+                                    </span>
+                                  ) : (
+                                    <span className="text-zinc-400">—</span>
                                   )}
                                 </div>
                               );
                             })}
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-3 py-3 align-top min-w-[200px]">
+                        {items.length === 0 ? "—" : (
+                          <div className="space-y-1.5">
+                            {items.map((i, idx) => (
+                              <div key={idx} className="min-h-[22px] flex items-center">
+                                <span className="font-medium text-zinc-900">
+                                  {i.productName || i.product_name || "Item"}{" "}
+                                  <span className="text-zinc-500 font-mono">({fmt(itemQty(i))} {itemUnit(i)})</span>
+                                </span>
+                              </div>
+                            ))}
                           </div>
                         )}
                       </td>
@@ -702,6 +744,16 @@ export function DispatchList() {
                       <td className="px-3 py-3 font-mono text-zinc-600 whitespace-nowrap align-top">{formatDate(d.requestedDispatchDate || d.expectedDispatchDate)}</td>
                       <td className="px-3 py-3 font-mono font-semibold text-zinc-800 whitespace-nowrap align-top">{formatDate(d.dispatchDate || d.dispatchedAt || d.completedAt)}</td>
                       <td className={`px-3 py-3 whitespace-nowrap align-top ${BORDER}`}><StatusBadge status={d.status} /></td>
+                      <td className="px-3 py-3 align-top min-w-[180px] max-w-[260px]" data-testid={`dispatch-reason-${d.id}`}>
+                        {reasonInfo ? (
+                          <div className="text-xs leading-snug">
+                            <span className="block text-[10px] font-semibold text-rose-700">{reasonInfo.label}</span>
+                            <span className="text-zinc-700 whitespace-normal break-words">{reasonInfo.reason}</span>
+                          </div>
+                        ) : (
+                          <span className="text-zinc-400">—</span>
+                        )}
+                      </td>
                       <td className={`px-3 py-3 text-right align-top ${BORDER}`}>
                         <Link to={"/warehouse/dispatch/" + d.id} className="inline-flex items-center justify-center rounded-lg bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-zinc-800">
                           View
@@ -891,6 +943,7 @@ export function DispatchDetail() {
     { label: "Approved", date: d.approvedDate || d.approvedAt },
     { label: "Dispatched", date: dispatchedDate },
   ];
+  const reasonInfo = dispatchReasonInfo(d);
 
   return (
     <div className="space-y-5 pb-12">
@@ -954,6 +1007,19 @@ export function DispatchDetail() {
         <Stat label="Billing invoice" value={invoiceNo || "—"} />
       </div>
 
+      {reasonInfo && (
+        <div
+          className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 flex items-start gap-3"
+          data-testid="dispatch-detail-reason-banner"
+        >
+          <XCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+          <div className="min-w-0 text-xs">
+            <div className="font-bold text-rose-900">{reasonInfo.label} reason</div>
+            <p className="text-rose-800 mt-0.5 whitespace-pre-wrap break-words">{reasonInfo.reason}</p>
+          </div>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
         <div className="lg:col-span-2 space-y-5">
           <Card title="Customer and dispatch info">
@@ -985,6 +1051,7 @@ export function DispatchDetail() {
                 <thead>
                   <tr className="text-[11px] font-semibold text-zinc-500 border-b border-zinc-100 bg-white">
                     <th className="px-5 py-2.5 w-10">#</th>
+                    <th className="px-3 py-2.5">Stock ID</th>
                     <th className="px-3 py-2.5">Product</th>
                     <th className="px-3 py-2.5">Batch / lot #</th>
                     <th className="px-3 py-2.5">In date</th>
@@ -994,13 +1061,15 @@ export function DispatchDetail() {
                 </thead>
                 <tbody className="divide-y divide-zinc-100">
                   {items.length === 0 ? (
-                    <tr><td colSpan={6} className="py-8 text-center text-zinc-400">No items found in this dispatch request.</td></tr>
+                    <tr><td colSpan={7} className="py-8 text-center text-zinc-400">No items found in this dispatch request.</td></tr>
                   ) : (
                     items.map((it, idx) => {
                       const unit = itemUnit(it);
+                      const stockRef = it.inventory?.businessId || it.stockBusinessId || "—";
                       return (
                         <tr key={idx} className="hover:bg-zinc-50/60">
                           <td className="px-5 py-3 text-zinc-400 font-mono text-[11px]">{idx + 1}</td>
+                          <td className="px-3 py-3 font-mono font-semibold text-zinc-800 whitespace-nowrap">{stockRef}</td>
                           <td className="px-3 py-3 font-semibold text-zinc-900">{it.productName || it.product?.name || it.name || "—"}</td>
                           <td className="px-3 py-3 font-mono text-zinc-600">{it.batchNumber || it.batch?.batchNumber || it.batchNo || "—"}</td>
                           <td className="px-3 py-3 font-mono text-zinc-600">{formatDate(it.inDate || it.inventory?.inDate)}</td>
@@ -1018,7 +1087,7 @@ export function DispatchDetail() {
                 {items.length > 0 && (
                   <tfoot>
                     <tr className="bg-zinc-100 border-t-2 border-zinc-300 font-bold text-xs">
-                      <td colSpan={5} className="px-5 py-2.5 text-zinc-900">Total ({items.length})</td>
+                      <td colSpan={6} className="px-5 py-2.5 text-zinc-900">Total ({items.length})</td>
                       <td className="px-5 py-2.5 text-right font-mono">{fmt(totalQty)} {totalUnit}</td>
                     </tr>
                   </tfoot>

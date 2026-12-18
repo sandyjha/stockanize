@@ -78,6 +78,11 @@ export default function WarehouseOverview() {
               <div>
                 <div className="text-sm font-medium text-zinc-950">{d.customer?.businessName || 'Customer'}</div>
                 <div className="text-xs text-zinc-500 font-mono">{(d.items || []).length} item(s) · Requested {formatDateOrNow(d.requestedAt)}</div>
+                {(d.rejectionReason || d.cancellationNote || d.cancellationReason) && (
+                  <div className="text-xs text-rose-700 mt-0.5 truncate max-w-md">
+                    Reason: {d.rejectionReason || d.cancellationNote || d.cancellationReason}
+                  </div>
+                )}
               </div>
               <div className="flex items-center gap-3">
                 <StatusBadge status={d.status} />

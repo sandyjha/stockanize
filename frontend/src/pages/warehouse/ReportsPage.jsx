@@ -578,6 +578,11 @@ const stockGroups = (onView) => [
           <>
             <div className="font-semibold text-zinc-900">{r.productName}</div>
             <div className="text-[11px] text-zinc-500">{r.companyName}</div>
+            {r.approvalStatus === "REJECTED" && r.rejectionReason && (
+              <div className="text-[10px] text-rose-700 mt-0.5 max-w-[220px] whitespace-normal break-words">
+                Rejected: {r.rejectionReason}
+              </div>
+            )}
           </>
         ),
         text: (r) => `${r.productName} (${r.companyName})`,
@@ -673,6 +678,18 @@ const dispatchGroups = (countByStock) => [
           </span>
         ),
         text: (r) => r.status,
+      },
+      {
+        h: "Reason",
+        cell: (r) =>
+          r.reason ? (
+            <span className="text-[11px] text-rose-700 max-w-[220px] block whitespace-normal break-words" title={r.reason}>
+              {r.reason}
+            </span>
+          ) : (
+            <span className="text-zinc-400">—</span>
+          ),
+        text: (r) => r.reason || "—",
       },
       dateCol("Paid date", "paidAt", "font-mono text-zinc-600"),
       textCol(
@@ -835,6 +852,18 @@ const clientInvoiceDetailGroups = [
           </span>
         ),
         text: (r) => r.status,
+      },
+      {
+        h: "Reason",
+        cell: (r) =>
+          r.reason ? (
+            <span className="text-[11px] text-rose-700 max-w-[220px] block whitespace-normal break-words" title={r.reason}>
+              {r.reason}
+            </span>
+          ) : (
+            <span className="text-zinc-400">—</span>
+          ),
+        text: (r) => r.reason || "—",
       },
       dateCol("Paid date", "paidAt", "font-mono text-zinc-600"),
       textCol(
@@ -1029,6 +1058,7 @@ export function ReportsPage() {
           expectedDate: d.requestedDispatchDate || d.expectedDispatchDate || null,
           approvedDate: d.approvedAt || d.approvedDate || null,
           dispatchedDate: d.dispatchDate || d.dispatchedAt || d.completedAt || null,
+          reason: (d.rejectionReason || d.cancellationNote || d.cancellationReason || "").trim(),
         });
       });
     });
@@ -1076,6 +1106,7 @@ export function ReportsPage() {
         companyName: inv.companyName || "—",
         unit: inv.unit || "CTN",
         approvalStatus: inv.approvalStatus || "APPROVED",
+        rejectionReason: inv.rejectionReason || "",
         totalReceivedQty: Number(inv.cartonQuantity || 0),
         totalRequestedQty: sum(child, (r) => r.requestedQty),
         requestCount: uniq(child, (r) => r.dispatchBusinessId).size,

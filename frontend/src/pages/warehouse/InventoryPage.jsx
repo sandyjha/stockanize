@@ -226,7 +226,9 @@ function ApprovalStatusBadge({ status, rejectionReason }) {
           Rejected
         </span>
         {rejectionReason && (
-          <span className="text-[10px] text-rose-600 max-w-[160px] truncate" title={rejectionReason}>{rejectionReason}</span>
+          <span className="text-[11px] leading-snug text-rose-700 max-w-[220px] whitespace-normal break-words" title={rejectionReason}>
+            Reason: {rejectionReason}
+          </span>
         )}
       </div>
     );
