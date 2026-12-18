@@ -1,8 +1,8 @@
 const prisma = require('../config/prisma');
 const ApiError = require('../utils/ApiError');
 const { nextInventoryId } = require('../utils/businessIds');
-const { sendEmail } = require('./mailer.service');
 const { notifyCustomerUsers } = require('./fcm.service');
+const { sendCustomerStockEmail } = require('./customerEmail.service');
 const { emitSyncEvent } = require('../realtime/socket');
 const { buildTabularBuffer, parseTabularUpload } = require('../utils/tabularImportExport');
 const {
@@ -241,37 +241,13 @@ async function notifyPendingStockCustomer(inv, unitLabel, { isUpdated = false } 
     recordId: inv.id,
   });
 
-  if (customer && customer.businessEmail) {
-    const subject = isUpdated
-      ? `Updated Stock Approval Required at ${whName}`
-      : `Approval Required: New stock added at ${customer.warehouse?.name || 'your warehouse'}`;
-    const heading = isUpdated ? 'Stock Entry Updated — Pending Your Approval' : 'New Stock Pending Your Approval';
-    const intro = isUpdated
-      ? `Your pending stock entry at <strong>${whName}</strong> was updated and replaces any previous approval request. Please review the updated details below before approving.`
-      : `New stock has been added to your account at <strong>${customer.warehouse?.name || ''}</strong> and is awaiting your approval before going live.`;
-    const html = `
-      <div style="font-family:Arial,sans-serif;max-width:640px;margin:0 auto;color:#111">
-        <h2>${heading}</h2>
-        <p>Dear ${customer.contactPerson || customer.businessName},</p>
-        <p>${intro}</p>
-        <table style="border-collapse:collapse;margin-top:12px">
-          <tr><td style="padding:6px 12px;border:1px solid #ddd"><strong>Stock ID</strong></td><td style="padding:6px 12px;border:1px solid #ddd">${inv.businessId}</td></tr>
-          <tr><td style="padding:6px 12px;border:1px solid #ddd"><strong>Product</strong></td><td style="padding:6px 12px;border:1px solid #ddd">${inv.productName}</td></tr>
-          <tr><td style="padding:6px 12px;border:1px solid #ddd"><strong>Company</strong></td><td style="padding:6px 12px;border:1px solid #ddd">${inv.companyName}</td></tr>
-          <tr><td style="padding:6px 12px;border:1px solid #ddd"><strong>Batch #</strong></td><td style="padding:6px 12px;border:1px solid #ddd">${inv.batchNumber}</td></tr>
-          <tr><td style="padding:6px 12px;border:1px solid #ddd"><strong>Quantity</strong></td><td style="padding:6px 12px;border:1px solid #ddd">${inv.cartonQuantity} ${unitLabel}</td></tr>
-          <tr><td style="padding:6px 12px;border:1px solid #ddd"><strong>In Date</strong></td><td style="padding:6px 12px;border:1px solid #ddd">${new Date(inv.inDate).toDateString()}</td></tr>
-        </table>
-        <p style="margin-top:16px">Please open your Stockanize Client App to approve or reject this entry.</p>
-        <p style="margin-top:16px">Regards,<br/>${whName}</p>
-      </div>`;
-    sendEmail({
-      to: customer.businessEmail,
-      subject,
-      html,
-      text: `Stock ${inv.businessId}${isUpdated ? ' (Updated)' : ''}: ${inv.productName} (${inv.cartonQuantity} ${unitLabel}) is pending your approval.`,
-    }).catch((e) => console.error('[Inventory] customer email failed:', e.message));
-  }
+  await sendCustomerStockEmail({
+    customerId: inv.customerId,
+    warehouseId: inv.warehouseId,
+    eventType: isUpdated ? 'UPDATED' : 'ADDED',
+    inventory: inv,
+    unitLabel,
+  });
 }
 
 async function create(warehouseId, data, actor) {
@@ -635,6 +611,13 @@ async function approveByCustomer(customerId, id, actor) {
     ],
     actionPath: '/warehouse/inventory',
   });
+  await sendCustomerStockEmail({
+    customerId,
+    warehouseId: updated.warehouseId,
+    eventType: 'APPROVED',
+    inventory: updated,
+    unitLabel,
+  });
   emitSyncEvent({
     warehouseId: updated.warehouseId,
     customerId,
@@ -690,6 +673,14 @@ async function rejectByCustomer(customerId, id, rejectionReason, actor) {
       ['Reason', finalReason],
     ],
     actionPath: '/warehouse/inventory',
+  });
+  await sendCustomerStockEmail({
+    customerId,
+    warehouseId: rejected.warehouseId,
+    eventType: 'REJECTED',
+    inventory: rejected,
+    unitLabel,
+    reason: finalReason,
   });
   emitSyncEvent({
     warehouseId: rejected.warehouseId,

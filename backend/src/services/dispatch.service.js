@@ -5,6 +5,7 @@ const ApiError = require('../utils/ApiError');
 const { emitSyncEvent } = require('../realtime/socket');
 const { notifyCustomerUsers } = require('./fcm.service');
 const { notifyWarehouseActivity } = require('./warehouseNotification.service');
+const { sendCustomerDispatchEmail } = require('./customerEmail.service');
 
 async function nextInvoiceNumber(tx) {
   const year = new Date().getFullYear();
@@ -315,6 +316,12 @@ async function createByCustomer(customerId, warehouseId, data) {
     ],
     actionPath: `/warehouse/dispatch/${created.id}`,
   });
+  await sendCustomerDispatchEmail({
+    customerId,
+    warehouseId,
+    eventType: 'CREATED',
+    dispatch: result,
+  });
   emitSyncEvent({ warehouseId, customerId, entity: 'DISPATCH', action: 'CREATED', recordId: created.id });
   emitSyncEvent({ warehouseId, customerId, entity: 'INVENTORY', action: 'UPDATED', recordId: created.id });
   return result;
@@ -414,6 +421,12 @@ async function updateByCustomer(customerId, warehouseId, id, data) {
     ],
     actionPath: `/warehouse/dispatch/${id}`,
   });
+  await sendCustomerDispatchEmail({
+    customerId,
+    warehouseId,
+    eventType: 'UPDATED',
+    dispatch: result,
+  });
   emitSyncEvent({ warehouseId, customerId, entity: 'DISPATCH', action: 'UPDATED', recordId: id });
   return result;
 }
@@ -471,6 +484,13 @@ async function cancelByCustomer(customerId, warehouseId, id, reason) {
       ['Reason', reason || '—'],
     ],
     actionPath: `/warehouse/dispatch/${id}`,
+  });
+  await sendCustomerDispatchEmail({
+    customerId,
+    warehouseId,
+    eventType: 'CANCELLED_BY_CUSTOMER',
+    dispatch: result,
+    reason,
   });
   emitSyncEvent({ warehouseId, customerId, entity: 'DISPATCH', action: 'CANCELLED', recordId: id });
   emitSyncEvent({ warehouseId, customerId, entity: 'INVENTORY', action: 'UPDATED', recordId: id });
@@ -539,6 +559,13 @@ async function cancelByWarehouse(warehouseId, id, actor, reason) {
       : `Your dispatch request (${label}) has been cancelled by warehouse.`,
     referenceId: id,
   });
+  await sendCustomerDispatchEmail({
+    customerId: result.customerId,
+    warehouseId,
+    eventType: 'CANCELLED_BY_WAREHOUSE',
+    dispatch: result,
+    reason,
+  });
   emitSyncEvent({ warehouseId, customerId: result.customerId, entity: 'DISPATCH', action: 'CANCELLED', recordId: id });
   emitSyncEvent({ warehouseId, customerId: result.customerId, entity: 'INVENTORY', action: 'UPDATED', recordId: id });
   return result;
@@ -594,6 +621,12 @@ async function approve(warehouseId, id, actor) {
     body: `Your dispatch request (${label}) has been approved.`,
     referenceId: id,
   });
+  await sendCustomerDispatchEmail({
+    customerId: result.customerId,
+    warehouseId,
+    eventType: 'APPROVED',
+    dispatch: result,
+  });
   emitSyncEvent({ warehouseId, customerId: result.customerId, entity: 'DISPATCH', action: 'APPROVED', recordId: id });
   return result;
 }
@@ -641,6 +674,13 @@ async function reject(warehouseId, id, actor, reason) {
       ? `Your dispatch request (${label}) was rejected: ${reason}`
       : `Your dispatch request (${label}) was rejected.`,
     referenceId: id,
+  });
+  await sendCustomerDispatchEmail({
+    customerId: result.customerId,
+    warehouseId,
+    eventType: 'REJECTED',
+    dispatch: result,
+    reason,
   });
   emitSyncEvent({ warehouseId, customerId: result.customerId, entity: 'DISPATCH', action: 'REJECTED', recordId: id });
   emitSyncEvent({ warehouseId, customerId: result.customerId, entity: 'INVENTORY', action: 'UPDATED', recordId: id });
@@ -825,6 +865,13 @@ async function complete(warehouseId, id, actor, data = {}) {
       referenceId: generatedInvoice.id,
     });
   }
+  await sendCustomerDispatchEmail({
+    customerId: result.customerId,
+    warehouseId,
+    eventType: 'DISPATCHED',
+    dispatch: result,
+    invoice: generatedInvoice,
+  });
   emitSyncEvent({ warehouseId, customerId: result.customerId, entity: 'DISPATCH', action: 'DISPATCHED', recordId: id });
   emitSyncEvent({ warehouseId, customerId: result.customerId, entity: 'INVENTORY', action: 'UPDATED', recordId: id });
   emitSyncEvent({ warehouseId, customerId: result.customerId, entity: 'INVOICE', action: 'CREATED', recordId: generatedInvoice?.id || result.invoiceId || id });
