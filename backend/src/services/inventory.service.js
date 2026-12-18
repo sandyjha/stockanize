@@ -455,6 +455,9 @@ async function adjust(warehouseId, id, quantity, type, reason, actor) {
 async function softDelete(warehouseId, id, actor) {
   const existing = await prisma.inventory.findFirst({ where: { id, warehouseId, isDeleted: false } });
   if (!existing) throw ApiError.notFound('Inventory not found');
+  if (existing.approvalStatus === 'APPROVED') {
+    throw ApiError.badRequest('Approved stock cannot be deleted once approved by customer');
+  }
   await prisma.inventory.update({
     where: { id },
     data: {

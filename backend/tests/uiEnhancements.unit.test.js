@@ -133,6 +133,10 @@ test('UI Enhancement Suite: Pending-only edit + notification refresh, warehouse 
       () => inventoryService.adjust(warehouseId, pendingStock.id, 5, 'DECREASE', 'Test', { id: adminUserId }),
       /Approved stock cannot be changed once approved by customer/
     );
+    await assert.rejects(
+      () => inventoryService.softDelete(warehouseId, pendingStock.id, { id: adminUserId }),
+      /Approved stock cannot be deleted once approved by customer/
+    );
 
     // 4. Second stock batch rejected by customer -> warehouse gets STOCK_REJECTED; edit is also blocked when REJECTED
     const stockForReject = await inventoryService.create(

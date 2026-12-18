@@ -864,13 +864,16 @@ export function InventoryPage() {
                                   <span>Edit</span>
                                 </DropdownMenuItem>
                               )}
-                              <DropdownMenuItem
-                                onClick={() => setDeleteModal({ open: true, item: i })}
-                                className="flex items-center gap-2 px-3 py-2 text-xs text-rose-600 hover:bg-rose-50 cursor-pointer rounded"
-                              >
-                                <Trash2 className="w-4 h-4 text-rose-600" />
-                                <span>Delete</span>
-                              </DropdownMenuItem>
+                              {!isApproved && (
+                                <DropdownMenuItem
+                                  onClick={() => setDeleteModal({ open: true, item: i })}
+                                  className="flex items-center gap-2 px-3 py-2 text-xs text-rose-600 hover:bg-rose-50 cursor-pointer rounded"
+                                  data-testid={`delete-stock-${i.id}`}
+                                >
+                                  <Trash2 className="w-4 h-4 text-rose-600" />
+                                  <span>Delete</span>
+                                </DropdownMenuItem>
+                              )}
                             </DropdownMenuContent>
                           </DropdownMenu>
                         </td>
