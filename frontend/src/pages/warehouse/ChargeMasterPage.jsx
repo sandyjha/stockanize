@@ -5,35 +5,61 @@ import {
   Plus,
   Pencil,
   Trash2,
-  IndianRupee,
-  FileText,
   Loader2,
-  CheckCircle2
+  Upload,
+  Download,
+  Power,
+  Search,
 } from "lucide-react";
-import client from "../../lib/api";
-import PageHeader from "../../components/PageHeader";
+import client, { apiErrorMessage, downloadAuthenticatedFile } from "../../lib/api";
+import TablePagination from "../../components/TablePagination";
+import StatusBadge from "../../components/StatusBadge";
+import BulkImportDialog from "../../components/BulkImportDialog";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Label } from "../../components/ui/label";
 import { Textarea } from "../../components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../components/ui/select";
 import {
   Dialog,
   DialogContent,
-  DialogHeader,
   DialogTitle,
-  DialogFooter,
 } from "../../components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "../../components/ui/dropdown-menu";
 import { toast } from "sonner";
 
 export default function ChargeMasterPage() {
   const queryClient = useQueryClient();
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(12);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingCharge, setEditingCharge] = useState(null);
+  const [importOpen, setImportOpen] = useState(false);
 
   const { data: charges = [], isLoading } = useQuery({
     queryKey: ["charge-masters"],
     queryFn: () => client.get("/charge-masters").then((r) => r.data?.data || []),
   });
+
+  const filtered = charges.filter((c) => {
+    if (statusFilter !== "ALL" && (c.status || "ACTIVE") !== statusFilter) return false;
+    const term = search.toLowerCase();
+    return (
+      c.name.toLowerCase().includes(term) ||
+      (c.description && c.description.toLowerCase().includes(term))
+    );
+  });
+
+  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const safePage = Math.min(page, pageCount);
+  const pagedCharges = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
 
   const deleteMutation = useMutation({
     mutationFn: (id) => client.delete(`/charge-masters/${id}`),
@@ -41,8 +67,33 @@ export default function ChargeMasterPage() {
       toast.success("Charge template deleted");
       queryClient.invalidateQueries({ queryKey: ["charge-masters"] });
     },
-    onError: (err) => toast.error(err?.response?.data?.message || "Failed to delete"),
+    onError: (err) => toast.error(apiErrorMessage(err, "Failed to delete")),
   });
+
+  const toggleStatusMutation = useMutation({
+    mutationFn: (c) => {
+      const action = (c.status || "ACTIVE") === "ACTIVE" ? "disable" : "enable";
+      return client.post(`/charge-masters/${c.id}/${action}`);
+    },
+    onSuccess: (_, c) => {
+      toast.success(`Charge preset ${(c.status || "ACTIVE") === "ACTIVE" ? "disabled" : "enabled"}`);
+      queryClient.invalidateQueries({ queryKey: ["charge-masters"] });
+    },
+    onError: (err) => toast.error(apiErrorMessage(err, "Failed to update status")),
+  });
+
+  const exportCharges = async (format) => {
+    try {
+      await downloadAuthenticatedFile(
+        "/charge-masters/export",
+        { format, status: statusFilter !== "ALL" ? statusFilter : undefined },
+        `charge-master.${format}`
+      );
+      toast.success(`Charge master exported (${format.toUpperCase()})`);
+    } catch (err) {
+      toast.error(err.message);
+    }
+  };
 
   const handleOpenAdd = () => {
     setEditingCharge(null);
@@ -68,71 +119,167 @@ export default function ChargeMasterPage() {
             Configure preset invoice fees (e.g. Loading, Pallet Wrapping, Sorting) available during dispatch invoicing.
           </p>
         </div>
-        <Button
-          onClick={handleOpenAdd}
-          className="bg-zinc-950 hover:bg-zinc-800 text-white text-xs h-9 px-4 rounded-lg shadow-sm flex items-center gap-1.5"
-        >
-          <Plus className="w-4 h-4" /> Add Charge Preset
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" className="h-9 text-xs" data-testid="charge-export-btn">
+                <Download className="w-3.5 h-3.5 mr-1.5" /> Export
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-44 bg-white">
+              <DropdownMenuItem onClick={() => exportCharges("csv")} data-testid="charge-export-csv">
+                Download CSV
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => exportCharges("xlsx")} data-testid="charge-export-xlsx">
+                Download Excel (.xlsx)
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <Button
+            variant="outline"
+            onClick={() => setImportOpen(true)}
+            className="h-9 text-xs"
+            data-testid="charge-import-btn"
+          >
+            <Upload className="w-3.5 h-3.5 mr-1.5" /> Bulk Import
+          </Button>
+          <Button
+            onClick={handleOpenAdd}
+            className="bg-zinc-950 hover:bg-zinc-800 text-white text-xs h-9 px-4 rounded-lg shadow-sm flex items-center gap-1.5"
+            data-testid="charge-create-btn"
+          >
+            <Plus className="w-4 h-4" /> Add Charge Preset
+          </Button>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center gap-2 flex-1">
+          <div className="relative flex-1 max-w-sm min-w-[220px]">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400" />
+            <Input
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+              placeholder="Search charge presets..."
+              className="pl-9 text-xs h-9 bg-white"
+            />
+          </div>
+          <Select value={statusFilter} onValueChange={(v) => { setStatusFilter(v); setPage(1); }}>
+            <SelectTrigger className="w-36 h-9 text-xs bg-white" data-testid="charge-status-filter">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent className="bg-white">
+              <SelectItem value="ALL">All statuses</SelectItem>
+              <SelectItem value="ACTIVE">ACTIVE</SelectItem>
+              <SelectItem value="DISABLED">DISABLED</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="text-xs text-zinc-500 font-medium">
+          Total: {filtered.length} presets
+        </div>
       </div>
 
       {isLoading ? (
         <div className="p-8 text-center text-xs text-zinc-400">Loading charge presets...</div>
-      ) : charges.length === 0 ? (
+      ) : filtered.length === 0 ? (
         <div className="bg-white border border-zinc-200 rounded-2xl p-12 text-center">
           <Receipt className="w-10 h-10 text-zinc-300 mx-auto mb-3" />
-          <h3 className="text-sm font-semibold text-zinc-900">No charge presets configured</h3>
+          <h3 className="text-sm font-semibold text-zinc-900">No charge presets found</h3>
           <p className="text-xs text-zinc-500 mt-1 mb-4">
-            Add recurring fees that warehouse operators can check off during dispatch.
+            {search || statusFilter !== "ALL"
+              ? "Try refining your search or status filter."
+              : "Add recurring fees that warehouse operators can check off during dispatch."}
           </p>
-          <Button onClick={handleOpenAdd} size="sm" variant="outline">
-            Create First Preset
-          </Button>
+          {!search && statusFilter === "ALL" && (
+            <Button onClick={handleOpenAdd} size="sm" variant="outline">
+              Create First Preset
+            </Button>
+          )}
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {charges.map((c) => (
-            <div
-              key={c.id}
-              className="bg-white border border-zinc-200 rounded-2xl p-5 shadow-sm hover:border-zinc-300 transition flex flex-col justify-between"
-            >
-              <div>
-                <div className="flex items-start justify-between gap-2">
-                  <h3 className="text-sm font-bold text-zinc-900">{c.name}</h3>
-                  <span className="font-mono text-sm font-semibold text-emerald-600 bg-emerald-50 border border-emerald-100 px-2.5 py-0.5 rounded-lg">
-                    ₹ {Number(c.defaultAmount).toFixed(2)}
-                  </span>
+        <>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {pagedCharges.map((c) => (
+              <div
+                key={c.id}
+                className="bg-white border border-zinc-200 rounded-2xl p-5 shadow-sm hover:border-zinc-300 transition flex flex-col justify-between"
+              >
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="space-y-1">
+                      <h3 className="text-sm font-bold text-zinc-900">{c.name}</h3>
+                      <StatusBadge status={c.status || "ACTIVE"} />
+                    </div>
+                    <span className="font-mono text-sm font-semibold text-emerald-600 bg-emerald-50 border border-emerald-100 px-2.5 py-0.5 rounded-lg shrink-0">
+                      ₹ {Number(c.defaultAmount).toFixed(2)}
+                    </span>
+                  </div>
+                  <p className="text-xs text-zinc-500 mt-2 line-clamp-2">
+                    {c.description || "No description provided."}
+                  </p>
                 </div>
-                <p className="text-xs text-zinc-500 mt-2 line-clamp-2">
-                  {c.description || "No description provided."}
-                </p>
-              </div>
 
-              <div className="pt-4 mt-4 border-t border-zinc-100 flex items-center justify-end gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => handleOpenEdit(c)}
-                  className="h-8 px-2.5 text-xs text-zinc-600 hover:text-zinc-900 border-zinc-200"
-                >
-                  <Pencil className="w-3.5 h-3.5 mr-1" /> Edit
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    if (window.confirm(`Delete preset "${c.name}"?`)) {
-                      deleteMutation.mutate(c.id);
-                    }
-                  }}
-                  className="h-8 px-2.5 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 border-zinc-200"
-                >
-                  <Trash2 className="w-3.5 h-3.5 mr-1" /> Delete
-                </Button>
+                <div className="pt-4 mt-4 border-t border-zinc-100 flex flex-wrap items-center justify-end gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleOpenEdit(c)}
+                    className="h-8 px-2.5 text-xs text-zinc-600 hover:text-zinc-900 border-zinc-200"
+                    data-testid={`charge-edit-${c.id}`}
+                  >
+                    <Pencil className="w-3.5 h-3.5 mr-1" /> Edit
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => toggleStatusMutation.mutate(c)}
+                    disabled={toggleStatusMutation.isPending}
+                    className="h-8 px-2.5 text-xs text-zinc-600 hover:text-zinc-900 border-zinc-200"
+                    data-testid={`charge-toggle-${c.id}`}
+                  >
+                    <Power className="w-3.5 h-3.5 mr-1" />
+                    {(c.status || "ACTIVE") === "ACTIVE" ? "Disable" : "Enable"}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      if (window.confirm(`Delete preset "${c.name}"?`)) {
+                        deleteMutation.mutate(c.id);
+                      }
+                    }}
+                    className="h-8 px-2.5 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 border-zinc-200"
+                    data-testid={`charge-del-${c.id}`}
+                  >
+                    <Trash2 className="w-3.5 h-3.5 mr-1" /> Delete
+                  </Button>
+                </div>
               </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+          <div className="bg-white border border-zinc-200 rounded-xl overflow-hidden shadow-sm">
+            <TablePagination
+              page={safePage}
+              pageCount={pageCount}
+              total={filtered.length}
+              pageSize={pageSize}
+              shown={pagedCharges.length}
+              onPage={setPage}
+              onPageSize={(n) => {
+                setPageSize(n);
+                setPage(1);
+              }}
+              pageSizeOptions={[12, 24, 48, 96]}
+              sizeLabel="Items per page"
+              className="border-t-0"
+              testId="charge-pagination"
+            />
+          </div>
+        </>
       )}
 
       {/* Form Modal */}
@@ -140,6 +287,19 @@ export default function ChargeMasterPage() {
         open={modalOpen}
         onOpenChange={setModalOpen}
         initial={editingCharge}
+      />
+
+      <BulkImportDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        title="Bulk Import Charge Presets"
+        description="Upload a CSV or Excel (.xlsx/.xls) file. Rows are validated before importing."
+        templatePath="/charge-masters/template"
+        templateFilenameBase="charge-master-template"
+        importPath="/charge-masters/import"
+        columnsHint={["name*", "defaultAmount", "description", "status"]}
+        testIdPrefix="charge-import"
+        onDone={() => queryClient.invalidateQueries({ queryKey: ["charge-masters"] })}
       />
     </div>
   );
@@ -183,7 +343,7 @@ function ChargeMasterFormDialog({ open, onOpenChange, initial }) {
       queryClient.invalidateQueries({ queryKey: ["charge-masters"] });
       onOpenChange(false);
     } catch (err) {
-      toast.error(err?.response?.data?.message || "Failed to save charge preset");
+      toast.error(apiErrorMessage(err, "Failed to save charge preset"));
     } finally {
       setLoading(false);
     }
@@ -222,6 +382,7 @@ function ChargeMasterFormDialog({ open, onOpenChange, initial }) {
             <Input
               type="number"
               step="0.01"
+              min="0"
               value={form.defaultAmount}
               onChange={(e) => setForm({ ...form, defaultAmount: e.target.value })}
               placeholder="0.00"

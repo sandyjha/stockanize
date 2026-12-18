@@ -7,6 +7,7 @@ const { roleRepo, userRepo } = require('../repositories/user.repository');
 const { generateTempPassword } = require('../utils/generators');
 const { sendEmail, templates } = require('./mailer.service');
 const whatsappSvc = require('./whatsapp.service');
+const { evaluateWarehouseAccess, addMonthsUtc, DEFAULT_TRIAL_MONTHS } = require('../utils/subscriptionAccess');
 
 function toPublic(w) {
   if (!w) return null;
@@ -22,9 +23,15 @@ function toPublic(w) {
     freeTrialEnabled: w.freeTrialEnabled,
     trialStartDate: w.trialStartDate,
     trialEndDate: w.trialEndDate,
+    membershipStartDate: w.membershipStartDate,
+    membershipEndDate: w.membershipEndDate,
+    subscription: evaluateWarehouseAccess(w),
     status: w.status,
     profile: w.profile || null,
-    customerCount: w._count ? w._count.customers : undefined,
+    customerCount: w._count ? w._count.customers : w.customerCount,
+    activeCustomerCount: w.activeCustomerCount,
+    disabledCustomerCount: w.disabledCustomerCount,
+    customers: w.customers,
     admins: w.admins
       ? w.admins.map((a) => ({ id: a.id, email: a.email, fullName: a.fullName, status: a.status }))
       : undefined,
@@ -134,6 +141,32 @@ async function create(data, actor) {
   const role = await roleRepo.findByName('WAREHOUSE_ADMIN');
   if (!role) throw ApiError.internal('WAREHOUSE_ADMIN role missing (seed not run)');
 
+  const trialEnabled = !!data.freeTrialEnabled;
+
+  if (trialEnabled && (data.membershipStartDate || data.membershipEndDate)) {
+    throw ApiError.badRequest('Free trial and membership subscription cannot both be active at the same time');
+  }
+  if (!trialEnabled && (data.trialStartDate || data.trialEndDate)) {
+    throw ApiError.badRequest('Cannot set trial dates when free trial is disabled');
+  }
+
+  const trialStart = trialEnabled ? (data.trialStartDate || new Date()) : null;
+  const trialEnd = trialEnabled
+    ? (data.trialEndDate || addMonthsUtc(trialStart, DEFAULT_TRIAL_MONTHS))
+    : null;
+  const membershipStart = trialEnabled ? null : (data.membershipStartDate || null);
+  const membershipEnd = trialEnabled ? null : (data.membershipEndDate || null);
+
+  if (trialStart && trialEnd && new Date(trialEnd) < new Date(trialStart)) {
+    throw ApiError.badRequest('Trial end date cannot be before trial start date');
+  }
+  if ((membershipStart && !membershipEnd) || (!membershipStart && membershipEnd)) {
+    throw ApiError.badRequest('Both membership start date and end date are required');
+  }
+  if (membershipStart && membershipEnd && new Date(membershipEnd) < new Date(membershipStart)) {
+    throw ApiError.badRequest('Membership end date cannot be before membership start date');
+  }
+
   const result = await prisma.$transaction(async (tx) => {
     const warehouse = await tx.warehouse.create({
       data: {
@@ -144,9 +177,11 @@ async function create(data, actor) {
         mobile: data.mobile,
         alternateContactNumber: data.alternateContactNumber || null,
         address: data.address,
-        freeTrialEnabled: !!data.freeTrialEnabled,
-        trialStartDate: data.trialStartDate || null,
-        trialEndDate: data.trialEndDate || null,
+        freeTrialEnabled: trialEnabled,
+        trialStartDate: trialStart,
+        trialEndDate: trialEnd,
+        membershipStartDate: membershipStart,
+        membershipEndDate: membershipEnd,
         createdBy: actor ? actor.id : null,
         updatedBy: actor ? actor.id : null,
         profile: {
@@ -227,6 +262,48 @@ async function update(id, data, actor) {
     ...core
   } = data;
 
+  const effectiveTrialEnabled = data.freeTrialEnabled !== undefined ? !!data.freeTrialEnabled : existing.freeTrialEnabled;
+
+  if (effectiveTrialEnabled) {
+    if (data.membershipStartDate || data.membershipEndDate) {
+      throw ApiError.badRequest('Free trial and membership subscription cannot both be active at the same time');
+    }
+    const trialStart =
+      data.trialStartDate !== undefined
+        ? (data.trialStartDate || new Date())
+        : (existing.trialStartDate || new Date());
+    const trialEnd =
+      data.trialEndDate !== undefined
+        ? (data.trialEndDate || addMonthsUtc(trialStart, DEFAULT_TRIAL_MONTHS))
+        : (!existing.freeTrialEnabled
+          ? addMonthsUtc(trialStart, DEFAULT_TRIAL_MONTHS)
+          : (existing.trialEndDate || addMonthsUtc(trialStart, DEFAULT_TRIAL_MONTHS)));
+
+    if (new Date(trialEnd) < new Date(trialStart)) {
+      throw ApiError.badRequest('Trial end date cannot be before trial start date');
+    }
+    core.freeTrialEnabled = true;
+    core.trialStartDate = trialStart;
+    core.trialEndDate = trialEnd;
+    core.membershipStartDate = null;
+    core.membershipEndDate = null;
+  } else {
+    if (data.trialStartDate || data.trialEndDate) {
+      throw ApiError.badRequest('Cannot set trial dates when free trial is disabled');
+    }
+    const effectiveMemStart = data.membershipStartDate !== undefined ? data.membershipStartDate : existing.membershipStartDate;
+    const effectiveMemEnd = data.membershipEndDate !== undefined ? data.membershipEndDate : existing.membershipEndDate;
+    if ((effectiveMemStart && !effectiveMemEnd) || (!effectiveMemStart && effectiveMemEnd)) {
+      throw ApiError.badRequest('Both membership start date and end date are required');
+    }
+    if (effectiveMemStart && effectiveMemEnd && new Date(effectiveMemEnd) < new Date(effectiveMemStart)) {
+      throw ApiError.badRequest('Membership end date cannot be before membership start date');
+    }
+    core.freeTrialEnabled = false;
+    core.trialStartDate = null;
+    core.trialEndDate = null;
+  }
+
   const updated = await prisma.$transaction(async (tx) => {
     const w = await tx.warehouse.update({
       where: { id },
@@ -277,7 +354,7 @@ async function setStatus(id, status, actor) {
   const updated = await prisma.warehouse.update({
     where: { id },
     data: { status, updatedBy: actor ? actor.id : null },
-    include: { profile: true, admins: { where: { isDeleted: false } } },
+    include: { profile: true, admins: { where: { isDeleted: false, customerId: null } } },
   });
   // Cascade user status
   await prisma.user.updateMany({
@@ -314,9 +391,38 @@ async function softDelete(id, actor) {
 }
 
 async function getById(id) {
-  const w = await warehouseRepo.findById(id);
+  const [w, customers] = await Promise.all([
+    warehouseRepo.findById(id),
+    prisma.customer.findMany({
+      where: { warehouseId: id, isDeleted: false },
+      include: { profile: true },
+      orderBy: { createdAt: 'desc' },
+    }),
+  ]);
   if (!w) throw ApiError.notFound('Warehouse not found');
-  return toPublic(w);
+
+  const activeCustomerCount = customers.filter((c) => c.status === 'ACTIVE').length;
+  const disabledCustomerCount = customers.length - activeCustomerCount;
+
+  return toPublic({
+    ...w,
+    customerCount: customers.length,
+    activeCustomerCount,
+    disabledCustomerCount,
+    customers: customers.map((c) => ({
+      id: c.id,
+      businessName: c.businessName,
+      contactPerson: c.contactPerson,
+      businessEmail: c.businessEmail,
+      businessPhone: c.businessPhone,
+      businessCategory: c.businessCategory,
+      address: c.address,
+      perCartonPerDayRate: c.perCartonPerDayRate != null ? Number(c.perCartonPerDayRate) : null,
+      status: c.status,
+      profile: c.profile || null,
+      createdAt: c.createdAt,
+    })),
+  });
 }
 
 async function list({ where, skip, take, orderBy }) {

@@ -1,25 +1,57 @@
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Users, Package, Truck, Receipt, ChevronRight } from 'lucide-react';
+import { Users, Package, Truck, Receipt, ChevronRight, AlertTriangle } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import client from '@/lib/api';
 import PageHeader from '@/components/PageHeader';
-import { formatCurrency, formatNumber } from '@/lib/format';
+import { formatCurrency, formatNumber, formatDate } from '@/lib/format';
 import { CardSkeleton } from '@/components/Skeletons';
 import StatusBadge from '@/components/StatusBadge';
 
 export default function WarehouseOverview() {
+  const whQ = useQuery({ queryKey: ['wh-me'], queryFn: () => client.get('/warehouses/me').then((r) => r.data.data) });
   const cQ = useQuery({ queryKey: ['wh-customers-count'], queryFn: () => client.get('/customers', { params: { limit: 1 } }).then((r) => r.data.meta.pagination.total) });
   const iQ = useQuery({ queryKey: ['wh-inv-count'], queryFn: () => client.get('/inventory', { params: { limit: 1 } }).then((r) => r.data.meta.pagination.total) });
   const dPending = useQuery({ queryKey: ['wh-dispatch-pending'], queryFn: () => client.get('/dispatch-requests', { params: { status: 'PENDING', limit: 100 } }).then((r) => r.data.data) });
   const invUnpaid = useQuery({ queryKey: ['wh-inv-unpaid'], queryFn: () => client.get('/invoices', { params: { status: 'UNPAID', limit: 100 } }).then((r) => r.data.data) });
   const recentDispatch = useQuery({ queryKey: ['wh-dispatch-recent'], queryFn: () => client.get('/dispatch-requests', { params: { limit: 6 } }).then((r) => r.data.data) });
 
+  const subscription = whQ.data?.subscription;
   const unpaidTotal = (invUnpaid.data || []).reduce((s, i) => s + Number(i.grandTotal || 0), 0);
 
   return (
     <div data-testid="warehouse-overview-page">
       <PageHeader title="Warehouse dashboard" description="Live snapshot of customers, inventory, dispatch, and billing." />
+
+      {subscription?.showExpiryAlert && (
+        <div
+          className={`mb-6 rounded-xl border px-4 py-3.5 flex items-start gap-3 shadow-sm ${
+            subscription.daysRemaining <= 3
+              ? 'bg-rose-50 border-rose-300 text-rose-900'
+              : 'bg-amber-50 border-amber-300 text-amber-950'
+          }`}
+          role="alert"
+          data-testid="subscription-expiry-alert"
+        >
+          <AlertTriangle
+            className={`w-5 h-5 shrink-0 mt-0.5 ${
+              subscription.daysRemaining <= 3 ? 'text-rose-600' : 'text-amber-600'
+            }`}
+          />
+          <div className="flex-1 text-sm">
+            <div className="font-semibold">
+              {subscription.planType === 'TRIAL' ? 'Free Trial Expiring Soon' : 'Membership Expiring Soon'}
+              {subscription.daysRemaining === 0
+                ? ' — Expires Today'
+                : ` — ${subscription.daysRemaining} day${subscription.daysRemaining === 1 ? '' : 's'} remaining`}
+            </div>
+            <p className="text-xs mt-0.5 opacity-90">
+              {subscription.alertMessage}
+              {subscription.expiresAt ? ` (Expiry date: ${formatDate(subscription.expiresAt)})` : ''}
+            </p>
+          </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <Kpi to="/warehouse/customers" icon={Users} label="Customers" value={cQ.isLoading ? '…' : formatNumber(cQ.data || 0)} sub="Registered businesses" testId="kpi-cust" />

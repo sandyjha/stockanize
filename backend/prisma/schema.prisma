@@ -77,6 +77,8 @@ model Warehouse {
   freeTrialEnabled       Boolean           @default(false) @map("free_trial_enabled")
   trialStartDate         DateTime?         @map("trial_start_date")
   trialEndDate           DateTime?         @map("trial_end_date")
+  membershipStartDate    DateTime?         @map("membership_start_date")
+  membershipEndDate      DateTime?         @map("membership_end_date")
   status                 Status            @default(ACTIVE)
   isDeleted              Boolean           @default(false) @map("is_deleted")
   deletedAt              DateTime?         @map("deleted_at")
@@ -177,6 +179,7 @@ model Inventory {
   productName       String                 @map("product_name")
   companyName       String                 @map("company_name")
   batchNumber       String                 @map("batch_number")
+  unit              String?
   cartonQuantity    Int                    @map("carton_quantity")
   availableQuantity Int                    @map("available_quantity")
   inDate            DateTime               @map("in_date")
@@ -549,6 +552,7 @@ model CategoryMaster {
   warehouseId String    @map("warehouse_id")
   name        String
   description String?
+  status      Status    @default(ACTIVE)
   isDeleted   Boolean   @default(false) @map("is_deleted")
   createdAt   DateTime  @default(now()) @map("created_at")
   updatedAt   DateTime  @updatedAt @map("updated_at")
@@ -564,6 +568,7 @@ model CompanyMaster {
   warehouseId String    @map("warehouse_id")
   name        String
   description String?
+  status      Status    @default(ACTIVE)
   isDeleted   Boolean   @default(false) @map("is_deleted")
   createdAt   DateTime  @default(now()) @map("created_at")
   updatedAt   DateTime  @updatedAt @map("updated_at")

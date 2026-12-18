@@ -1,5 +1,20 @@
 require('dotenv').config();
 
+function normalizePortalUrl(rawUrl, fallbackUrl) {
+  const val = String(rawUrl || fallbackUrl || '').trim();
+  if (!val) return fallbackUrl;
+  return val.replace(/^(https?:\/\/)(?:www\.)?stockanize\.com(\b|\/|$)/i, '$1app.stockanize.com$2');
+}
+
+function normalizeMobileDownloadUrl(rawUrl) {
+  const fallback = 'https://play.google.com/store/apps/details?id=com.stockanize.client';
+  const val = String(rawUrl || '').trim();
+  if (!val || /^https?:\/\/(?:www\.)?stockanize\.com\/download\/?$/i.test(val)) {
+    return fallback;
+  }
+  return val;
+}
+
 const config = {
   env: process.env.NODE_ENV || 'development',
   port: parseInt(process.env.PORT || process.env.NODE_PORT || '8002', 10),
@@ -28,10 +43,16 @@ const config = {
   },
 
   urls: {
-    appWeb: process.env.APP_WEB_URL,
-    mobileDownload: process.env.APP_MOBILE_DOWNLOAD_URL,
-    warehouseLogin: process.env.WAREHOUSE_LOGIN_URL,
-    superAdminLogin: process.env.SUPER_ADMIN_LOGIN_URL,
+    appWeb: normalizePortalUrl(process.env.APP_WEB_URL, 'https://app.stockanize.com'),
+    mobileDownload: normalizeMobileDownloadUrl(process.env.APP_MOBILE_DOWNLOAD_URL),
+    warehouseLogin: normalizePortalUrl(
+      process.env.WAREHOUSE_LOGIN_URL,
+      'https://app.stockanize.com/warehouse/login'
+    ),
+    superAdminLogin: normalizePortalUrl(
+      process.env.SUPER_ADMIN_LOGIN_URL,
+      'https://app.stockanize.com/admin/login'
+    ),
   },
 
   smtp: {

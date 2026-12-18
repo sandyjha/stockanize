@@ -24,15 +24,19 @@ function warehouseWelcomeMessage({ warehouseName, loginUrl, email, tempPassword 
   );
 }
 
-function customerWelcomeMessage({ businessName, loginUrl, mobileDownloadUrl, email, tempPassword }) {
-  return (
-    `*Welcome to ${businessName} on Stockanize!*\n\n` +
-    `Mobile App: ${mobileDownloadUrl}\n` +
-    `Web Login: ${loginUrl}\n` +
-    `Email: ${email}\n` +
-    `Temp Password: ${tempPassword}\n\n` +
-    `Please change your password after first login.`
-  );
+const DEFAULT_MOBILE_APP_URL = 'https://play.google.com/store/apps/details?id=com.stockanize.client';
+
+function customerWelcomeMessage({ businessName, mobileDownloadUrl, email, tempPassword }) {
+  const appUrl = mobileDownloadUrl || DEFAULT_MOBILE_APP_URL;
+  return [
+    `*Welcome to ${businessName} on Stockanize!*`,
+    '',
+    `Mobile App: ${appUrl}`,
+    `Email: ${email}`,
+    `Temp Password: ${tempPassword}`,
+    '',
+    `Please change your password after first login.`,
+  ].join('\n');
 }
 
 module.exports = { buildAndLogShare, warehouseWelcomeMessage, customerWelcomeMessage };

@@ -4,8 +4,84 @@ const { nextInventoryId } = require('../utils/businessIds');
 const { sendEmail } = require('./mailer.service');
 const { notifyCustomerUsers } = require('./fcm.service');
 const { emitSyncEvent } = require('../realtime/socket');
+const { buildTabularBuffer, parseTabularUpload } = require('../utils/tabularImportExport');
+
+const STOCK_IMPORT_COLUMNS = [
+  { key: 'customerEmail', label: 'customerEmail', aliases: ['email', 'businessemail', 'clientemail'], required: false },
+  { key: 'customerName', label: 'customerName', aliases: ['customer', 'businessname', 'clientname', 'client'], required: false },
+  { key: 'productName', label: 'productName', aliases: ['product', 'itemname', 'name'], required: true },
+  { key: 'companyName', label: 'companyName', aliases: ['company', 'brand'], required: false },
+  { key: 'batchNumber', label: 'batchNumber', aliases: ['batch', 'batchno', 'lotnumber', 'lot'], required: true },
+  { key: 'cartonQuantity', label: 'cartonQuantity', aliases: ['quantity', 'qty', 'cartons', 'totalquantity'], required: true },
+  { key: 'unit', label: 'unit', aliases: ['uom', 'quantityunit', 'qtyunit'], required: false },
+  { key: 'inDate', label: 'inDate', aliases: ['inwarddate', 'date', 'receiveddate'], required: true },
+];
+
+const STOCK_TEMPLATE_COLUMNS = [
+  { key: 'customerEmail', header: 'customerEmail' },
+  { key: 'customerName', header: 'customerName' },
+  { key: 'productName', header: 'productName' },
+  { key: 'companyName', header: 'companyName' },
+  { key: 'batchNumber', header: 'batchNumber' },
+  { key: 'cartonQuantity', header: 'cartonQuantity' },
+  { key: 'unit', header: 'unit' },
+  { key: 'inDate', header: 'inDate' },
+];
+
+function parseImportDate(rawVal) {
+  const s = String(rawVal || '').trim();
+  if (!s) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+    const d = new Date(`${s}T00:00:00.000Z`);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+  const dmy = s.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})$/);
+  if (dmy) {
+    const day = Number(dmy[1]);
+    const month = Number(dmy[2]);
+    let year = Number(dmy[3]);
+    if (year < 100) year += 2000;
+    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+      const d = new Date(Date.UTC(year, month - 1, day));
+      if (d.getUTCFullYear() === year && d.getUTCMonth() === month - 1 && d.getUTCDate() === day) {
+        return d;
+      }
+    }
+    return null;
+  }
+  if (/^\d+(\.\d+)?$/.test(s)) {
+    const serial = Number(s);
+    if (serial >= 20000 && serial <= 80000) {
+      const utcDays = Math.floor(serial - 25569);
+      const d = new Date(utcDays * 86400 * 1000);
+      return Number.isNaN(d.getTime()) ? null : d;
+    }
+    return null;
+  }
+  const d = new Date(s);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+const INVENTORY_EXPORT_COLUMNS = [
+  { key: 'stockId', header: 'Stock ID' },
+  { key: 'batchNumber', header: 'Batch Number' },
+  { key: 'productName', header: 'Product Name' },
+  { key: 'companyName', header: 'Company Name' },
+  { key: 'customerName', header: 'Customer' },
+  { key: 'ratePerCartonPerWeek', header: 'Rate / Carton / Week' },
+  { key: 'unit', header: 'Unit' },
+  { key: 'totalQuantity', header: 'Total Quantity' },
+  { key: 'availableQuantity', header: 'Available Quantity' },
+  { key: 'ongoingRequestedQuantity', header: 'Pending Dispatch Qty' },
+  { key: 'dispatchedQuantity', header: 'Dispatched Quantity' },
+  { key: 'approvalStatus', header: 'Approval Status' },
+  { key: 'inDate', header: 'In Date' },
+];
 
 function resolveUnit(inv, unitMap = new Map()) {
+  if (inv?.unit && String(inv.unit).trim()) {
+    return String(inv.unit).trim();
+  }
   const nameKey = (inv.productName || '').trim().toLowerCase();
   const compKey = (inv.companyName || '').trim().toLowerCase();
   return (
@@ -128,6 +204,7 @@ async function create(warehouseId, data, actor) {
         productName: data.productName,
         companyName: data.companyName,
         batchNumber: data.batchNumber,
+        unit: data.unit ? String(data.unit).trim() : null,
         cartonQuantity: data.cartonQuantity,
         availableQuantity: 0,
         approvalStatus: 'PENDING_APPROVAL',
@@ -512,12 +589,279 @@ async function markNotificationsRead(userId, notificationId) {
   return { updated: true };
 }
 
+async function exportAll(warehouseId, { format = 'csv', where = {}, orderBy = { createdAt: 'desc' } } = {}) {
+  const { items } = await list(warehouseId, { where, skip: 0, take: 5000, orderBy });
+  const rows = items.map((i) => ({
+    stockId: i.businessId || i.id,
+    batchNumber: i.batchNumber || '',
+    productName: i.productName || '',
+    companyName: i.companyName || '',
+    customerName: i.customerName || '',
+    ratePerCartonPerWeek: i.perCartonPerDayRate != null ? Number(i.perCartonPerDayRate) : '',
+    unit: i.unit || 'CTN',
+    totalQuantity: i.cartonQuantity ?? 0,
+    availableQuantity: i.availableQuantity ?? 0,
+    ongoingRequestedQuantity: i.ongoingRequestedQuantity ?? 0,
+    dispatchedQuantity: i.dispatchedQuantity ?? 0,
+    approvalStatus: i.approvalStatus || 'APPROVED',
+    inDate: i.inDate ? new Date(i.inDate).toISOString().slice(0, 10) : '',
+  }));
+  return buildTabularBuffer(rows, INVENTORY_EXPORT_COLUMNS, { format, sheetName: 'StockReport' });
+}
+
+function generateTemplate(format = 'xlsx') {
+  const sample = [
+    {
+      customerEmail: 'customer@example.com',
+      customerName: 'Sunrise Pharma Distributors',
+      productName: 'Paracetamol 500mg',
+      companyName: 'Acme Pharma',
+      batchNumber: 'BATCH-2026-01',
+      cartonQuantity: 50,
+      unit: 'Cartons',
+      inDate: new Date().toISOString().slice(0, 10),
+    },
+  ];
+  return buildTabularBuffer(sample, STOCK_TEMPLATE_COLUMNS, { format, sheetName: 'StockTemplate' });
+}
+
+async function importFromFile(warehouseId, buffer, originalName, actor, { dryRun = false } = {}) {
+  if (!warehouseId) throw ApiError.forbidden('Warehouse context is required');
+  const rows = parseTabularUpload(buffer, originalName, STOCK_IMPORT_COLUMNS);
+
+  const hasCustomerCol = rows.some((r) => r.customerEmail !== undefined || r.customerName !== undefined);
+  if (!hasCustomerCol) {
+    throw ApiError.badRequest(
+      'Missing required column: customerEmail or customerName. Please download and use the sample template.',
+      [{ field: 'customerEmail', message: 'Missing required column "customerEmail" or "customerName"' }]
+    );
+  }
+
+  const [customers, products] = await Promise.all([
+    prisma.customer.findMany({
+      where: { warehouseId, isDeleted: false },
+      select: { id: true, businessEmail: true, businessName: true, status: true },
+    }),
+    prisma.productMaster.findMany({
+      where: { warehouseId, isDeleted: false },
+      select: { id: true, name: true, companyName: true, unit: true },
+    }),
+  ]);
+
+  const customerByEmail = new Map();
+  const customersByName = new Map();
+  for (const c of customers) {
+    if (c.businessEmail) customerByEmail.set(c.businessEmail.trim().toLowerCase(), c);
+    if (c.businessName) {
+      const k = c.businessName.trim().toLowerCase();
+      if (!customersByName.has(k)) customersByName.set(k, []);
+      customersByName.get(k).push(c);
+    }
+  }
+
+  const productsByName = new Map();
+  for (const p of products) {
+    const k = p.name.trim().toLowerCase();
+    if (!productsByName.has(k)) productsByName.set(k, []);
+    productsByName.get(k).push(p);
+  }
+
+  const seenInFile = new Map();
+  const results = {
+    total: rows.length,
+    valid: 0,
+    created: 0,
+    skipped: 0,
+    failed: 0,
+    dryRun: Boolean(dryRun),
+    errors: [],
+    skippedRows: [],
+  };
+
+  for (const r of rows) {
+    const rowNum = r.__rowNum;
+    const rawEmail = String(r.customerEmail || '').trim().toLowerCase();
+    const rawCustName = String(r.customerName || '').trim();
+    const productName = String(r.productName || '').trim();
+    let companyName = String(r.companyName || '').trim();
+    const batchNumber = String(r.batchNumber || '').trim();
+    const rawQty = String(r.cartonQuantity ?? '').trim();
+    const rawUnit = String(r.unit || '').trim();
+    const rawDate = String(r.inDate || '').trim();
+
+    let customer = null;
+    if (rawEmail) {
+      customer = customerByEmail.get(rawEmail) || null;
+      if (!customer) {
+        results.failed++;
+        results.errors.push({
+          row: rowNum,
+          field: 'customerEmail',
+          message: `Customer with email "${rawEmail}" not found in this warehouse`,
+        });
+        continue;
+      }
+    } else if (rawCustName) {
+      const matches = customersByName.get(rawCustName.toLowerCase()) || [];
+      if (matches.length === 0) {
+        results.failed++;
+        results.errors.push({
+          row: rowNum,
+          field: 'customerName',
+          message: `Customer "${rawCustName}" not found in this warehouse`,
+        });
+        continue;
+      }
+      if (matches.length > 1) {
+        results.failed++;
+        results.errors.push({
+          row: rowNum,
+          field: 'customerName',
+          message: `Multiple customers named "${rawCustName}" exist. Please specify customerEmail`,
+        });
+        continue;
+      }
+      customer = matches[0];
+    } else {
+      results.failed++;
+      results.errors.push({
+        row: rowNum,
+        field: 'customerEmail',
+        message: 'Customer email or customer name is required',
+      });
+      continue;
+    }
+
+    if (!productName) {
+      results.failed++;
+      results.errors.push({ row: rowNum, field: 'productName', message: 'Product name is required' });
+      continue;
+    }
+    if (productName.length > 200) {
+      results.failed++;
+      results.errors.push({ row: rowNum, field: 'productName', message: 'Product name must be 200 characters or fewer' });
+      continue;
+    }
+
+    if (!companyName) {
+      const prodMatches = productsByName.get(productName.toLowerCase()) || [];
+      const withComp = prodMatches.filter((p) => p.companyName && p.companyName.trim());
+      if (withComp.length === 1) {
+        companyName = withComp[0].companyName.trim();
+      }
+    }
+    if (!companyName) {
+      results.failed++;
+      results.errors.push({
+        row: rowNum,
+        field: 'companyName',
+        message: 'Company name is required (or match a Product Master entry with a company)',
+      });
+      continue;
+    }
+    if (companyName.length > 200) {
+      results.failed++;
+      results.errors.push({ row: rowNum, field: 'companyName', message: 'Company name must be 200 characters or fewer' });
+      continue;
+    }
+
+    if (!batchNumber) {
+      results.failed++;
+      results.errors.push({ row: rowNum, field: 'batchNumber', message: 'Batch number is required' });
+      continue;
+    }
+    if (batchNumber.length > 100) {
+      results.failed++;
+      results.errors.push({ row: rowNum, field: 'batchNumber', message: 'Batch number must be 100 characters or fewer' });
+      continue;
+    }
+
+    const qty = Number(rawQty);
+    if (rawQty === '' || !Number.isInteger(qty) || qty < 1) {
+      results.failed++;
+      results.errors.push({
+        row: rowNum,
+        field: 'cartonQuantity',
+        message: `Invalid quantity "${rawQty}". Must be a whole number >= 1`,
+      });
+      continue;
+    }
+
+    if (rawUnit && rawUnit.length > 50) {
+      results.failed++;
+      results.errors.push({
+        row: rowNum,
+        field: 'unit',
+        message: 'Unit must be 50 characters or fewer',
+      });
+      continue;
+    }
+
+    const parsedDate = parseImportDate(rawDate);
+    if (!parsedDate) {
+      results.failed++;
+      results.errors.push({
+        row: rowNum,
+        field: 'inDate',
+        message: rawDate ? `Invalid date "${rawDate}". Use YYYY-MM-DD format` : 'Inward date is required',
+      });
+      continue;
+    }
+
+    const dupKey = `${customer.id}::${productName.toLowerCase()}::${companyName.toLowerCase()}::${batchNumber.toLowerCase()}`;
+    if (seenInFile.has(dupKey)) {
+      results.failed++;
+      results.errors.push({
+        row: rowNum,
+        field: 'batchNumber',
+        message: `Duplicate stock batch "${batchNumber}" for ${productName} in file (first seen at row ${seenInFile.get(dupKey)})`,
+      });
+      continue;
+    }
+    seenInFile.set(dupKey, rowNum);
+
+    results.valid++;
+    if (dryRun) continue;
+
+    const prodMatches = productsByName.get(productName.toLowerCase()) || [];
+    const exactProd = prodMatches.find(
+      (p) => (p.companyName || '').trim().toLowerCase() === companyName.toLowerCase()
+    );
+    const resolvedUnit = rawUnit || exactProd?.unit || prodMatches.find((p) => p.unit)?.unit || 'Cartons';
+
+    try {
+      await create(
+        warehouseId,
+        {
+          customerId: customer.id,
+          productName,
+          companyName,
+          batchNumber,
+          unit: resolvedUnit,
+          cartonQuantity: qty,
+          inDate: parsedDate,
+        },
+        actor
+      );
+      results.created++;
+    } catch (err) {
+      results.failed++;
+      results.errors.push({ row: rowNum, field: 'row', message: err.message });
+    }
+  }
+
+  return results;
+}
+
 module.exports = {
   create,
   update,
   adjust,
   softDelete,
   list,
+  exportAll,
+  generateTemplate,
+  importFromFile,
   getById,
   toPublic,
   listPendingForCustomer,

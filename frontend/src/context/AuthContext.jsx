@@ -1,13 +1,23 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
-import { auth as authStore } from '@/lib/api';
+import client, { auth as authStore } from '@/lib/api';
 
 const AuthContext = createContext(null);
 
+export function dashboardPathForRole(role) {
+  if (role === 'SUPER_ADMIN') return '/admin';
+  if (role === 'WAREHOUSE_ADMIN') return '/warehouse';
+  return '/admin/login';
+}
+
+export function hasStoredSession() {
+  return !!(authStore.getUser() && (authStore.getAccessToken() || authStore.getRefreshToken()));
+}
+
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(() => authStore.getUser());
+  const [user, setUser] = useState(() => (hasStoredSession() ? authStore.getUser() : null));
 
   useEffect(() => {
-    const onChange = () => setUser(authStore.getUser());
+    const onChange = () => setUser(hasStoredSession() ? authStore.getUser() : null);
     window.addEventListener('wms:auth-changed', onChange);
     return () => window.removeEventListener('wms:auth-changed', onChange);
   }, []);
@@ -20,7 +30,28 @@ export function AuthProvider({ children }) {
     authStore.clear();
   }, []);
 
-  const value = { user, login, logout, isAuthenticated: !!user };
+  const verifySession = useCallback(async () => {
+    if (!hasStoredSession()) {
+      if (authStore.getUser()) authStore.clear();
+      return null;
+    }
+    try {
+      const res = await client.get('/auth/me');
+      const freshUser = res?.data?.data;
+      if (!freshUser) return null;
+      const current = authStore.getUser() || {};
+      const merged = { ...current, ...freshUser };
+      authStore.set({ user: merged });
+      return merged;
+    } catch {
+      if (authStore.getUser() || authStore.getAccessToken() || authStore.getRefreshToken()) {
+        authStore.clear();
+      }
+      return null;
+    }
+  }, []);
+
+  const value = { user, login, logout, verifySession, isAuthenticated: !!user };
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

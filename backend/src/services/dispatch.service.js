@@ -80,6 +80,9 @@ async function getProductUnitMap(warehouseId, productNames = []) {
 }
 
 function resolveItemUnit(item, unitMap = new Map()) {
+  if (item?.inventory?.unit && String(item.inventory.unit).trim()) {
+    return String(item.inventory.unit).trim();
+  }
   const nameKey = (item.productName || '').trim().toLowerCase();
   const compKey = (item.inventory?.companyName || item.companyName || '').trim().toLowerCase();
   return (

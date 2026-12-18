@@ -13,6 +13,17 @@ const { userRepo, refreshTokenRepo } = require('../repositories/user.repository'
 const prisma = require('../config/prisma');
 const { sendEmail, templates } = require('./mailer.service');
 const otpService = require('./otp.service');
+const { evaluateWarehouseAccess } = require('../utils/subscriptionAccess');
+
+async function assertWarehouseAccessForUser(user) {
+  if (!user || user.role?.name === 'SUPER_ADMIN' || !user.warehouseId) return null;
+  const warehouse = await prisma.warehouse.findUnique({ where: { id: user.warehouseId } });
+  const access = evaluateWarehouseAccess(warehouse);
+  if (!access.allowed) {
+    throw new ApiError(403, access.code, access.reason, access);
+  }
+  return { warehouse, access };
+}
 
 function hashResetOtp(otp) {
   return crypto.createHash('sha256').update(String(otp).trim()).digest('hex');
@@ -103,6 +114,8 @@ async function loginWithRole(email, password, expectedRole, { ip, userAgent } = 
   const ok = await bcrypt.compare(password, user.passwordHash);
   if (!ok) throw ApiError.unauthorized('Invalid email or password');
 
+  await assertWarehouseAccessForUser(user);
+
   // Step 1 of 2-step login — issue an OTP challenge.
   const challenge = await otpService.createChallenge({
     user: { id: user.id, email: user.email, fullName: user.fullName },
@@ -118,11 +131,13 @@ async function loginWithRole(email, password, expectedRole, { ip, userAgent } = 
 
 async function verifyOtp(challengeId, code) {
   const user = await otpService.verify({ challengeId, code });
+  const whCheck = await assertWarehouseAccessForUser(user);
   await userRepo.updateLastLogin(user.id);
   const tokens = await issueTokens(user);
 
-  let warehouseName = null;
+  let warehouseName = whCheck?.warehouse?.name || null;
   let customerProfile = null;
+  const subscription = whCheck?.access || null;
 
   if (user.customerId) {
     const cust = await prisma.customer.findUnique({
@@ -133,10 +148,10 @@ async function verifyOtp(challengeId, code) {
       },
     });
     if (cust) {
-      warehouseName = cust.warehouse ? cust.warehouse.name : null;
+      warehouseName = cust.warehouse ? cust.warehouse.name : warehouseName;
       customerProfile = formatCustomerProfile(cust);
     }
-  } else if (user.warehouseId) {
+  } else if (user.warehouseId && !warehouseName) {
     const wh = await prisma.warehouse.findUnique({
       where: { id: user.warehouseId },
       select: { name: true },
@@ -146,8 +161,9 @@ async function verifyOtp(challengeId, code) {
 
   const pub = publicUser(user);
   return {
-    user: { ...pub, warehouseName },
+    user: { ...pub, warehouseName, subscription },
     customer: customerProfile,
+    subscription,
     ...tokens,
   };
 }
@@ -169,11 +185,12 @@ async function refresh(refreshToken) {
 
   const user = await userRepo.findById(decoded.sub);
   if (!user || user.status !== 'ACTIVE') throw ApiError.unauthorized('User inactive');
+  const whCheck = await assertWarehouseAccessForUser(user);
 
   // Rotate refresh token
   await refreshTokenRepo.revoke(refreshToken);
   const tokens = await issueTokens(user);
-  return { user: publicUser(user), ...tokens };
+  return { user: { ...publicUser(user), subscription: whCheck?.access || null }, ...tokens };
 }
 
 async function forgotPassword(email, { portalRole } = {}) {
@@ -242,11 +259,11 @@ async function forgotPassword(email, { portalRole } = {}) {
       ? config.urls.warehouseLogin
       : config.urls.appWeb || config.urls.warehouseLogin;
 
-  let webOrigin = 'https://stockanize.com';
+  let webOrigin = 'https://app.stockanize.com';
   try {
     if (rawUrl) webOrigin = new URL(rawUrl).origin;
   } catch {
-    webOrigin = String(rawUrl || 'https://stockanize.com')
+    webOrigin = String(rawUrl || 'https://app.stockanize.com')
       .replace(/\/(admin|warehouse)\/login\/?$/, '')
       .replace(/\/+$/, '');
   }
@@ -391,30 +408,35 @@ async function getProfile(userId) {
 
   let warehouseName = null;
   let customerProfile = null;
+  let subscription = null;
 
   if (user.customerId) {
     const cust = await prisma.customer.findUnique({
       where: { id: user.customerId },
       include: {
-        warehouse: { select: { name: true } },
+        warehouse: true,
         profile: true,
       },
     });
     if (cust) {
       warehouseName = cust.warehouse ? cust.warehouse.name : null;
       customerProfile = formatCustomerProfile(cust);
+      if (cust.warehouse) subscription = evaluateWarehouseAccess(cust.warehouse);
     }
   } else if (user.warehouseId) {
     const wh = await prisma.warehouse.findUnique({
       where: { id: user.warehouseId },
-      select: { name: true },
     });
     warehouseName = wh ? wh.name : null;
+    if (wh && user.role?.name !== 'SUPER_ADMIN') {
+      subscription = evaluateWarehouseAccess(wh);
+    }
   }
 
   return {
-    user: { ...publicUser(user), warehouseName },
+    user: { ...publicUser(user), warehouseName, subscription },
     customer: customerProfile,
+    subscription,
   };
 }
 

@@ -2,7 +2,7 @@ import React, { useState, useMemo, useEffect } from "react";
 import "./reports-motion.css";
 import { AnimatedText, ReportSkeleton } from "./ReportsMotion";
 import { useQuery } from "@tanstack/react-query";
-import API from "@/lib/api";
+import API, { downloadAuthenticatedFile } from "@/lib/api";
 import PageHeader from "@/components/PageHeader";
 import DatePeriodFilterBar, {
   DATE_PERIOD_OPTIONS,
@@ -13,6 +13,14 @@ import DatePeriodFilterBar, {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import {
   FileSpreadsheet, FileText, Download, RotateCcw, Package, Truck, Users,
@@ -1681,6 +1689,82 @@ export function ReportsPage() {
             <span>Download CSV</span>
             <Download className="w-3.5 h-3.5 ml-0.5" />
           </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button type="button" variant="outline" className="h-9 px-3.5 text-xs font-semibold gap-1.5 border-zinc-300 bg-white" data-testid="reports-more-exports">
+                <Download className="w-3.5 h-3.5 text-zinc-700" />
+                <span>Exports (Stock / Customer / Master)</span>
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-60 bg-white">
+              <DropdownMenuLabel className="text-[11px] uppercase text-zinc-500">Stock &amp; Customer Reports</DropdownMenuLabel>
+              <DropdownMenuItem
+                onClick={() =>
+                  downloadAuthenticatedFile("/inventory/export", { format: "xlsx", customerId: customerId || undefined }, "stock-report.xlsx")
+                    .then(() => toast.success("Stock report (Excel) downloaded"))
+                    .catch((e) => toast.error(e.message))
+                }
+              >
+                Stock Report (Excel .xlsx)
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() =>
+                  downloadAuthenticatedFile("/customers/export", { format: "csv" }, "customer-report.csv")
+                    .then(() => toast.success("Customer report (CSV) downloaded"))
+                    .catch((e) => toast.error(e.message))
+                }
+              >
+                Customer Report (CSV)
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() =>
+                  downloadAuthenticatedFile("/customers/export", { format: "xlsx" }, "customer-report.xlsx")
+                    .then(() => toast.success("Customer report (Excel) downloaded"))
+                    .catch((e) => toast.error(e.message))
+                }
+              >
+                Customer Report (Excel .xlsx)
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel className="text-[11px] uppercase text-zinc-500">Master Data</DropdownMenuLabel>
+              <DropdownMenuItem
+                onClick={() =>
+                  downloadAuthenticatedFile("/products/export", { format: "xlsx" }, "product-master.xlsx")
+                    .then(() => toast.success("Product master downloaded"))
+                    .catch((e) => toast.error(e.message))
+                }
+              >
+                Product Master (Excel .xlsx)
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() =>
+                  downloadAuthenticatedFile("/category-masters/export", { format: "xlsx" }, "category-master.xlsx")
+                    .then(() => toast.success("Category master downloaded"))
+                    .catch((e) => toast.error(e.message))
+                }
+              >
+                Category Master (Excel .xlsx)
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() =>
+                  downloadAuthenticatedFile("/company-masters/export", { format: "xlsx" }, "company-master.xlsx")
+                    .then(() => toast.success("Company master downloaded"))
+                    .catch((e) => toast.error(e.message))
+                }
+              >
+                Company Master (Excel .xlsx)
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() =>
+                  downloadAuthenticatedFile("/charge-masters/export", { format: "xlsx" }, "charge-master.xlsx")
+                    .then(() => toast.success("Charge master downloaded"))
+                    .catch((e) => toast.error(e.message))
+                }
+              >
+                Charge Master (Excel .xlsx)
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
 

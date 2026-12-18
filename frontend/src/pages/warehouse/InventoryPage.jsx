@@ -1,11 +1,13 @@
 import React, { useState, useMemo } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import API from "@/lib/api";
+import API, { downloadAuthenticatedFile } from "@/lib/api";
 import PageHeader from "@/components/PageHeader";
 import { TableSkeleton } from "@/components/Skeletons";
 import EmptyState from "@/components/EmptyState";
 import ListToolbar from "@/components/ListToolbar";
+import AddStockDialog from "@/components/AddStockDialog";
+import BulkImportDialog from "@/components/BulkImportDialog";
 import DatePeriodFilterBar, {
   DATE_PERIOD_OPTIONS,
   matchesDatePeriod,
@@ -47,6 +49,9 @@ import {
   XCircle,
   Layers,
   Truck,
+  Plus,
+  Download,
+  Upload,
 } from "lucide-react";
 import { toast } from "sonner";
 import { formatDate } from "@/lib/format";
@@ -269,9 +274,11 @@ export function InventoryPage() {
   const [adjustModal, setAdjustModal] = useState({ open: false, type: "increase", item: null, quantity: "", reason: "", error: "" });
   const [historyModal, setHistoryModal] = useState({ open: false, item: null });
   const [editModal, setEditModal] = useState({
-    open: false, item: null, productName: "", companyName: "", batchNumber: "", inDate: "", customerId: "",
+    open: false, item: null, productName: "", companyName: "", batchNumber: "", unit: "", inDate: "", customerId: "",
   });
   const [deleteModal, setDeleteModal] = useState({ open: false, item: null });
+  const [addStockOpen, setAddStockOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
 
   const customersQ = useQuery({
     queryKey: ["customers-lite"],
@@ -355,7 +362,7 @@ export function InventoryPage() {
     mutationFn: ({ id, data }) => API.patch("/inventory/" + id, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["inventory"] });
-      setEditModal({ open: false, item: null, productName: "", companyName: "", batchNumber: "", inDate: "", customerId: "" });
+      setEditModal({ open: false, item: null, productName: "", companyName: "", batchNumber: "", unit: "", inDate: "", customerId: "" });
       toast.success("Stock batch updated");
     },
     onError: (err) => toast.error(err.response?.data?.message || "Update failed"),
@@ -546,11 +553,63 @@ export function InventoryPage() {
     setPage(1);
   };
 
+  const exportStockReport = async (format) => {
+    try {
+      await downloadAuthenticatedFile(
+        "/inventory/export",
+        {
+          format,
+          search: search.trim() || undefined,
+          customerId: customerId || undefined,
+          approvalStatus: approvalStatus || undefined,
+        },
+        `stock-report.${format}`
+      );
+      toast.success(`Stock report downloaded (${format.toUpperCase()})`);
+    } catch (err) {
+      toast.error(err.message);
+    }
+  };
+
   return (
     <div data-testid="inventory-page" className="p-6 space-y-4">
       <PageHeader
         title="Inventory"
-        subtitle="Stock batches physically stored in your warehouse. Add stock via a customer's row in Customers."
+        description="Stock batches physically stored in your warehouse."
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" className="h-10" data-testid="inv-export-btn">
+                  <Download className="w-4 h-4 mr-1.5" /> Stock Report
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-48 bg-white">
+                <DropdownMenuItem onClick={() => exportStockReport("csv")} data-testid="inv-export-csv">
+                  Download CSV
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => exportStockReport("xlsx")} data-testid="inv-export-xlsx">
+                  Download Excel (.xlsx)
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <Button
+              variant="outline"
+              onClick={() => setImportOpen(true)}
+              className="h-10"
+              data-testid="inv-import-btn"
+            >
+              <Upload className="w-4 h-4 mr-1.5" /> Bulk Import
+            </Button>
+            <Button
+              onClick={() => setAddStockOpen(true)}
+              className="bg-zinc-950 hover:bg-zinc-800 text-white h-10"
+              data-testid="inv-add-stock-btn"
+            >
+              <Plus className="w-4 h-4 mr-1.5" /> Add stock
+            </Button>
+          </div>
+        }
       />
 
       <DatePeriodFilterBar
@@ -789,6 +848,7 @@ export function InventoryPage() {
                                     productName: i.productName || "",
                                     companyName: i.companyName || "",
                                     batchNumber: i.batchNumber || "",
+                                    unit: i.unit || "",
                                     inDate: i.inDate ? i.inDate.slice(0, 10) : "",
                                     customerId: i.customerId || "",
                                   })
@@ -1041,6 +1101,7 @@ export function InventoryPage() {
                     productName: editModal.productName,
                     companyName: editModal.companyName,
                     batchNumber: editModal.batchNumber,
+                    unit: editModal.unit?.trim() || null,
                     inDate: editModal.inDate ? new Date(editModal.inDate).toISOString() : undefined,
                   },
                 })
@@ -1095,7 +1156,7 @@ export function InventoryPage() {
 
         <div className="rounded-xl border border-zinc-200 bg-white p-4 space-y-4">
           <div className="text-xs font-semibold text-zinc-900">Batch details</div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <Field label="Batch #">
               <Input
                 type="text"
@@ -1103,6 +1164,30 @@ export function InventoryPage() {
                 value={editModal.batchNumber}
                 onChange={(e) => setEditModal({ ...editModal, batchNumber: e.target.value })}
               />
+            </Field>
+            <Field label="Unit">
+              <Select
+                value={editModal.unit || "Cartons"}
+                onValueChange={(val) => setEditModal({ ...editModal, unit: val })}
+              >
+                <SelectTrigger className="w-full h-10 text-sm bg-white">
+                  <SelectValue placeholder="Select unit" />
+                </SelectTrigger>
+                <SelectContent className="bg-white">
+                  {["Cartons", "Boxes", "Pieces", "Packets", "Bags", "Pallets", "KG", "LTR"]
+                    .concat(
+                      editModal.unit &&
+                        !["Cartons", "Boxes", "Pieces", "Packets", "Bags", "Pallets", "KG", "LTR"].includes(editModal.unit)
+                        ? [editModal.unit]
+                        : []
+                    )
+                    .map((u) => (
+                      <SelectItem key={u} value={u}>
+                        {u}
+                      </SelectItem>
+                    ))}
+                </SelectContent>
+              </Select>
             </Field>
             <Field label="In date">
               <Input
@@ -1146,6 +1231,40 @@ export function InventoryPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      <AddStockDialog
+        open={addStockOpen}
+        onClose={() => setAddStockOpen(false)}
+        defaultCustomerId={customerId}
+        onSaved={() => {
+          setAddStockOpen(false);
+          queryClient.invalidateQueries({ queryKey: ["inventory"] });
+          queryClient.invalidateQueries({ queryKey: ["customers"] });
+          toast.success("Stock added & sent to customer for approval");
+        }}
+      />
+      <BulkImportDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        title="Bulk Import Stock"
+        description="Upload a CSV or Excel (.xlsx/.xls) file. Rows are validated before creating pending-approval stock entries."
+        templatePath="/inventory/template"
+        templateFilenameBase="stock-template"
+        importPath="/inventory/import"
+        columnsHint={[
+          "customerEmail* (or customerName*)",
+          "productName*",
+          "companyName*",
+          "batchNumber*",
+          "cartonQuantity*",
+          "unit (e.g. Cartons, Boxes, Pieces)",
+          "inDate* (YYYY-MM-DD)",
+        ]}
+        testIdPrefix="inv-import"
+        onDone={() => {
+          queryClient.invalidateQueries({ queryKey: ["inventory"] });
+          queryClient.invalidateQueries({ queryKey: ["customers"] });
+        }}
+      />
     </div>
   );
 }

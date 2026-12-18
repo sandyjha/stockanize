@@ -71,6 +71,44 @@ async function resetPassword(req, res) {
   return ok(res, r, 'Customer password reset');
 }
 
+async function downloadTemplate(req, res) {
+  const format = req.query.format || 'xlsx';
+  const { buffer, contentType, extension } = svc.generateTemplate(format);
+  res.setHeader('Content-Type', contentType);
+  res.setHeader('Content-Disposition', `attachment; filename="customers-template.${extension}"`);
+  return res.send(buffer);
+}
+
+async function exportCustomers(req, res) {
+  const warehouseId = requireWarehouseContext(req);
+  const format = req.query.format || 'csv';
+  const where = {};
+  if (req.query.status) where.status = req.query.status;
+  if (req.query.search) {
+    const search = String(req.query.search).trim();
+    if (search) {
+      where.OR = [
+        { businessName: { contains: search } },
+        { businessEmail: { contains: search } },
+        { contactPerson: { contains: search } },
+        { businessPhone: { contains: search } },
+      ];
+    }
+  }
+  const { buffer, contentType, extension } = await svc.exportAll(warehouseId, { format, where });
+  res.setHeader('Content-Type', contentType);
+  res.setHeader('Content-Disposition', `attachment; filename="customer-report.${extension}"`);
+  return res.send(buffer);
+}
+
+async function importCustomers(req, res) {
+  const warehouseId = requireWarehouseContext(req);
+  if (!req.file) throw ApiError.badRequest('No file uploaded');
+  const dryRun = String(req.query.dryRun || '').toLowerCase() === 'true';
+  const result = await svc.importFromFile(warehouseId, req.file.buffer, req.file.originalname, req.user, { dryRun });
+  return ok(res, result, dryRun ? 'Validation complete' : 'Import complete');
+}
+
 module.exports = {
   createCustomer,
   listCustomers,
@@ -80,4 +118,7 @@ module.exports = {
   disableCustomer,
   deleteCustomer,
   resetPassword,
+  downloadTemplate,
+  exportCustomers,
+  importCustomers,
 };

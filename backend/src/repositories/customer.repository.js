@@ -8,7 +8,10 @@ const customerRepo = {
       where: warehouseId ? { id, warehouseId, isDeleted: false } : { id, isDeleted: false },
       include: {
         profile: true,
-        users: { where: { isDeleted: false }, select: { id: true, email: true, status: true } },
+        users: {
+          where: { isDeleted: false },
+          select: { id: true, email: true, status: true, lastLoginAt: true },
+        },
       },
     }),
 
@@ -27,7 +30,13 @@ const customerRepo = {
         skip,
         take,
         orderBy,
-        include: { profile: true },
+        include: {
+          profile: true,
+          users: {
+            where: { isDeleted: false },
+            select: { id: true, email: true, status: true, lastLoginAt: true },
+          },
+        },
       }),
       prisma.customer.count({ where }),
     ]);

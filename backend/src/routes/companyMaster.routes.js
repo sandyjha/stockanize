@@ -1,84 +1,76 @@
 const express = require('express');
-const router = express.Router();
-const prisma = require('../config/prisma');
+const multer = require('multer');
+const asyncHandler = require('../utils/asyncHandler');
 const { requireAuth, requireRole } = require('../middlewares/auth');
+const svc = require('../services/companyMaster.service');
+const { resolveWarehouseId } = require('../utils/tabularImportExport');
+
+const router = express.Router();
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 
 router.use(requireAuth, requireRole('WAREHOUSE_ADMIN', 'SUPER_ADMIN'));
 
-// GET /api/company-masters
-router.get('/', async (req, res, next) => {
-  try {
-    const warehouseId = req.user.warehouseId;
-    const items = await prisma.companyMaster.findMany({
-      where: { warehouseId, isDeleted: false },
-      orderBy: { name: 'asc' },
-    });
-    res.json({ success: true, data: items });
-  } catch (err) {
-    next(err);
-  }
-});
+router.get('/', asyncHandler(async (req, res) => {
+  const warehouseId = resolveWarehouseId(req);
+  const status = (req.query.status || '').trim().toUpperCase();
+  const items = await svc.list(warehouseId, { status });
+  return res.json({ success: true, data: items });
+}));
 
-// POST /api/company-masters
-router.post('/', async (req, res, next) => {
-  try {
-    const warehouseId = req.user.warehouseId;
-    const { name, description } = req.body;
+router.get('/template', asyncHandler(async (req, res) => {
+  const format = req.query.format || 'xlsx';
+  const { buffer, contentType, extension } = svc.generateTemplate(format);
+  res.setHeader('Content-Type', contentType);
+  res.setHeader('Content-Disposition', `attachment; filename="company-master-template.${extension}"`);
+  return res.send(buffer);
+}));
 
-    if (!name || !name.trim()) {
-      return res.status(400).json({ success: false, message: 'Company name is required' });
-    }
+router.get('/export', asyncHandler(async (req, res) => {
+  const warehouseId = resolveWarehouseId(req);
+  const format = req.query.format || 'csv';
+  const status = (req.query.status || '').trim().toUpperCase();
+  const { buffer, contentType, extension } = await svc.exportAll(warehouseId, { format, status });
+  res.setHeader('Content-Type', contentType);
+  res.setHeader('Content-Disposition', `attachment; filename="company-master.${extension}"`);
+  return res.send(buffer);
+}));
 
-    const trimmed = name.trim();
-    const existing = await prisma.companyMaster.findFirst({
-      where: {
-        warehouseId,
-        name: trimmed,
-        isDeleted: false,
-      },
-    });
+router.post('/import', upload.single('file'), asyncHandler(async (req, res) => {
+  const warehouseId = resolveWarehouseId(req);
+  if (!req.file) return res.status(400).json({ success: false, message: 'No file uploaded' });
+  const dryRun = String(req.query.dryRun || '').toLowerCase() === 'true';
+  const result = await svc.importFromFile(warehouseId, req.file.buffer, req.file.originalname, { dryRun });
+  return res.json({ success: true, message: dryRun ? 'Validation complete' : 'Import complete', data: result });
+}));
 
-    if (existing) {
-      return res.status(409).json({ success: false, message: 'Company name already exists' });
-    }
+router.post('/', asyncHandler(async (req, res) => {
+  const warehouseId = resolveWarehouseId(req);
+  const created = await svc.create(warehouseId, req.body);
+  return res.status(201).json({ success: true, message: 'Company created', data: created });
+}));
 
-    const created = await prisma.companyMaster.create({
-      data: {
-        warehouseId,
-        name: trimmed,
-        description: description ? description.trim() : null,
-      },
-    });
+router.patch('/:id', asyncHandler(async (req, res) => {
+  const warehouseId = resolveWarehouseId(req);
+  const updated = await svc.update(warehouseId, req.params.id, req.body);
+  return res.json({ success: true, message: 'Company updated', data: updated });
+}));
 
-    res.status(201).json({ success: true, data: created });
-  } catch (err) {
-    next(err);
-  }
-});
+router.post('/:id/enable', asyncHandler(async (req, res) => {
+  const warehouseId = resolveWarehouseId(req);
+  const item = await svc.setStatus(warehouseId, req.params.id, 'ACTIVE');
+  return res.json({ success: true, message: 'Company enabled', data: item });
+}));
 
-// DELETE /api/company-masters/:id (Soft delete)
-router.delete('/:id', async (req, res, next) => {
-  try {
-    const warehouseId = req.user.warehouseId;
-    const { id } = req.params;
+router.post('/:id/disable', asyncHandler(async (req, res) => {
+  const warehouseId = resolveWarehouseId(req);
+  const item = await svc.setStatus(warehouseId, req.params.id, 'DISABLED');
+  return res.json({ success: true, message: 'Company disabled', data: item });
+}));
 
-    const existing = await prisma.companyMaster.findFirst({
-      where: { id, warehouseId, isDeleted: false },
-    });
-
-    if (!existing) {
-      return res.status(404).json({ success: false, message: 'Company not found' });
-    }
-
-    await prisma.companyMaster.update({
-      where: { id },
-      data: { isDeleted: true },
-    });
-
-    res.json({ success: true, message: 'Company deleted successfully' });
-  } catch (err) {
-    next(err);
-  }
-});
+router.delete('/:id', asyncHandler(async (req, res) => {
+  const warehouseId = resolveWarehouseId(req);
+  await svc.remove(warehouseId, req.params.id);
+  return res.json({ success: true, message: 'Company deleted successfully' });
+}));
 
 module.exports = router;

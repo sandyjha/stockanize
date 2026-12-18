@@ -13,8 +13,23 @@ import { stripEmpty } from '@/lib/formUtils';
 const EMPTY = {
   name: '', contactPersonName: '', email: '', mobile: '', alternateContactNumber: '', address: '',
   freeTrialEnabled: false, trialStartDate: '', trialEndDate: '',
+  membershipStartDate: '', membershipEndDate: '',
   gstNumber: '', panNumber: '', companyName: '', city: '', state: '', country: 'India', pincode: '',
 };
+
+function todayIso() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function addMonthsIso(startIso, months = 3) {
+  const base = startIso ? new Date(`${startIso}T00:00:00Z`) : new Date();
+  const targetMonth = base.getUTCMonth() + months;
+  const year = base.getUTCFullYear() + Math.floor(targetMonth / 12);
+  const month = ((targetMonth % 12) + 12) % 12;
+  const day = base.getUTCDate();
+  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(year, month, Math.min(day, lastDay))).toISOString().slice(0, 10);
+}
 
 export default function WarehouseFormDialog({ open, onOpenChange, initial, onSaved }) {
   const isEdit = !!initial;
@@ -31,6 +46,8 @@ export default function WarehouseFormDialog({ open, onOpenChange, initial, onSav
           ...(initial.profile || {}),
           trialStartDate: initial.trialStartDate ? initial.trialStartDate.slice(0, 10) : '',
           trialEndDate: initial.trialEndDate ? initial.trialEndDate.slice(0, 10) : '',
+          membershipStartDate: initial.membershipStartDate ? initial.membershipStartDate.slice(0, 10) : '',
+          membershipEndDate: initial.membershipEndDate ? initial.membershipEndDate.slice(0, 10) : '',
         });
       } else {
         setForm(EMPTY);
@@ -49,9 +66,24 @@ export default function WarehouseFormDialog({ open, onOpenChange, initial, onSav
     setErrors({});
     try {
       const payload = stripEmpty({ ...form }, { keepFalsy: true });
-      // freeTrialEnabled is a boolean; stripEmpty keeps `false` because keepFalsy:true is default.
-      // Explicitly ensure the boolean is passed through:
       payload.freeTrialEnabled = !!form.freeTrialEnabled;
+      if (payload.freeTrialEnabled) {
+        if (!form.trialStartDate || !form.trialEndDate) {
+          toast.error('Please enter both trial start and trial end dates');
+          setLoading(false);
+          return;
+        }
+        payload.membershipStartDate = null;
+        payload.membershipEndDate = null;
+      } else {
+        if ((form.membershipStartDate && !form.membershipEndDate) || (!form.membershipStartDate && form.membershipEndDate)) {
+          toast.error('Please enter both membership start and end dates');
+          setLoading(false);
+          return;
+        }
+        payload.trialStartDate = null;
+        payload.trialEndDate = null;
+      }
       const res = isEdit
         ? await client.patch(`/warehouses/${initial.id}`, payload)
         : await client.post('/warehouses', payload);
@@ -118,15 +150,89 @@ export default function WarehouseFormDialog({ open, onOpenChange, initial, onSav
             </div>
           </Section>
 
-          <Section title="Free trial">
-            <div className="flex items-center gap-3 mb-3">
-              <Switch id="wh-trial" checked={!!form.freeTrialEnabled} onCheckedChange={(v) => update({ freeTrialEnabled: v })} data-testid="wh-form-trial-switch" />
-              <Label htmlFor="wh-trial" className="text-sm">Enable free trial</Label>
+          <Section title="Plan &amp; subscription">
+            <div className="flex items-center justify-between gap-3 mb-3">
+              <div className="flex items-center gap-3">
+                <Switch
+                  id="wh-trial"
+                  checked={!!form.freeTrialEnabled}
+                  onCheckedChange={(v) => {
+                    if (v) {
+                      const start = form.trialStartDate || todayIso();
+                      const end = form.trialEndDate || addMonthsIso(start, 3);
+                      update({
+                        freeTrialEnabled: true,
+                        trialStartDate: start,
+                        trialEndDate: end,
+                        membershipStartDate: '',
+                        membershipEndDate: '',
+                      });
+                    } else {
+                      update({
+                        freeTrialEnabled: false,
+                        trialStartDate: '',
+                        trialEndDate: '',
+                      });
+                    }
+                  }}
+                  data-testid="wh-form-trial-switch"
+                />
+                <Label htmlFor="wh-trial" className="text-sm">Enable free trial (3 months default)</Label>
+              </div>
+              {form.freeTrialEnabled && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-7 text-xs"
+                  onClick={() => {
+                    const start = form.trialStartDate || todayIso();
+                    update({ trialStartDate: start, trialEndDate: addMonthsIso(start, 3) });
+                  }}
+                >
+                  Set 3 months
+                </Button>
+              )}
             </div>
-            {form.freeTrialEnabled && (
+            {form.freeTrialEnabled ? (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <Field label="Trial start"><Input type="date" value={form.trialStartDate || ''} onChange={(e) => update({ trialStartDate: e.target.value })} data-testid="wh-form-trial-start" /></Field>
-                <Field label="Trial end"><Input type="date" value={form.trialEndDate || ''} onChange={(e) => update({ trialEndDate: e.target.value })} data-testid="wh-form-trial-end" /></Field>
+                <Field label="Trial start*" error={errors.trialStartDate}>
+                  <Input
+                    type="date"
+                    value={form.trialStartDate || ''}
+                    onChange={(e) => update({ trialStartDate: e.target.value })}
+                    required
+                    data-testid="wh-form-trial-start"
+                  />
+                </Field>
+                <Field label="Trial end*" error={errors.trialEndDate}>
+                  <Input
+                    type="date"
+                    value={form.trialEndDate || ''}
+                    onChange={(e) => update({ trialEndDate: e.target.value })}
+                    required
+                    data-testid="wh-form-trial-end"
+                  />
+                </Field>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <Field label="Membership start" error={errors.membershipStartDate}>
+                  <Input
+                    type="date"
+                    value={form.membershipStartDate || ''}
+                    onChange={(e) => update({ membershipStartDate: e.target.value })}
+                    data-testid="wh-form-membership-start"
+                  />
+                </Field>
+                <Field label="Membership end" error={errors.membershipEndDate}>
+                  <Input
+                    type="date"
+                    value={form.membershipEndDate || ''}
+                    onChange={(e) => update({ membershipEndDate: e.target.value })}
+                    data-testid="wh-form-membership-end"
+                  />
+                </Field>
               </div>
             )}
           </Section>

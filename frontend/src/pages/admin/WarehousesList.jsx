@@ -100,7 +100,21 @@ export default function WarehousesList() {
                   <tr key={w.id} className="hover:bg-zinc-50 transition-colors" data-testid={`wh-row-${w.id}`}>
                     <Td>
                       <Link to={`/admin/warehouses/${w.id}`} className="font-medium text-zinc-950 hover:underline">{w.name}</Link>
-                      {w.freeTrialEnabled && <span className="ml-2 text-[10px] uppercase tracking-widest font-mono text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded">TRIAL</span>}
+                      {w.subscription && !w.subscription.allowed && (
+                        <span className="ml-2 text-[10px] uppercase tracking-widest font-mono text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded">
+                          {w.subscription.state === 'TRIAL_EXPIRED'
+                            ? 'TRIAL EXPIRED'
+                            : w.subscription.state === 'MEMBERSHIP_EXPIRED'
+                            ? 'MEMBERSHIP EXPIRED'
+                            : 'PLAN EXPIRED'}
+                        </span>
+                      )}
+                      {w.subscription?.allowed && w.subscription?.planType === 'TRIAL' && (
+                        <span className="ml-2 text-[10px] uppercase tracking-widest font-mono text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded">TRIAL</span>
+                      )}
+                      {w.subscription?.allowed && w.subscription?.planType === 'MEMBERSHIP' && (
+                        <span className="ml-2 text-[10px] uppercase tracking-widest font-mono text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">ACTIVE PLAN</span>
+                      )}
                     </Td>
                     <Td className="text-zinc-700">{w.contactPersonName}</Td>
                     <Td className="font-mono text-xs text-zinc-700">{w.email}</Td>
@@ -126,14 +140,14 @@ export default function WarehousesList() {
                             <AlertDialogTrigger asChild>
                               <DropdownMenuItem className="text-red-600 focus:text-red-700 focus:bg-red-50" onSelect={(e) => e.preventDefault()} data-testid={`wh-delete-${w.id}`}><Trash2 className="w-4 h-4 mr-2" /> Delete</DropdownMenuItem>
                             </AlertDialogTrigger>
-                            <AlertDialogContent>
+                            <AlertDialogContent className="bg-white">
                               <AlertDialogHeader>
                                 <AlertDialogTitle>Delete "{w.name}"?</AlertDialogTitle>
                                 <AlertDialogDescription>This soft-deletes the warehouse and disables all its admin users. This action can only be reversed manually.</AlertDialogDescription>
                               </AlertDialogHeader>
                               <AlertDialogFooter>
                                 <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                <AlertDialogAction className="bg-red-600 hover:bg-red-700" onClick={() => del(w)} data-testid={`wh-delete-confirm-${w.id}`}>Delete</AlertDialogAction>
+                                <AlertDialogAction className="bg-red-600 hover:bg-red-700 text-white" onClick={() => del(w)} data-testid={`wh-delete-confirm-${w.id}`}>Delete</AlertDialogAction>
                               </AlertDialogFooter>
                             </AlertDialogContent>
                           </AlertDialog>

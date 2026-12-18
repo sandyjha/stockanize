@@ -13,6 +13,8 @@ const createWarehouseSchema = z.object({
   freeTrialEnabled: z.boolean().optional().default(false),
   trialStartDate: z.coerce.date().optional().nullable(),
   trialEndDate: z.coerce.date().optional().nullable(),
+  membershipStartDate: z.coerce.date().optional().nullable(),
+  membershipEndDate: z.coerce.date().optional().nullable(),
   // Profile fields (optional)
   gstNumber: z.string().optional().nullable(),
   panNumber: z.string().optional().nullable(),

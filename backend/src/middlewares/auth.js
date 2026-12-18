@@ -1,9 +1,11 @@
 const ApiError = require('../utils/ApiError');
 const { verifyAccessToken } = require('../utils/jwt');
 const prisma = require('../config/prisma');
+const { evaluateWarehouseAccess } = require('../utils/subscriptionAccess');
 
 /**
- * Auth middleware — verifies JWT, loads user, ensures active & not deleted.
+ * Auth middleware — verifies JWT, loads user, ensures active, not deleted,
+ * and warehouse trial/membership has not expired.
  * Attaches req.user = { id, email, role, warehouseId, customerId, fullName }
  */
 async function requireAuth(req, res, next) {
@@ -15,11 +17,19 @@ async function requireAuth(req, res, next) {
     const decoded = verifyAccessToken(token);
     const user = await prisma.user.findUnique({
       where: { id: decoded.sub },
-      include: { role: true },
+      include: { role: true, warehouse: true },
     });
 
     if (!user || user.isDeleted) throw ApiError.unauthorized('User no longer exists');
     if (user.status !== 'ACTIVE') throw ApiError.forbidden('Account is disabled');
+
+    let subscription = null;
+    if (user.role?.name !== 'SUPER_ADMIN' && user.warehouseId) {
+      subscription = evaluateWarehouseAccess(user.warehouse);
+      if (!subscription.allowed) {
+        throw new ApiError(403, subscription.code, subscription.reason, subscription);
+      }
+    }
 
     req.user = {
       id: user.id,
@@ -30,6 +40,7 @@ async function requireAuth(req, res, next) {
       customerId: user.customerId,
       mustChangePassword: user.mustChangePassword,
     };
+    req.subscription = subscription;
     return next();
   } catch (err) {
     return next(err);

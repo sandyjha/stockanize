@@ -86,9 +86,51 @@ async function markNotificationsRead(req, res) {
   const data = await svc.markNotificationsRead(req.user.id, req.body?.notificationId);
   return ok(res, data, 'Notifications marked as read');
 }
+
+async function exportInventory(req, res) {
+  const warehouseId = ctx(req);
+  const format = req.query.format || 'csv';
+  const where = {};
+  if (req.query.customerId) where.customerId = req.query.customerId;
+  if (req.query.approvalStatus) where.approvalStatus = req.query.approvalStatus;
+  if (req.query.search) {
+    const search = String(req.query.search).trim();
+    if (search) {
+      where.OR = [
+        { productName: { contains: search } },
+        { companyName: { contains: search } },
+        { batchNumber: { contains: search } },
+      ];
+    }
+  }
+  const { buffer, contentType, extension } = await svc.exportAll(warehouseId, { format, where });
+  res.setHeader('Content-Type', contentType);
+  res.setHeader('Content-Disposition', `attachment; filename="stock-report.${extension}"`);
+  return res.send(buffer);
+}
+
+async function downloadTemplate(req, res) {
+  const format = req.query.format || 'xlsx';
+  const { buffer, contentType, extension } = svc.generateTemplate(format);
+  res.setHeader('Content-Type', contentType);
+  res.setHeader('Content-Disposition', `attachment; filename="stock-template.${extension}"`);
+  return res.send(buffer);
+}
+
+async function importInventory(req, res) {
+  const warehouseId = ctx(req);
+  if (!req.file) throw ApiError.badRequest('No file uploaded');
+  const dryRun = String(req.query.dryRun || '').toLowerCase() === 'true';
+  const result = await svc.importFromFile(warehouseId, req.file.buffer, req.file.originalname, req.user, { dryRun });
+  return ok(res, result, dryRun ? 'Validation complete' : 'Import complete');
+}
+
 module.exports = {
   create,
   list,
+  exportInventory,
+  downloadTemplate,
+  importInventory,
   get,
   update,
   del,

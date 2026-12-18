@@ -200,24 +200,24 @@ Temp Password: ${tempPassword}`;
   };
 }
 
+const DEFAULT_MOBILE_APP_URL = 'https://play.google.com/store/apps/details?id=com.stockanize.client';
+
 function welcomeCustomerTemplate({
   businessName,
   contactPerson,
-  loginUrl,
   email,
   tempPassword,
   mobileDownloadUrl,
 }) {
   const subject = `Welcome to ${businessName} on Stockanize`;
+  const greetingName = contactPerson || businessName;
+  const appUrl = mobileDownloadUrl || DEFAULT_MOBILE_APP_URL;
 
   const html = `<div style="font-family:Arial,sans-serif;max-width:640px;margin:0 auto;color:#111">
-    <h2>Hello ${contactPerson || businessName},</h2>
+    <h2>Hello ${greetingName},</h2>
     <p>Your account for <strong>${businessName}</strong> has been created.</p>
     <p>
-      <strong>Mobile App:</strong>
-      <a href="${mobileDownloadUrl}">${mobileDownloadUrl}</a><br/>
-      <strong>Web Login:</strong>
-      <a href="${loginUrl}">${loginUrl}</a>
+      <strong>Mobile App:</strong> <a href="${appUrl}">${appUrl}</a>
     </p>
     <p>
       <strong>Email:</strong> ${email}<br/>
@@ -228,10 +228,14 @@ function welcomeCustomerTemplate({
     <small>Sent by Stockanize WMS.</small>
   </div>`;
 
-  const text = `Hello ${contactPerson || businessName},
-Web: ${loginUrl}
-Email: ${email}
-Temp Password: ${tempPassword}`;
+  const text = [
+    `Hello ${greetingName},`,
+    `Your account for ${businessName} has been created.`,
+    `Mobile App: ${appUrl}`,
+    `Email: ${email}`,
+    `Temporary Password: ${tempPassword}`,
+    `Please log in and change your password.`,
+  ].join('\n');
 
   return {
     subject,
@@ -274,16 +278,17 @@ function customerPasswordResetByAdminTemplate({
   contactPerson,
   email,
   tempPassword,
-  loginUrl,
+  mobileDownloadUrl,
 }) {
   const subject = 'Your Stockanize password was reset';
+  const appUrl = mobileDownloadUrl || DEFAULT_MOBILE_APP_URL;
 
   const html = `<div style="font-family:Arial,sans-serif;max-width:640px;margin:0 auto;color:#111">
     <h2>Hi ${contactPerson || businessName},</h2>
     <p>Your password has been reset by your warehouse administrator.</p>
     <p>
-      <strong>Login URL:</strong>
-      <a href="${loginUrl}">${loginUrl}</a>
+      <strong>Mobile App:</strong>
+      <a href="${appUrl}">${appUrl}</a>
     </p>
     <p>
       <strong>Email:</strong> ${email}<br/>
@@ -295,7 +300,7 @@ function customerPasswordResetByAdminTemplate({
   </div>`;
 
   const text = `Password reset.
-Login: ${loginUrl}
+Mobile App: ${appUrl}
 Email: ${email}
 Temp Password: ${tempPassword}`;
 

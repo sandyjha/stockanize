@@ -8,7 +8,9 @@ export default function ShareCredentialsModal({ open, onClose, title = 'Account 
   const [copied, setCopied] = useState(false);
   if (!open || !credentials) return null;
 
-  const text = `Business: ${businessName || 'N/A'}\nLogin URL: ${credentials.loginUrl}\nEmail: ${credentials.email}\nTemp Password: ${credentials.tempPassword}`;
+  const urlLabel = credentials.mobileDownloadUrl ? 'Mobile App' : 'Login URL';
+  const urlValue = credentials.mobileDownloadUrl || credentials.loginUrl;
+  const text = `Business: ${businessName || 'N/A'}\n${urlLabel}: ${urlValue}\nEmail: ${credentials.email}\nTemp Password: ${credentials.tempPassword}`;
 
   async function copy() {
     try {
@@ -45,7 +47,7 @@ export default function ShareCredentialsModal({ open, onClose, title = 'Account 
 
           <div className="p-6 space-y-4">
             <div className="rounded-md border border-zinc-200 bg-zinc-50 p-4 space-y-3">
-              <Row label="Login URL" value={credentials.loginUrl} link />
+              <Row label={urlLabel} value={urlValue} link />
               <Row label="Email" value={credentials.email} />
               <Row label="Temp Password" value={credentials.tempPassword} highlight />
             </div>

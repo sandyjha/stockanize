@@ -6,7 +6,11 @@ const warehouseRepo = {
   findById: (id, { includeDeleted = false } = {}) =>
     prisma.warehouse.findFirst({
       where: includeDeleted ? { id } : { id, isDeleted: false },
-      include: { profile: true, admins: { where: { isDeleted: false }, include: { role: true } } },
+      include: {
+        profile: true,
+        admins: { where: { isDeleted: false, customerId: null }, include: { role: true } },
+        _count: { select: { customers: { where: { isDeleted: false } } } },
+      },
     }),
 
   findByEmail: (email) =>

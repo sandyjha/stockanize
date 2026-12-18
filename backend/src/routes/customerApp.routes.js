@@ -184,7 +184,10 @@ router.get(
             ? stats.latestDispatchActivity
             : invTime;
 
-        const panelUnit = unitMap.get((it.productName || '').trim().toLowerCase()) || 'CTN';
+        const panelUnit =
+          (it.unit && String(it.unit).trim()) ||
+          unitMap.get((it.productName || '').trim().toLowerCase()) ||
+          'CTN';
 
         return {
           ...it,

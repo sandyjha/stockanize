@@ -8,5 +8,6 @@ dist/
 .DS_Store
 *.log
 *.bak*
+*.tar.gz
 backend/firebase-service-account.json
 **/*firebase*service-account*.json

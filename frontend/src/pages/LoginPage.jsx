@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'sonner';
 import { Loader2, LogIn, Mail, Lock, ArrowRight, RefreshCcw, ArrowLeft, Info } from 'lucide-react';
 import client, { apiErrorMessage } from '@/lib/api';
-import { useAuth } from '@/context/AuthContext';
+import { useAuth, dashboardPathForRole, hasStoredSession } from '@/context/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -34,9 +34,10 @@ const ROLE_CONFIG = {
 export default function LoginPage({ role }) {
   const cfg = ROLE_CONFIG[role];
   const navigate = useNavigate();
-  const { login } = useAuth();
+  const { login, verifySession } = useAuth();
 
   // Step: 'credentials' | 'otp' | 'forgot'
+  const [checkingSession, setCheckingSession] = useState(() => hasStoredSession());
   const [step, setStep] = useState('credentials');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -44,11 +45,31 @@ export default function LoginPage({ role }) {
   const [challenge, setChallenge] = useState(null); // { challengeId, expiresAt, resendAvailableAt, otp?, ... }
   const [otp, setOtp] = useState('');
   const [otpError, setOtpError] = useState('');
+  const [loginError, setLoginError] = useState('');
   const [attemptsLeft, setAttemptsLeft] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    if (!hasStoredSession()) {
+      setCheckingSession(false);
+      return () => { active = false; };
+    }
+    verifySession().then((activeUser) => {
+      if (!active) return;
+      if (activeUser && (activeUser.role === 'SUPER_ADMIN' || activeUser.role === 'WAREHOUSE_ADMIN')) {
+        navigate(dashboardPathForRole(activeUser.role), { replace: true });
+        return;
+      }
+      setCheckingSession(false);
+    });
+    return () => { active = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function submitCredentials(e) {
   e.preventDefault();
   setLoading(true);
+  setLoginError('');
 
   try {
     const res = await client.post(cfg.endpoint, {
@@ -68,7 +89,9 @@ export default function LoginPage({ role }) {
       });
     }
   } catch (err) {
-    toast.error(apiErrorMessage(err, 'Login failed'));
+    const msg = apiErrorMessage(err, 'Login failed');
+    setLoginError(msg);
+    toast.error(msg);
   } finally {
     setLoading(false);
   }
@@ -113,6 +136,14 @@ export default function LoginPage({ role }) {
   async function handleOtpFormSubmit(e) {
     if (e && e.preventDefault) e.preventDefault();
     await submitOtp();
+  }
+
+  if (checkingSession) {
+    return (
+      <div className="min-h-screen w-full bg-white grid place-items-center" data-testid="login-session-check">
+        <Loader2 className="w-6 h-6 animate-spin text-zinc-500" />
+      </div>
+    );
   }
 
   async function resend() {
@@ -173,6 +204,15 @@ export default function LoginPage({ role }) {
                     {cfg.title} portal · Two-step verification enabled.
                   </p>
                   <form onSubmit={submitCredentials} className="space-y-5" data-testid="login-form">
+                    {loginError && (
+                      <div
+                        className="rounded-md border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800"
+                        role="alert"
+                        data-testid="login-error-banner"
+                      >
+                        {loginError}
+                      </div>
+                    )}
                     <div className="space-y-2">
                       <Label htmlFor="email" className="text-xs uppercase tracking-wider text-zinc-600">Email</Label>
                       <div className="relative">
@@ -337,7 +377,7 @@ export default function LoginPage({ role }) {
               Precision inventory, <span className="text-emerald-400">precise billing.</span>
             </h2>
             <p className="text-zinc-300 text-lg leading-relaxed max-w-sm">
-              Approve dispatches, generate GST-compliant invoices, and reconcile per-carton-per-day charges — all in one operator dashboard.
+              Approve dispatches, generate GST-compliant invoices, and reconcile per-carton-per-week charges — all in one operator dashboard.
             </p>
           </div>
 

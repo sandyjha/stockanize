@@ -10,6 +10,8 @@ import {
   MapPin,
   FileCheck2,
   Image as ImageIcon,
+  ShieldCheck,
+  AlertTriangle,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import client, { apiErrorMessage, auth as authStore } from '@/lib/api';
@@ -60,6 +62,12 @@ function normalizeWarehouse(raw) {
     pincode: p.pincode || w.pincode || p.postalCode || '',
     gstNumber: p.gstNumber || p.gst_number || w.gstNumber || w.gst_number || w.gstin || '',
     panNumber: p.panNumber || p.pan_number || w.panNumber || w.pan_number || w.pan || '',
+    freeTrialEnabled: Boolean(w.freeTrialEnabled),
+    trialStartDate: w.trialStartDate || null,
+    trialEndDate: w.trialEndDate || null,
+    membershipStartDate: w.membershipStartDate || null,
+    membershipEndDate: w.membershipEndDate || null,
+    subscription: w?.subscription || raw?.subscription || null,
   };
 }
 
@@ -368,6 +376,20 @@ export default function ProfilePage() {
     [bizForm.address, bizForm.city, bizForm.state, bizForm.pincode].filter(Boolean).join(', ') || '—';
   const showBusinessSection = hasWarehouseContext || hasAnyBizValue(bizForm);
   const isBizBusy = savingBiz || uploadingLogo;
+  const subscription = warehouseQ.data?.subscription || null;
+  const planStart =
+    subscription?.planType === 'MEMBERSHIP'
+      ? warehouseQ.data?.membershipStartDate
+      : subscription?.planType === 'TRIAL'
+      ? warehouseQ.data?.trialStartDate
+      : null;
+  const planEnd =
+    subscription?.expiresAt ||
+    (subscription?.planType === 'MEMBERSHIP'
+      ? warehouseQ.data?.membershipEndDate
+      : subscription?.planType === 'TRIAL'
+      ? warehouseQ.data?.trialEndDate
+      : null);
 
   return (
     <div data-testid="profile-page" className="space-y-6 pb-10">
@@ -813,6 +835,85 @@ export default function ProfilePage() {
                     </span>
                   </div>
                 </div>
+              </div>
+            )}
+
+            {role === 'WAREHOUSE_ADMIN' && (
+              <div
+                className="bg-white border border-zinc-200 rounded-lg p-6"
+                data-testid="profile-current-plan-card"
+              >
+                <div className="flex items-center justify-between gap-2 mb-3">
+                  <div className="text-xs uppercase tracking-widest text-zinc-500 font-mono">
+                    Current plan
+                  </div>
+                  {subscription && (
+                    <span
+                      className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                        !subscription.allowed
+                          ? 'bg-rose-50 text-rose-700 border-rose-200'
+                          : subscription.showExpiryAlert
+                          ? 'bg-amber-50 text-amber-800 border-amber-200'
+                          : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      }`}
+                    >
+                      {!subscription.allowed
+                        ? 'Expired'
+                        : subscription.showExpiryAlert
+                        ? 'Expiring soon'
+                        : 'Active'}
+                    </span>
+                  )}
+                </div>
+
+                {warehouseQ.isLoading ? (
+                  <div className="text-xs text-zinc-400">Loading plan details…</div>
+                ) : (
+                  <div className="space-y-2.5 text-xs">
+                    <div className="flex items-center gap-2 text-sm font-semibold text-zinc-950">
+                      <ShieldCheck className="w-4 h-4 text-zinc-700 shrink-0" />
+                      <span>
+                        {subscription?.planType === 'TRIAL'
+                          ? 'Free Trial'
+                          : subscription?.planType === 'MEMBERSHIP'
+                          ? 'Paid Membership'
+                          : 'No Active Plan'}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-zinc-500">Start date</span>
+                      <span className="font-mono text-zinc-900">
+                        {planStart ? formatDate(planStart) : '—'}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-zinc-500">Expiry date</span>
+                      <span className="font-mono text-zinc-900">
+                        {planEnd ? formatDate(planEnd) : 'No expiry'}
+                      </span>
+                    </div>
+                    {subscription?.daysRemaining !== null && subscription?.daysRemaining !== undefined && (
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-zinc-500">Remaining</span>
+                        <span className="font-mono font-semibold text-zinc-900">
+                          {subscription.daysRemaining < 0
+                            ? 'Expired'
+                            : subscription.daysRemaining === 0
+                            ? 'Expires today'
+                            : `${subscription.daysRemaining} day${subscription.daysRemaining === 1 ? '' : 's'}`}
+                        </span>
+                      </div>
+                    )}
+
+                    {subscription?.showExpiryAlert && (
+                      <div className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900 flex items-start gap-2">
+                        <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
+                        <span>{subscription.alertMessage}</span>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             )}
           </div>

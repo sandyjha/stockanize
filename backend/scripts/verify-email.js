@@ -69,7 +69,7 @@ From: ${process.env.SMTP_FROM_EMAIL}
   const tpl = templates.welcomeWarehouseTemplate({
     warehouseName: 'Demo Warehouse',
     contactPerson: 'Warehouse Admin',
-    loginUrl: process.env.WAREHOUSE_LOGIN_URL || 'https://stockanize.com/warehouse/login',
+    loginUrl: process.env.WAREHOUSE_LOGIN_URL || 'https://app.stockanize.com/warehouse/login',
     email: process.env.SMTP_USER,
     tempPassword: 'DemoTempPass123',
   });

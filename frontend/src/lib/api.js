@@ -39,11 +39,26 @@ client.interceptors.request.use((config) => {
   return config;
 });
 
+const ACCESS_BLOCK_CODES = new Set([
+  'PLAN_EXPIRED',
+  'TRIAL_EXPIRED',
+  'MEMBERSHIP_EXPIRED',
+  'TRIAL_NOT_STARTED',
+  'MEMBERSHIP_NOT_STARTED',
+  'WAREHOUSE_DISABLED',
+  'WAREHOUSE_NOT_FOUND',
+]);
+
 let refreshing = null;
 client.interceptors.response.use(
   (res) => res,
   async (error) => {
     const original = error.config || {};
+    const errCode = error.response?.data?.error?.code;
+    if (error.response?.status === 403 && ACCESS_BLOCK_CODES.has(errCode) && auth.getAccessToken()) {
+      auth.clear();
+      return Promise.reject(error);
+    }
     if (error.response && error.response.status === 401 && !original._retry) {
       const rToken = auth.getRefreshToken();
       if (!rToken) {
@@ -79,4 +94,32 @@ export function apiErrorMessage(err, fallback = 'Something went wrong') {
 
 export function apiErrorDetails(err) {
   return err?.response?.data?.error?.details || null;
+}
+
+export async function downloadAuthenticatedFile(path, params = {}, fallbackFilename = 'download.csv') {
+  try {
+    const res = await client.get(path, { params, responseType: 'blob' });
+    const disposition = res.headers?.['content-disposition'] || '';
+    const match = disposition.match(/filename\*?=(?:UTF-8'')?"?([^";\n]+)"?/i);
+    const filename = match?.[1] || fallbackFilename;
+    const url = URL.createObjectURL(res.data);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  } catch (err) {
+    if (err?.response?.data instanceof Blob) {
+      try {
+        const text = await err.response.data.text();
+        const parsed = JSON.parse(text);
+        throw new Error(parsed?.error?.message || parsed?.message || 'Download failed');
+      } catch (inner) {
+        if (inner instanceof Error && inner.message !== 'Unexpected token') throw inner;
+      }
+    }
+    throw new Error(apiErrorMessage(err, 'Download failed'));
+  }
 }

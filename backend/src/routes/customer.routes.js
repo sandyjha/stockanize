@@ -1,4 +1,5 @@
 const express = require('express');
+const multer = require('multer');
 const asyncHandler = require('../utils/asyncHandler');
 const validate = require('../middlewares/validate');
 const { requireAuth, requireRole } = require('../middlewares/auth');
@@ -10,6 +11,7 @@ const {
 } = require('../validators/customer.validator');
 
 const router = express.Router();
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 
 router.use(requireAuth, requireRole('WAREHOUSE_ADMIN'));
 
@@ -49,6 +51,9 @@ router.use(requireAuth, requireRole('WAREHOUSE_ADMIN'));
  */
 router.post('/', validate({ body: createCustomerSchema }), asyncHandler(ctrl.createCustomer));
 router.get('/', validate({ query: listQuerySchema }), asyncHandler(ctrl.listCustomers));
+router.get('/template', asyncHandler(ctrl.downloadTemplate));
+router.get('/export', asyncHandler(ctrl.exportCustomers));
+router.post('/import', upload.single('file'), asyncHandler(ctrl.importCustomers));
 
 /**
  * @openapi

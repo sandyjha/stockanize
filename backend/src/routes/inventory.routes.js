@@ -1,4 +1,5 @@
 const express = require('express');
+const multer = require('multer');
 const asyncHandler = require('../utils/asyncHandler');
 const validate = require('../middlewares/validate');
 const { requireAuth, requireRole } = require('../middlewares/auth');
@@ -12,6 +13,7 @@ const {
 } = require('../validators/inventory.validator');
 
 const router = express.Router();
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 router.use(requireAuth);
 
 /**
@@ -116,6 +118,9 @@ router.post('/:id/reject', requireRole('CUSTOMER'), validate({ body: rejectStock
  */
 router.post('/', requireRole('WAREHOUSE_ADMIN'), validate({ body: createInventorySchema }), asyncHandler(ctrl.create));
 router.get('/', requireRole('WAREHOUSE_ADMIN'), validate({ query: listQuerySchema }), asyncHandler(ctrl.list));
+router.get('/template', requireRole('WAREHOUSE_ADMIN'), asyncHandler(ctrl.downloadTemplate));
+router.get('/export', requireRole('WAREHOUSE_ADMIN'), asyncHandler(ctrl.exportInventory));
+router.post('/import', requireRole('WAREHOUSE_ADMIN'), upload.single('file'), asyncHandler(ctrl.importInventory));
 
 /**
  * @openapi

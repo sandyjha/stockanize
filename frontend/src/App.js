@@ -1,8 +1,9 @@
-import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { BrowserRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { Toaster } from 'sonner';
+import { Loader2 } from 'lucide-react';
 
-import { AuthProvider, useAuth } from '@/context/AuthContext';
+import { AuthProvider, useAuth, dashboardPathForRole, hasStoredSession } from '@/context/AuthContext';
 import { SocketProvider } from '@/context/SocketContext';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import DashboardLayout from '@/components/DashboardLayout';
@@ -27,15 +28,70 @@ import ChargeMasterPage from '@/pages/warehouse/ChargeMasterPage';
 import { DispatchList, DispatchDetail } from '@/pages/warehouse/DispatchPages';
 import { InvoicesList, InvoiceDetail } from '@/pages/warehouse/InvoicePages';
 import ReportsPage from "@/pages/warehouse/ReportsPage";
+const NON_PORTAL_HOSTS = new Set(['stockanize.com', 'www.stockanize.com']);
+
+function isNonPortalHost() {
+  if (typeof window === 'undefined') return false;
+  return NON_PORTAL_HOSTS.has(window.location.hostname.toLowerCase());
+}
+
+function NonPortalHoldingPage() {
+  return (
+    <div className="min-h-screen bg-white flex items-center justify-center p-6" data-testid="non-portal-holding-page">
+      <div className="text-center space-y-2 max-w-sm">
+        <div className="font-display text-lg font-bold text-zinc-950">Stockanize</div>
+        <p className="text-sm text-zinc-500">
+          Warehouse &amp; Admin access is available only on{' '}
+          <a href="https://app.stockanize.com/warehouse/login" className="text-zinc-950 underline font-medium">
+            app.stockanize.com
+          </a>
+          .
+        </p>
+      </div>
+    </div>
+  );
+}
+
 function RootRedirect() {
-  const { user } = useAuth();
+  const { user, verifySession } = useAuth();
+  const navigate = useNavigate();
+  const [checking, setChecking] = useState(() => hasStoredSession());
+
+  useEffect(() => {
+    let active = true;
+    if (!hasStoredSession()) {
+      setChecking(false);
+      return () => { active = false; };
+    }
+    verifySession().then((activeUser) => {
+      if (!active) return;
+      if (activeUser && (activeUser.role === 'SUPER_ADMIN' || activeUser.role === 'WAREHOUSE_ADMIN')) {
+        navigate(dashboardPathForRole(activeUser.role), { replace: true });
+        return;
+      }
+      setChecking(false);
+    });
+    return () => { active = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  if (checking) {
+    return (
+      <div className="min-h-screen bg-white grid place-items-center">
+        <Loader2 className="w-6 h-6 animate-spin text-zinc-500" />
+      </div>
+    );
+  }
+
   if (!user) return <Navigate to="/admin/login" replace />;
-  if (user.role === 'SUPER_ADMIN') return <Navigate to="/admin" replace />;
-  if (user.role === 'WAREHOUSE_ADMIN') return <Navigate to="/warehouse" replace />;
-  return <Navigate to="/admin/login" replace />;
+  return <Navigate to={dashboardPathForRole(user.role)} replace />;
 }
 
 export default function App() {
+  if (isNonPortalHost()) {
+    return <NonPortalHoldingPage />;
+  }
+
   return (
     <AuthProvider>
       <SocketProvider>

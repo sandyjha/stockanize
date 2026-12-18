@@ -4,11 +4,10 @@ const prisma = require('./config/prisma');
 const { initSocket } = require('./realtime/socket');
 
 const port = parseInt(process.env.PORT || config.port, 10);
-const host = process.env.HOST || '0.0.0.0';
 
-const server = app.listen(port, '127.0.0.1', () => {
-  console.log(`[wms-backend] listening on http://127.0.0.1:${port} (${config.env})`);
-  console.log(`[wms-backend] Swagger UI:  http://127.0.0.1:${port}${config.apiPrefix}/docs`);
+const server = app.listen(port, () => {
+  console.log(`[wms-backend] listening on port ${port} (${config.env})`);
+  console.log(`[wms-backend] Swagger UI:  http://localhost:${port}${config.apiPrefix}/docs`);
 });
 const io = initSocket(server, config.corsOrigins);
 

@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Plus, Users, MoreVertical, Pencil, Power, Trash2, KeyRound, Loader2, Package, Boxes, Eye, Search } from 'lucide-react';
-import client, { apiErrorMessage, apiErrorDetails } from '@/lib/api';
+import { Plus, Users, MoreVertical, Pencil, Power, Trash2, KeyRound, Loader2, Package, Boxes, Eye, Search, Upload, Download } from 'lucide-react';
+import client, { apiErrorMessage, apiErrorDetails, downloadAuthenticatedFile } from '@/lib/api';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { stripEmpty } from '@/lib/formUtils';
 import PageHeader from '@/components/PageHeader';
@@ -10,6 +10,8 @@ import ListToolbar from '@/components/ListToolbar';
 import StatusBadge from '@/components/StatusBadge';
 import EmptyState from '@/components/EmptyState';
 import ShareCredentialsModal from '@/components/ShareCredentialsModal';
+import AddStockDialog from '@/components/AddStockDialog';
+import BulkImportDialog from '@/components/BulkImportDialog';
 import { TableSkeleton } from '@/components/Skeletons';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
@@ -135,6 +137,7 @@ export default function CustomersPage() {
   const [shareData, setShareData] = useState(null);
   const [addStockFor, setAddStockFor] = useState(null);
   const [viewStockFor, setViewStockFor] = useState(null);
+  const [importOpen, setImportOpen] = useState(false);
 
   const q = useQuery({
     queryKey: ['customers', { page, pageSize, search, status }],
@@ -183,12 +186,47 @@ export default function CustomersPage() {
     } catch (err) { toast.error(apiErrorMessage(err)); }
   }
 
+  async function exportCustomers(format) {
+    try {
+      await downloadAuthenticatedFile(
+        '/customers/export',
+        { format, search: search || undefined, status: status || undefined },
+        `customer-report.${format}`
+      );
+      toast.success(`Customer report downloaded (${format.toUpperCase()})`);
+    } catch (err) { toast.error(err.message); }
+  }
+
   return (
     <div data-testid="customers-page">
       <PageHeader
         title="Customers"
         description="Businesses whose inventory you store & bill."
-        actions={<Button onClick={() => { setEditing(null); setFormOpen(true); }} className="bg-zinc-950 hover:bg-zinc-800 text-white h-10" data-testid="cust-create-button"><Plus className="w-4 h-4 mr-1.5" /> New customer</Button>}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" className="h-10" data-testid="cust-export-btn">
+                  <Download className="w-4 h-4 mr-1.5" /> Customer Report
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-48 bg-white">
+                <DropdownMenuItem onClick={() => exportCustomers('csv')} data-testid="cust-export-csv">
+                  Download CSV
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => exportCustomers('xlsx')} data-testid="cust-export-xlsx">
+                  Download Excel (.xlsx)
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <Button variant="outline" onClick={() => setImportOpen(true)} className="h-10" data-testid="cust-import-btn">
+              <Upload className="w-4 h-4 mr-1.5" /> Bulk Import
+            </Button>
+            <Button onClick={() => { setEditing(null); setFormOpen(true); }} className="bg-zinc-950 hover:bg-zinc-800 text-white h-10" data-testid="cust-create-button">
+              <Plus className="w-4 h-4 mr-1.5" /> New customer
+            </Button>
+          </div>
+        }
       />
       <ListToolbar
         search={search} onSearchChange={(v) => { setSearch(v); setPage(1); }}
@@ -210,7 +248,7 @@ export default function CustomersPage() {
                 <th className="text-left px-4 py-3">Email</th>
                 <th className="text-left px-4 py-3">Phone</th>
                 <th className="text-right px-4 py-3">Available Stock</th>
-                <th className="text-right px-4 py-3">Rate / carton / day</th>
+                <th className="text-right px-4 py-3">Rate / carton / week</th>
                 <th className="text-left px-4 py-3">Status</th>
                 <th className="text-left px-4 py-3">Since</th>
                 <th></th>
@@ -271,12 +309,12 @@ export default function CustomersPage() {
                               <AlertDialogTrigger asChild>
                                 <DropdownMenuItem className="text-red-600 focus:text-red-700 focus:bg-red-50" onSelect={(e) => e.preventDefault()} data-testid={`cust-delete-${c.id}`}><Trash2 className="w-4 h-4 mr-2" /> Delete</DropdownMenuItem>
                               </AlertDialogTrigger>
-                              <AlertDialogContent>
+                              <AlertDialogContent className="bg-white">
                                 <AlertDialogHeader><AlertDialogTitle>Delete "{c.businessName}"?</AlertDialogTitle>
                                 <AlertDialogDescription>This soft-deletes the customer and disables their login.</AlertDialogDescription></AlertDialogHeader>
                                 <AlertDialogFooter>
                                   <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                  <AlertDialogAction className="bg-red-600 hover:bg-red-700" onClick={() => del(c)} data-testid={`cust-delete-confirm-${c.id}`}>Delete</AlertDialogAction>
+                                  <AlertDialogAction className="bg-red-600 hover:bg-red-700 text-white" onClick={() => del(c)} data-testid={`cust-delete-confirm-${c.id}`}>Delete</AlertDialogAction>
                                 </AlertDialogFooter>
                               </AlertDialogContent>
                             </AlertDialog>
@@ -309,13 +347,19 @@ export default function CustomersPage() {
         onSaved={(data) => {
           setFormOpen(false);
           qc.invalidateQueries({ queryKey: ['customers'] });
-          if (!editing && data?.credentials) {
-            setShareData({ title: 'Customer created', businessName: data.customer?.businessName, credentials: data.credentials, whatsappShareUrl: data.whatsappShareUrl });
+          if (data?.credentials) {
+            setShareData({
+              title: editing ? 'Customer email updated' : 'Customer created',
+              businessName: data.customer?.businessName || data.businessName,
+              credentials: data.credentials,
+              whatsappShareUrl: data.whatsappShareUrl,
+            });
           }
         }}
       />
       <ShareCredentialsModal open={!!shareData} onClose={() => setShareData(null)} title={shareData?.title} businessName={shareData?.businessName} credentials={shareData?.credentials} whatsappShareUrl={shareData?.whatsappShareUrl} />
-      <AddStockForCustomerDialog
+      <AddStockDialog
+        open={!!addStockFor}
         customer={addStockFor}
         onClose={() => setAddStockFor(null)}
         onSaved={() => {
@@ -332,6 +376,35 @@ export default function CustomersPage() {
           const target = viewStockFor;
           setViewStockFor(null);
           setAddStockFor(target);
+        }}
+      />
+      <BulkImportDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        title="Bulk Import Customers"
+        description="Upload a CSV or Excel (.xlsx/.xls) file. Emails, rates, and required fields are validated before importing."
+        templatePath="/customers/template"
+        templateFilenameBase="customers-template"
+        importPath="/customers/import"
+        columnsHint={[
+          'businessName*',
+          'contactPerson*',
+          'businessEmail*',
+          'businessPhone*',
+          'address*',
+          'ratePerCartonPerWeek*',
+          'businessCategory',
+          'gstNumber',
+          'panNumber',
+          'city',
+          'state',
+          'country',
+          'pincode',
+        ]}
+        testIdPrefix="cust-import"
+        onDone={() => {
+          qc.invalidateQueries({ queryKey: ['customers'] });
+          qc.invalidateQueries({ queryKey: ['customers-lite'] });
         }}
       />
     </div>
@@ -392,7 +465,7 @@ function CustomerStockDetailDialog({ customer, onClose, onAddStock }) {
                 Available Stock — {customer?.businessName}
               </DialogTitle>
               <DialogDescription className="text-xs text-zinc-400 mt-0.5">
-                Rate: {formatCurrency(customer?.perCartonPerDayRate)} / carton / day • {availableItems.length} active batches • {totalAvailableCartons} total cartons
+                Rate: {formatCurrency(customer?.perCartonPerDayRate)} / carton / week • {availableItems.length} active batches • {totalAvailableCartons} total cartons
               </DialogDescription>
             </div>
           </div>
@@ -501,225 +574,10 @@ function CustomerStockDetailDialog({ customer, onClose, onAddStock }) {
   );
 }
 
-function AddStockForCustomerDialog({ customer, onClose, onSaved }) {
-  const [productMasterId, setProductMasterId] = useState('');
-  const [productName, setProductName] = useState('');
-  const [companyName, setCompanyName] = useState('');
-  const [batchNumber, setBatchNumber] = useState('');
-  const [cartonQuantity, setCartonQuantity] = useState('');
-  const [unit, setUnit] = useState('Cartons');
-  const [inDate, setInDate] = useState('');
-  const [loading, setLoading] = useState(false);
-  const open = !!customer;
-
-  const productsQ = useQuery({
-    queryKey: ['products-lite'],
-    queryFn: () => client.get('/products', { params: { limit: 200 } }).then((r) => r.data.data || []),
-    enabled: open, staleTime: 60_000,
-  });
-  const products = productsQ.data || [];
-
-  useEffect(() => {
-    if (open) {
-      setProductMasterId(''); setProductName(''); setCompanyName('');
-      setBatchNumber(''); setCartonQuantity(''); setInDate('');
-    }
-  }, [open]);
-
-  function onProductSelect(id) {
-    const p = products.find((x) => x.id === id);
-    setProductMasterId(id);
-    setProductName(p?.name || '');
-    setCompanyName(p?.companyName || '');
-  }
-
-  async function submit(e) {
-    e.preventDefault();
-    setLoading(true);
-    try {
-      await client.post('/inventory', {
-        productName, companyName, batchNumber, unit,
-        cartonQuantity: parseInt(cartonQuantity, 10),
-        inDate: inDate ? new Date(inDate).toISOString() : undefined,
-        customerId: customer.id,
-      });
-      onSaved();
-    } catch (err) { toast.error(apiErrorMessage(err)); }
-    finally { setLoading(false); }
-  }
-
-  const selectedProduct = products.find((p) => p.id === productMasterId);
-
-  return (
-    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="max-w-xl p-0 overflow-hidden border-zinc-200 shadow-2xl rounded-2xl" data-testid="cust-add-stock-dialog">
-        <div className="bg-gradient-to-br from-zinc-900 to-zinc-800 text-white p-6 pb-5">
-          <div className="flex items-start justify-between">
-            <div className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-xl bg-white/10 flex items-center justify-center border border-white/15 backdrop-blur-md">
-                <Boxes className="w-5 h-5 text-zinc-100" />
-              </div>
-              <div>
-                <DialogTitle className="text-xl font-semibold tracking-tight text-white">Add Inbound Stock</DialogTitle>
-                <div className="flex items-center gap-2 mt-1">
-                  <span className="text-xs text-zinc-400">Customer:</span>
-                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-white/15 text-zinc-100 border border-white/10">
-                    {customer?.businessName || 'Unknown'}
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <form onSubmit={submit} className="p-6 space-y-5 bg-white">
-          <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/50 p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <Label className="text-xs font-semibold uppercase tracking-wider text-zinc-600">Product Master</Label>
-              {selectedProduct?.sku && (
-                <span className="text-[11px] font-mono bg-zinc-200/70 text-zinc-700 px-2 py-0.5 rounded">
-                  SKU: {selectedProduct.sku}
-                </span>
-              )}
-            </div>
-
-            <div>
-              <Select value={productMasterId || undefined} onValueChange={onProductSelect}>
-                <SelectTrigger className="bg-white border-zinc-300 hover:border-zinc-400 shadow-sm transition-colors text-sm" data-testid="cust-add-stock-product-select">
-                  <SelectValue placeholder={productsQ.isLoading ? 'Loading master catalog…' : (products.length === 0 ? 'No products in master catalog' : 'Search or choose a product…')} />
-                </SelectTrigger>
-                <SelectContent className="max-h-72">
-                  {products.map((p) => (
-                    <SelectItem key={p.id} value={p.id} data-testid={`cust-add-stock-opt-${p.id}`}>
-                      <div className="flex items-center justify-between gap-4">
-                        <span className="font-medium text-zinc-900">{p.name}</span>
-                        {p.companyName && <span className="text-xs text-zinc-500 font-normal">({p.companyName})</span>}
-                      </div>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div>
-              <Label className="text-xs font-medium text-zinc-500">Company / Brand Name</Label>
-              <div className="mt-1 flex items-center justify-between px-3 py-2 rounded-lg bg-zinc-100/90 border border-zinc-200 text-sm font-medium text-zinc-800 select-none">
-                <span>{companyName || 'Select a product above'}</span>
-                <span className="text-[11px] uppercase tracking-wider font-semibold text-zinc-400">Auto-filled</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/50 p-4 space-y-3">
-            <Label className="text-xs font-semibold uppercase tracking-wider text-zinc-600">Lot & Quantity Details</Label>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <Label className="text-xs font-medium text-zinc-700">Batch / Lot Number *</Label>
-                <Input
-                  value={batchNumber}
-                  onChange={(e) => setBatchNumber(e.target.value)}
-                  placeholder="e.g. BATCH-2026-A"
-                  required
-                  className="mt-1 font-mono text-sm bg-white border-zinc-300 shadow-sm uppercase tracking-wide"
-                  data-testid="cust-add-stock-batch"
-                />
-              </div>
-
-              <div>
-                <Label className="text-xs font-medium text-zinc-700">Inward Date *</Label>
-                <Input
-                  type="date"
-                  value={inDate}
-                  onChange={(e) => setInDate(e.target.value)}
-                  required
-                  className="mt-1 bg-white border-zinc-300 text-sm shadow-sm text-zinc-700"
-                  data-testid="cust-add-stock-indate"
-                />
-              </div>
-
-              <div className="sm:col-span-2">
-                <Label className="text-xs font-medium text-zinc-700">Stock Quantity & Unit *</Label>
-                <div className="mt-1 flex gap-2">
-                  <div className="relative flex-1">
-                    <Input
-                      type="number"
-                      min="1"
-                      value={cartonQuantity}
-                      onChange={(e) => setCartonQuantity(e.target.value)}
-                      placeholder="Enter quantity"
-                      required
-                      className="font-mono text-base font-semibold bg-white border-zinc-300 shadow-sm"
-                      data-testid="cust-add-stock-qty"
-                    />
-                  </div>
-
-                  <div className="w-36">
-                    <Select value={unit} onValueChange={setUnit}>
-                      <SelectTrigger className="bg-white border-zinc-300 font-medium text-zinc-800 shadow-sm">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="Cartons">Cartons</SelectItem>
-                        <SelectItem value="Boxes">Boxes</SelectItem>
-                        <SelectItem value="Pieces">Pieces</SelectItem>
-                        <SelectItem value="Packets">Packets</SelectItem>
-                        <SelectItem value="Bags">Bags</SelectItem>
-                        <SelectItem value="Pallets">Pallets</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="flex items-start gap-2.5 rounded-xl bg-amber-50 border border-amber-200/80 px-3.5 py-2.5 text-xs text-amber-900">
-            <span className="mt-0.5 h-2 w-2 rounded-full bg-amber-500 shrink-0" />
-            <p>
-              This stock entry will be created as <strong>Pending Approval</strong> and sent to{' '}
-              <strong>{customer?.businessName}</strong>. Available quantity will go live once the client approves it.
-            </p>
-          </div>
-
-          <div className="flex items-center justify-end gap-3 pt-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={onClose}
-              className="border-zinc-300 text-zinc-700 hover:bg-zinc-100 px-4"
-            >
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              disabled={loading || !productName}
-              className="bg-zinc-900 hover:bg-zinc-800 text-white shadow-md font-medium px-5 transition-all"
-              data-testid="cust-add-stock-submit"
-            >
-              {loading ? (
-                <div className="flex items-center gap-2">
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Adding Stock…</span>
-                </div>
-              ) : (
-                <div className="flex items-center gap-2">
-                  <Plus className="w-4 h-4" />
-                  <span>Add Stock</span>
-                </div>
-              )}
-            </Button>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
 function CustomerFormDialog({ open, onOpenChange, initial, onSaved }) {
   const categoriesQ = useQuery({
-    queryKey: ['category-masters'],
-    queryFn: () => client.get('/category-masters').then((r) => r.data.data || []),
+    queryKey: ['category-masters-active'],
+    queryFn: () => client.get('/category-masters', { params: { status: 'ACTIVE' } }).then((r) => r.data.data || []),
     enabled: open,
     staleTime: 60_000,
   });
@@ -770,14 +628,30 @@ function CustomerFormDialog({ open, onOpenChange, initial, onSaved }) {
       <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto" data-testid="customer-form-dialog">
         <DialogHeader>
           <DialogTitle className="font-display text-2xl">{isEdit ? 'Edit customer' : 'New customer'}</DialogTitle>
-          <DialogDescription className="text-zinc-500">Business details, contact & GST info, and per-carton-per-day billing rate.</DialogDescription>
+          <DialogDescription className="text-zinc-500">Business details, contact & GST info, and per-carton-per-week billing rate.</DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="space-y-5">
           <SectionHeading>Business</SectionHeading>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <Fld label="Business name*" err={errors.businessName}><Input value={form.businessName} onChange={(e) => update({ businessName: e.target.value })} required data-testid="cust-form-name" /></Fld>
             <Fld label="Contact person*" err={errors.contactPerson}><Input value={form.contactPerson} onChange={(e) => update({ contactPerson: e.target.value })} required data-testid="cust-form-contact" /></Fld>
-            <Fld label="Business email*" err={errors.businessEmail}><Input type="email" value={form.businessEmail} onChange={(e) => update({ businessEmail: e.target.value })} required disabled={isEdit} data-testid="cust-form-email" /></Fld>
+            <Fld label="Business email*" err={errors.businessEmail}>
+              <Input
+                type="email"
+                value={form.businessEmail}
+                onChange={(e) => update({ businessEmail: e.target.value })}
+                required
+                disabled={isEdit && Boolean(initial?.hasLoggedIn)}
+                data-testid="cust-form-email"
+              />
+              {isEdit && (
+                <p className="text-[11px] text-zinc-500">
+                  {initial?.hasLoggedIn
+                    ? 'Email is locked because the customer has already logged in.'
+                    : 'Editable until the customer logs in for the first time. Changing it resends credentials.'}
+                </p>
+              )}
+            </Fld>
             <Fld label="Business phone*" err={errors.businessPhone}><Input value={form.businessPhone} onChange={(e) => update({ businessPhone: e.target.value })} required data-testid="cust-form-phone" /></Fld>
             <Fld label="Category">
               <Select value={form.businessCategory || 'none'} onValueChange={(val) => update({ businessCategory: val === 'none' ? '' : val })}>
@@ -792,7 +666,7 @@ function CustomerFormDialog({ open, onOpenChange, initial, onSaved }) {
                 </SelectContent>
               </Select>
             </Fld>
-            <Fld label="Rate / carton / day*" err={errors.perCartonPerDayRate}>
+            <Fld label="Rate / carton / week*" err={errors.perCartonPerDayRate}>
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500 font-mono">₹</span>
                 <Input type="number" step="0.01" min="0" value={form.perCartonPerDayRate} onChange={(e) => update({ perCartonPerDayRate: e.target.value })} required className="pl-7 font-mono" data-testid="cust-form-rate" />

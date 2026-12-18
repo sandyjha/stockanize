@@ -926,7 +926,7 @@ function CompleteDispatchDialog(props) {
       setGstPercentage(18);
       setSelectedPresets([]);
       setCustomCharges([]);
-      API.get("/charge-masters")
+      API.get("/charge-masters", { params: { status: "ACTIVE" } })
         .then((res) => setChargePresets(res.data?.data || res.data || []))
         .catch(() => setChargePresets([]));
     }
