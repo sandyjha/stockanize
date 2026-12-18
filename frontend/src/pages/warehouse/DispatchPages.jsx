@@ -937,7 +937,16 @@ export function DispatchDetail() {
       <div className="bg-white border border-zinc-200 rounded-xl shadow-sm grid grid-cols-2 lg:grid-cols-4 divide-x divide-zinc-100">
         <Stat label="Items requested" value={fmt(items.length)} />
         <Stat label="Total quantity" value={fmt(totalQty)} sub={totalUnit || "mixed units"} />
-        <Stat label="Payment status" value={invoiceStatus} tone={invoiceStatus === "PAID" ? "text-emerald-700" : "text-amber-700"} />
+        <Stat
+          label="Payment status"
+          value={invoiceStatus}
+          sub={
+            d.invoice?.status === "PAID" && d.invoice?.paidAt
+              ? `${formatDate(d.invoice.paidAt)}${d.invoice.paymentMethod ? ` · ${d.invoice.paymentMethod}` : ""}`
+              : undefined
+          }
+          tone={invoiceStatus === "PAID" ? "text-emerald-700" : "text-amber-700"}
+        />
         <Stat label="Billing invoice" value={invoiceNo || "—"} />
       </div>
 

@@ -36,6 +36,47 @@ async function buildUnitMapForInvoices(invoices) {
   return map;
 }
 
+function extractPaymentMeta(inv) {
+  const rawPayments = Array.isArray(inv?.payments) ? inv.payments : [];
+  const sortedPayments = [...rawPayments].sort(
+    (a, b) => new Date(b.paidAt || b.createdAt || 0) - new Date(a.paidAt || a.createdAt || 0)
+  );
+  const latest = sortedPayments[0] || null;
+  const paidAt = inv?.paidAt || latest?.paidAt || null;
+  const paymentMethod = inv?.paymentMethod || latest?.method || null;
+  const paymentReference = inv?.paymentReference || latest?.reference || null;
+  const paidAmount =
+    latest?.amount != null
+      ? Number(latest.amount)
+      : inv?.status === 'PAID' && inv?.grandTotal != null
+      ? Number(inv.grandTotal)
+      : null;
+
+  return {
+    paidAt,
+    paymentMethod,
+    paymentReference,
+    paidAmount,
+    payments: sortedPayments.map((p) => ({
+      id: p.id,
+      amount: Number(p.amount),
+      method: p.method || null,
+      reference: p.reference || null,
+      paidAt: p.paidAt,
+      recordedBy: p.recordedBy || null,
+    })),
+    paymentDetails:
+      inv?.status === 'PAID' || latest
+        ? {
+            paidAt,
+            method: paymentMethod,
+            reference: paymentReference,
+            amount: paidAmount,
+          }
+        : null,
+  };
+}
+
 function toPublic(inv, dispatchInvMap = new Map(), unitMap = new Map()) {
   if (!inv) return null;
 
@@ -43,9 +84,11 @@ function toPublic(inv, dispatchInvMap = new Map(), unitMap = new Map()) {
     inv.dispatchRequest?.dispatchInvoiceNumber ||
     inv.dispatchRequest?.customerInvoiceNumber ||
     null;
+  const paymentMeta = extractPaymentMeta(inv);
 
   return {
     ...inv,
+    ...paymentMeta,
     customer: inv.customer || null,
     warehouse: inv.warehouse || null,
     dispatchRequest: inv.dispatchRequest || null,
@@ -65,7 +108,6 @@ function toPublic(inv, dispatchInvMap = new Map(), unitMap = new Map()) {
       };
     }),
     additionalCharges: inv.additionalCharges || [],
-    payments: inv.payments || [],
   };
 }
 
@@ -120,7 +162,7 @@ async function getById(warehouseId, id) {
         },
       },
       additionalCharges: true,
-      payments: true,
+      payments: { orderBy: { paidAt: 'desc' } },
       customer: true,
       warehouse: true,
     },
@@ -153,6 +195,7 @@ async function list({ where, skip, take, orderBy }) {
         },
         items: true,
         additionalCharges: true,
+        payments: { orderBy: { paidAt: 'desc' } },
       },
     }),
     prisma.invoice.count({ where }),
@@ -269,7 +312,7 @@ async function getForCustomer(customerId, id) {
         },
       },
       additionalCharges: true,
-      payments: true,
+      payments: { orderBy: { paidAt: 'desc' } },
       customer: true,
       warehouse: true,
     },
@@ -290,4 +333,5 @@ module.exports = {
   listForCustomer,
   getForCustomer,
   toPublic,
+  extractPaymentMeta,
 };

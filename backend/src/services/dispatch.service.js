@@ -112,6 +112,32 @@ function toPublic(d, unitMap = new Map()) {
       })
     : [];
 
+  const sortedPayments = Array.isArray(d.invoice?.payments)
+    ? [...d.invoice.payments].sort((a, b) => new Date(b.paidAt || 0) - new Date(a.paidAt || 0))
+    : [];
+  const latestInvPayment = sortedPayments[0] || null;
+  const formattedInvoice = d.invoice
+    ? {
+        ...d.invoice,
+        paidAt: d.invoice.paidAt || latestInvPayment?.paidAt || null,
+        paymentMethod: d.invoice.paymentMethod || latestInvPayment?.method || null,
+        paymentReference: d.invoice.paymentReference || latestInvPayment?.reference || null,
+        paidAmount:
+          latestInvPayment?.amount != null
+            ? Number(latestInvPayment.amount)
+            : d.invoice.status === 'PAID' && d.invoice.grandTotal != null
+            ? Number(d.invoice.grandTotal)
+            : null,
+        payments: sortedPayments.map((p) => ({
+          id: p.id,
+          amount: Number(p.amount),
+          method: p.method || null,
+          reference: p.reference || null,
+          paidAt: p.paidAt,
+        })),
+      }
+    : null;
+
   return {
     id: d.id,
     businessId: d.businessId,
@@ -134,8 +160,8 @@ function toPublic(d, unitMap = new Map()) {
     requestedDispatchDate: d.requestedDispatchDate,
     customerInvoiceNumber: d.customerInvoiceNumber || null,
     dispatchInvoiceNumber: d.dispatchInvoiceNumber || null,
-    invoiceNumber: d.invoice ? d.invoice.invoiceNumber : (d.customerInvoiceNumber || null),
-    invoice: d.invoice || null,
+    invoiceNumber: formattedInvoice ? formattedInvoice.invoiceNumber : (d.customerInvoiceNumber || null),
+    invoice: formattedInvoice,
     inDate: mappedItems[0]?.inDate || null,
     notes: d.notes,
     rejectionReason: d.rejectionReason,
@@ -808,7 +834,11 @@ async function complete(warehouseId, id, actor, data = {}) {
 async function getById(warehouseId, id) {
   const d = await prisma.dispatchRequest.findFirst({
     where: { id, warehouseId, isDeleted: false },
-    include: { items: { include: { inventory: true } }, customer: true, invoice: true },
+    include: {
+      items: { include: { inventory: true } },
+      customer: true,
+      invoice: { include: { payments: { orderBy: { paidAt: 'desc' }, take: 1 } } },
+    },
   });
   if (!d) throw ApiError.notFound('Dispatch request not found');
   const unitMap = await getProductUnitMap(
@@ -827,19 +857,43 @@ async function getById(warehouseId, id) {
         isDeleted: false,
         dispatchDate: { gte: dayStart, lt: dayEnd },
       },
-      select: { id: true, invoiceNumber: true, status: true, grandTotal: true },
+      select: {
+        id: true,
+        invoiceNumber: true,
+        status: true,
+        grandTotal: true,
+        paidAt: true,
+        paymentReference: true,
+        payments: {
+          orderBy: { paidAt: 'desc' },
+          take: 1,
+          select: { id: true, amount: true, method: true, reference: true, paidAt: true },
+        },
+      },
       orderBy: { createdAt: 'desc' },
     });
     if (merged) {
-      pub.invoice = merged;
+      const latestMergedPay = merged.payments?.[0] || null;
+      pub.invoice = {
+        ...merged,
+        paidAt: merged.paidAt || latestMergedPay?.paidAt || null,
+        paymentMethod: latestMergedPay?.method || null,
+        paymentReference: merged.paymentReference || latestMergedPay?.reference || null,
+        paidAmount:
+          latestMergedPay?.amount != null
+            ? Number(latestMergedPay.amount)
+            : merged.status === 'PAID' && merged.grandTotal != null
+            ? Number(merged.grandTotal)
+            : null,
+      };
       pub.invoiceNumber = merged.invoiceNumber;
       pub.invoiceStatus = merged.status;
       pub.invoiceId = merged.id;
     }
-  } else if (d.invoice) {
-    pub.invoiceNumber = d.invoice.invoiceNumber;
-    pub.invoiceStatus = d.invoice.status;
-    pub.invoiceId = d.invoice.id;
+  } else if (pub.invoice) {
+    pub.invoiceNumber = pub.invoice.invoiceNumber;
+    pub.invoiceStatus = pub.invoice.status;
+    pub.invoiceId = pub.invoice.id;
   }
 
   return pub;
@@ -925,7 +979,7 @@ async function list(warehouseId, { where = {}, skip = 0, take = 50, orderBy } = 
       include: {
         items: { include: { inventory: true } },
         customer: true,
-        invoice: true,
+        invoice: { include: { payments: { orderBy: { paidAt: 'desc' }, take: 1 } } },
       },
     }),
     prisma.dispatchRequest.count({ where: finalWhere }),
@@ -947,7 +1001,7 @@ async function listForCustomer(customerId, { where = {}, skip = 0, take = 50, or
       orderBy: orderBy || { createdAt: 'desc' },
       include: {
         items: { include: { inventory: true } },
-        invoice: true,
+        invoice: { include: { payments: { orderBy: { paidAt: 'desc' }, take: 1 } } },
       },
     }),
     prisma.dispatchRequest.count({ where: finalWhere }),
@@ -971,7 +1025,7 @@ async function getCustomerDispatchesGrouped(customerId, { tab, page = 1, limit =
 
   const include = {
     items: { include: { inventory: true } },
-    invoice: true,
+    invoice: { include: { payments: { orderBy: { paidAt: 'desc' }, take: 1 } } },
   };
 
   const buildMergedUnitMap = async (dispatches) => {

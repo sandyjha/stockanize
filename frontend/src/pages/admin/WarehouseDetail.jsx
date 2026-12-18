@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronLeft, Mail, Phone, MapPin, User, Users, Search } from 'lucide-react';
+import { ChevronLeft, Mail, Phone, MapPin, User, Users, Search, Receipt } from 'lucide-react';
 import client from '@/lib/api';
 import PageHeader from '@/components/PageHeader';
 import StatusBadge from '@/components/StatusBadge';
@@ -9,7 +9,7 @@ import TablePagination from '@/components/TablePagination';
 import { CardSkeleton } from '@/components/Skeletons';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { formatDate, formatNumber } from '@/lib/format';
+import { formatCurrency, formatDate, formatNumber } from '@/lib/format';
 
 export default function WarehouseDetail() {
   const { id } = useParams();
@@ -279,6 +279,57 @@ export default function WarehouseDetail() {
                   testId="wh-detail-cust-pagination"
                 />
               </>
+            )}
+          </div>
+
+          {/* Customer Invoices & Payment Details */}
+          <div className="bg-white border border-zinc-200 rounded-lg overflow-hidden" data-testid="wh-detail-invoices-card">
+            <div className="px-6 py-4 border-b border-zinc-200">
+              <div className="flex items-center gap-2">
+                <Receipt className="w-4 h-4 text-zinc-700" />
+                <h2 className="font-display text-base font-semibold text-zinc-950">
+                  Customer invoices &amp; payments ({formatNumber((q.data.customerInvoices || []).length)})
+                </h2>
+              </div>
+              <p className="text-xs text-zinc-500 mt-0.5">
+                Recent billing invoices for this warehouse with payment date, mode, and reference.
+              </p>
+            </div>
+            {(q.data.customerInvoices || []).length === 0 ? (
+              <div className="p-8 text-center text-sm text-zinc-500">
+                No customer invoices recorded for this warehouse yet.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs text-left" data-testid="wh-detail-invoices-table">
+                  <thead>
+                    <tr className="bg-zinc-50 text-zinc-500 text-[11px] uppercase tracking-wider border-b border-zinc-200">
+                      <th className="px-4 py-3">Invoice #</th>
+                      <th className="px-4 py-3">Customer</th>
+                      <th className="px-4 py-3">Bill Date</th>
+                      <th className="px-4 py-3 text-right">Amount</th>
+                      <th className="px-4 py-3">Status</th>
+                      <th className="px-4 py-3">Paid On</th>
+                      <th className="px-4 py-3">Mode</th>
+                      <th className="px-4 py-3">Reference</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-zinc-100">
+                    {(q.data.customerInvoices || []).map((inv) => (
+                      <tr key={inv.id} className="hover:bg-zinc-50/80">
+                        <td className="px-4 py-3 font-mono font-semibold text-zinc-950">{inv.invoiceNumber}</td>
+                        <td className="px-4 py-3 text-zinc-800">{inv.customerName}</td>
+                        <td className="px-4 py-3 font-mono text-zinc-600">{formatDate(inv.issueDate)}</td>
+                        <td className="px-4 py-3 text-right font-mono font-semibold text-zinc-950">{formatCurrency(inv.grandTotal)}</td>
+                        <td className="px-4 py-3"><StatusBadge status={inv.status} /></td>
+                        <td className="px-4 py-3 font-mono text-zinc-600">{inv.status === 'PAID' && inv.paidAt ? formatDate(inv.paidAt) : '—'}</td>
+                        <td className="px-4 py-3 font-mono text-zinc-700">{inv.status === 'PAID' ? (inv.paymentMethod || '—') : '—'}</td>
+                        <td className="px-4 py-3 font-mono text-zinc-600">{inv.status === 'PAID' ? (inv.paymentReference || '—') : '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             )}
           </div>
         </>

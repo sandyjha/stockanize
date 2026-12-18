@@ -663,7 +663,7 @@ const dispatchGroups = (countByStock) => [
     ],
   },
   {
-    label: "Status",
+    label: "Status & payment",
     cols: [
       {
         h: "Status", badge: true,
@@ -674,6 +674,15 @@ const dispatchGroups = (countByStock) => [
         ),
         text: (r) => r.status,
       },
+      dateCol("Paid date", "paidAt", "font-mono text-zinc-600"),
+      textCol(
+        "Payment mode",
+        (r) =>
+          r.status === "PAID"
+            ? `${r.paymentMethod || "—"}${r.paymentReference ? ` (${r.paymentReference})` : ""}`
+            : "—",
+        "font-mono text-[11px] text-zinc-700"
+      ),
     ],
   },
 ];
@@ -705,6 +714,8 @@ const clientPaymentGroups = (onOpenDetail) => [
   {
     label: "Status & report",
     cols: [
+      dateCol("Last paid", "lastPaidAt", "font-mono text-zinc-600"),
+      textCol("Modes", (r) => r.paymentModesText || "—", "font-mono text-[11px] text-zinc-700"),
       {
         h: "Status", badge: true,
         cell: (r) => (
@@ -814,7 +825,7 @@ const clientInvoiceDetailGroups = [
     ],
   },
   {
-    label: "Status",
+    label: "Status & payment",
     cols: [
       {
         h: "Status", badge: true,
@@ -825,6 +836,15 @@ const clientInvoiceDetailGroups = [
         ),
         text: (r) => r.status,
       },
+      dateCol("Paid date", "paidAt", "font-mono text-zinc-600"),
+      textCol(
+        "Payment mode",
+        (r) =>
+          r.status === "PAID"
+            ? `${r.paymentMethod || "—"}${r.paymentReference ? ` (${r.paymentReference})` : ""}`
+            : "—",
+        "font-mono text-[11px] text-zinc-700"
+      ),
     ],
   },
 ];
@@ -1198,6 +1218,12 @@ export function ReportsPage() {
         subtotal: Number(it.subtotal || 0),
       }));
 
+      const latestPay =
+        Array.isArray(inv.payments) && inv.payments.length > 0 ? inv.payments[0] : null;
+      const paidAt = inv.paidAt || latestPay?.paidAt || null;
+      const paymentMethod = inv.paymentMethod || latestPay?.method || null;
+      const paymentReference = inv.paymentReference || latestPay?.reference || null;
+
       return {
         id: inv.id,
         invoiceNumber: inv.invoiceNumber || `INV-${String(inv.id || "").slice(0, 6)}`,
@@ -1220,6 +1246,9 @@ export function ReportsPage() {
         gstAmount,
         grandTotal,
         status,
+        paidAt,
+        paymentMethod,
+        paymentReference,
         items: detailedItems,
       };
     });
@@ -1287,6 +1316,8 @@ export function ReportsPage() {
           gstTotal: 0,
           netTotal: 0,
           storageTotal: 0,
+          lastPaidAt: null,
+          paymentModesSet: new Set(),
         });
       }
       const c = byClient.get(key);
@@ -1299,6 +1330,12 @@ export function ReportsPage() {
       if (inv.status === "PAID") {
         c.paidCount += 1;
         c.paidAmount = +(c.paidAmount + inv.grandTotal).toFixed(2);
+        if (inv.paidAt && (!c.lastPaidAt || new Date(inv.paidAt) > new Date(c.lastPaidAt))) {
+          c.lastPaidAt = inv.paidAt;
+        }
+        if (inv.paymentMethod) {
+          c.paymentModesSet.add(inv.paymentMethod);
+        }
       } else if (inv.status !== "CANCELLED") {
         c.unpaidCount += 1;
         c.unpaidAmount = +(c.unpaidAmount + inv.grandTotal).toFixed(2);
@@ -1310,7 +1347,11 @@ export function ReportsPage() {
         let status = "UNPAID";
         if (c.grandTotal === 0 || (c.paidCount > 0 && c.unpaidCount === 0)) status = "PAID";
         else if (c.paidCount > 0 && c.unpaidCount > 0) status = "PARTIAL";
-        return { ...c, status };
+        return {
+          ...c,
+          status,
+          paymentModesText: c.paymentModesSet.size > 0 ? Array.from(c.paymentModesSet).join(", ") : "—",
+        };
       })
       .filter((c) => statusFilter === "ALL" || c.status === statusFilter.toUpperCase());
   }, [periodFilteredInvoices, statusFilter]);

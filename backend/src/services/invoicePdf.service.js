@@ -594,7 +594,27 @@ async function streamInvoicePdf(res, { warehouseId, customerId, id }) {
   doc.rect(left, curY, tableWidth, 20).lineWidth(1).strokeColor("#000000").fillAndStroke("#6ee7b7", "#000000");
   doc.fillColor("#000000").font("Helvetica-Bold").fontSize(10).text("GRAND TOTAL", left + 8, curY + 5);
   doc.fontSize(10).text(`₹  ${moneyRaw(inv.grandTotal)}  Rs`, right - 200, curY + 5, { width: 195, align: "right" });
-  curY += 28;
+  curY += 24;
+
+  const latestPay = Array.isArray(inv.payments) && inv.payments.length > 0
+    ? [...inv.payments].sort((a, b) => new Date(b.paidAt || 0) - new Date(a.paidAt || 0))[0]
+    : null;
+  if (inv.status === "PAID" || latestPay) {
+    const pDate = inv.paidAt || latestPay?.paidAt;
+    const pMethod = latestPay?.method || inv.paymentMethod || "—";
+    const pRef = inv.paymentReference || latestPay?.reference || "—";
+    const pAmt = latestPay?.amount != null ? latestPay.amount : inv.grandTotal;
+    doc.rect(left, curY, tableWidth, 18).lineWidth(0.75).strokeColor("#0f766e").fillAndStroke("#ecfdf5", "#0f766e");
+    doc.fillColor("#065f46").font("Helvetica-Bold").fontSize(7.5).text(
+      `PAID ON: ${fmtDate(pDate)}   |   MODE: ${pMethod}   |   REF: ${pRef}   |   AMOUNT PAID: ₹ ${moneyRaw(pAmt)}`,
+      left + 8,
+      curY + 5,
+      { width: tableWidth - 16, align: "left" }
+    );
+    curY += 24;
+  } else {
+    curY += 4;
+  }
 
   // ==================== 8. FOOTER: TERMS & SIGNATURE ====================
   if (curY > 740) {

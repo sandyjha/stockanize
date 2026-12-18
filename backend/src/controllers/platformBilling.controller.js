@@ -43,7 +43,7 @@ async function getInvoice(req, res) {
 }
 
 async function markPaid(req, res) {
-  const inv = await svc.markPaid(req.params.id, req.user, req.body.notes);
+  const inv = await svc.markPaid(req.params.id, req.user, req.body);
   return ok(res, inv, 'Invoice marked as paid');
 }
 

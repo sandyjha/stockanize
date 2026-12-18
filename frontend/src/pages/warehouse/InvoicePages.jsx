@@ -528,6 +528,7 @@ export function InvoicesList() {
                     <th className="px-4 py-3">Dispatch ID</th>
                     <th className="px-4 py-3 text-right">Grand Total</th>
                     <th className="px-4 py-3 text-center">Status</th>
+                    <th className="px-4 py-3">Payment</th>
                     <th className="px-4 py-3 text-right">Actions</th>
                   </tr>
                 </thead>
@@ -623,6 +624,29 @@ export function InvoicesList() {
                             {i.status || "UNPAID"}
                           </span>
                         </td>
+                        <td className="px-4 py-4 text-xs whitespace-nowrap">
+                          {i.status === "PAID" ? (
+                            <div className="space-y-0.5">
+                              <div className="font-mono text-zinc-800">
+                                {i.paidAt
+                                  ? new Date(i.paidAt).toLocaleDateString("en-GB", {
+                                      day: "2-digit",
+                                      month: "short",
+                                      year: "numeric",
+                                    })
+                                  : "—"}
+                              </div>
+                              <div className="text-[11px] text-zinc-500 font-mono">
+                                {i.paymentMethod || i.payments?.[0]?.method || "—"}
+                                {(i.paymentReference || i.payments?.[0]?.reference)
+                                  ? ` · ${i.paymentReference || i.payments?.[0]?.reference}`
+                                  : ""}
+                              </div>
+                            </div>
+                          ) : (
+                            <span className="text-zinc-400">—</span>
+                          )}
+                        </td>
                         <td className="px-4 py-4 text-xs text-right">
                           <Link
                             to={`/warehouse/invoices/${i.id}`}
@@ -703,20 +727,31 @@ export function InvoiceDetail({ invoice: propInvoice }) {
   const handleMarkPaid = async (e) => {
     if (e) e.preventDefault();
     if (!inv?.id) return;
+    const paidAtIso = new Date().toISOString();
+    const refVal = paymentReference.trim() || null;
     try {
       setMarkingPaid(true);
       await client.post(`/invoices/${inv.id}/mark-paid`, {
         method: paymentMethod,
-        paymentReference: paymentReference.trim() || null,
-        paidAt: new Date(),
+        paymentReference: refVal,
+        paidAt: paidAtIso,
       });
       toast.success("Invoice marked as PAID");
       setInv((prev) => ({
         ...prev,
         status: "PAID",
-        paidAt: new Date(),
+        paidAt: paidAtIso,
         paymentMethod,
-        paymentReference: paymentReference.trim() || null,
+        paymentReference: refVal,
+        payments: [
+          {
+            amount: Number(prev?.grandTotal || 0),
+            method: paymentMethod,
+            reference: refVal,
+            paidAt: paidAtIso,
+          },
+          ...(prev?.payments || []),
+        ],
       }));
       setShowPaidModal(false);
     } catch (err) {
@@ -1237,6 +1272,13 @@ export function InvoiceDetail({ invoice: propInvoice }) {
         </div>
 
         <div className="space-y-4">
+          {(() => {
+            const latestPay = Array.isArray(inv.payments) && inv.payments.length > 0 ? inv.payments[0] : null;
+            const resolvedPaidAt = inv.paidAt || latestPay?.paidAt || null;
+            const resolvedMethod = inv.paymentMethod || latestPay?.method || null;
+            const resolvedRef = inv.paymentReference || latestPay?.reference || null;
+            const resolvedAmt = latestPay?.amount != null ? Number(latestPay.amount) : grandTotal;
+            return (
           <div className="bg-white border border-zinc-200 rounded-lg p-5 shadow-sm space-y-4">
             <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
               PAYMENTS
@@ -1245,14 +1287,14 @@ export function InvoiceDetail({ invoice: propInvoice }) {
               <span className="text-xl font-bold text-zinc-950">
                 ₹{" "}
                 {isPaid
-                  ? grandTotal.toLocaleString("en-IN", {
+                  ? resolvedAmt.toLocaleString("en-IN", {
                       minimumFractionDigits: 2,
                     })
                   : "0.00"}
               </span>
-              <span className="text-xs text-zinc-400">
-                {inv.dispatchDate
-                  ? new Date(inv.dispatchDate).toLocaleDateString("en-GB", {
+              <span className="text-xs text-zinc-500 font-mono">
+                {isPaid && resolvedPaidAt
+                  ? new Date(resolvedPaidAt).toLocaleDateString("en-GB", {
                       day: "2-digit",
                       month: "short",
                       year: "numeric",
@@ -1261,9 +1303,27 @@ export function InvoiceDetail({ invoice: propInvoice }) {
               </span>
             </div>
             <div className="pt-2 border-t border-zinc-100 flex items-center justify-between text-xs">
+              <span className="text-zinc-500">Paid on</span>
+              <span className="font-mono font-medium text-zinc-800">
+                {isPaid && resolvedPaidAt
+                  ? new Date(resolvedPaidAt).toLocaleDateString("en-GB", {
+                      day: "2-digit",
+                      month: "short",
+                      year: "numeric",
+                    })
+                  : "—"}
+              </span>
+            </div>
+            <div className="flex items-center justify-between text-xs">
               <span className="text-zinc-500">Method</span>
-              <span className="font-medium text-zinc-800">
-                {isPaid ? inv.paymentMethod || "BANK_TRANSFER" : "—"}
+              <span className="font-mono font-medium text-zinc-800">
+                {isPaid ? resolvedMethod || "—" : "—"}
+              </span>
+            </div>
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-zinc-500">Reference</span>
+              <span className="font-mono text-zinc-800">
+                {isPaid ? resolvedRef || "—" : "—"}
               </span>
             </div>
             <div className="flex items-center justify-between text-xs">
@@ -1288,6 +1348,8 @@ export function InvoiceDetail({ invoice: propInvoice }) {
               </button>
             )}
           </div>
+            );
+          })()}
         </div>
       </div>
 

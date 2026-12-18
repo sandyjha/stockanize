@@ -32,6 +32,7 @@ function toPublic(w) {
     activeCustomerCount: w.activeCustomerCount,
     disabledCustomerCount: w.disabledCustomerCount,
     customers: w.customers,
+    customerInvoices: w.customerInvoices,
     admins: w.admins
       ? w.admins.map((a) => ({ id: a.id, email: a.email, fullName: a.fullName, status: a.status }))
       : undefined,
@@ -391,12 +392,21 @@ async function softDelete(id, actor) {
 }
 
 async function getById(id) {
-  const [w, customers] = await Promise.all([
+  const [w, customers, customerInvoices] = await Promise.all([
     warehouseRepo.findById(id),
     prisma.customer.findMany({
       where: { warehouseId: id, isDeleted: false },
       include: { profile: true },
       orderBy: { createdAt: 'desc' },
+    }),
+    prisma.invoice.findMany({
+      where: { warehouseId: id, isDeleted: false },
+      orderBy: { issueDate: 'desc' },
+      take: 50,
+      include: {
+        customer: { select: { id: true, businessName: true } },
+        payments: { orderBy: { paidAt: 'desc' }, take: 1 },
+      },
     }),
   ]);
   if (!w) throw ApiError.notFound('Warehouse not found');
@@ -409,6 +419,20 @@ async function getById(id) {
     customerCount: customers.length,
     activeCustomerCount,
     disabledCustomerCount,
+    customerInvoices: customerInvoices.map((inv) => {
+      const latestPay = inv.payments?.[0] || null;
+      return {
+        id: inv.id,
+        invoiceNumber: inv.invoiceNumber,
+        customerName: inv.customer?.businessName || '—',
+        issueDate: inv.issueDate,
+        grandTotal: Number(inv.grandTotal || 0),
+        status: inv.status,
+        paidAt: inv.paidAt || latestPay?.paidAt || null,
+        paymentMethod: latestPay?.method || null,
+        paymentReference: inv.paymentReference || latestPay?.reference || null,
+      };
+    }),
     customers: customers.map((c) => ({
       id: c.id,
       businessName: c.businessName,

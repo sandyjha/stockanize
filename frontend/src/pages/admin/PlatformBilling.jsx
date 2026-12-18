@@ -25,6 +25,14 @@ export default function PlatformBilling() {
   const [genOpen, setGenOpen] = useState(false);
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [year, setYear] = useState(now.getFullYear());
+  const [payModal, setPayModal] = useState({
+    open: false,
+    invoice: null,
+    method: 'BANK_TRANSFER',
+    reference: '',
+    notes: '',
+    saving: false,
+  });
 
   const costQ = useQuery({
     queryKey: ['cost-per-customer'],
@@ -60,12 +68,24 @@ export default function PlatformBilling() {
     } catch (err) { toast.error(apiErrorMessage(err)); }
   }
 
-  async function markPaid(inv) {
+  async function submitMarkPaid(e) {
+    e?.preventDefault?.();
+    const inv = payModal.invoice;
+    if (!inv) return;
     try {
-      await client.post(`/platform-billing/invoices/${inv.id}/mark-paid`);
+      setPayModal((p) => ({ ...p, saving: true }));
+      await client.post(`/platform-billing/invoices/${inv.id}/mark-paid`, {
+        method: payModal.method,
+        reference: payModal.reference.trim() || null,
+        notes: payModal.notes.trim() || null,
+      });
       toast.success(`Invoice ${inv.invoiceNumber} marked paid`);
+      setPayModal({ open: false, invoice: null, method: 'BANK_TRANSFER', reference: '', notes: '', saving: false });
       qc.invalidateQueries({ queryKey: ['platform-invoices'] });
-    } catch (err) { toast.error(apiErrorMessage(err)); }
+    } catch (err) {
+      toast.error(apiErrorMessage(err));
+      setPayModal((p) => ({ ...p, saving: false }));
+    }
   }
 
   return (
@@ -140,6 +160,7 @@ export default function PlatformBilling() {
                 <th className="text-right px-4 py-3">Amount</th>
                 <th className="text-left px-4 py-3">Status</th>
                 <th className="text-left px-4 py-3">Paid on</th>
+                <th className="text-left px-4 py-3">Mode &amp; Ref</th>
                 <th></th>
               </tr>
             </thead>
@@ -154,9 +175,29 @@ export default function PlatformBilling() {
                   <td className="px-4 py-3 text-right font-mono font-bold">{formatCurrency(i.amount)}</td>
                   <td className="px-4 py-3"><StatusBadge status={i.status} /></td>
                   <td className="px-4 py-3 font-mono text-xs text-zinc-500">{i.paidAt ? formatDate(i.paidAt) : '—'}</td>
+                  <td className="px-4 py-3 font-mono text-xs text-zinc-600">
+                    {i.status === 'PAID'
+                      ? `${i.paymentMethod || '—'}${i.paymentReference ? ` · ${i.paymentReference}` : ''}`
+                      : '—'}
+                  </td>
                   <td className="px-4 py-3 text-right">
                     {i.status === 'UNPAID' && (
-                      <Button size="sm" variant="outline" onClick={() => markPaid(i)} className="h-8" data-testid={`pi-mark-paid-${i.id}`}>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                          setPayModal({
+                            open: true,
+                            invoice: i,
+                            method: 'BANK_TRANSFER',
+                            reference: '',
+                            notes: '',
+                            saving: false,
+                          })
+                        }
+                        className="h-8"
+                        data-testid={`pi-mark-paid-${i.id}`}
+                      >
                         <Check className="w-3.5 h-3.5 mr-1" /> Mark paid
                       </Button>
                     )}
@@ -168,6 +209,60 @@ export default function PlatformBilling() {
         )}
         <Pagination page={meta.page} totalPages={meta.totalPages} onChange={setPage} />
       </div>
+
+      <Dialog open={payModal.open} onOpenChange={(o) => !o && setPayModal((p) => ({ ...p, open: false }))}>
+        <DialogContent className="bg-white" data-testid="platform-mark-paid-dialog">
+          <DialogHeader>
+            <DialogTitle className="font-display text-xl">
+              Mark {payModal.invoice?.invoiceNumber} as paid
+            </DialogTitle>
+          </DialogHeader>
+          <form onSubmit={submitMarkPaid} className="space-y-4">
+            <div className="text-sm text-zinc-600">
+              Amount: <strong className="font-mono text-zinc-950">{formatCurrency(payModal.invoice?.amount)}</strong>
+            </div>
+            <div>
+              <Label className="text-xs">Payment mode</Label>
+              <Select value={payModal.method} onValueChange={(v) => setPayModal((p) => ({ ...p, method: v }))}>
+                <SelectTrigger className="mt-1 bg-white"><SelectValue /></SelectTrigger>
+                <SelectContent className="bg-white">
+                  <SelectItem value="BANK_TRANSFER">BANK_TRANSFER</SelectItem>
+                  <SelectItem value="UPI">UPI</SelectItem>
+                  <SelectItem value="CASH">CASH</SelectItem>
+                  <SelectItem value="CHEQUE">CHEQUE</SelectItem>
+                  <SelectItem value="OTHER">OTHER</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label className="text-xs">Payment reference (optional)</Label>
+              <Input
+                value={payModal.reference}
+                onChange={(e) => setPayModal((p) => ({ ...p, reference: e.target.value }))}
+                placeholder="UTR / Txn ID"
+                className="mt-1 font-mono"
+              />
+            </div>
+            <div>
+              <Label className="text-xs">Notes (optional)</Label>
+              <Input
+                value={payModal.notes}
+                onChange={(e) => setPayModal((p) => ({ ...p, notes: e.target.value }))}
+                placeholder="Optional note"
+                className="mt-1"
+              />
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setPayModal((p) => ({ ...p, open: false }))}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={payModal.saving} className="bg-zinc-950 hover:bg-zinc-800 text-white">
+                {payModal.saving ? 'Saving...' : 'Mark paid'}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={genOpen} onOpenChange={setGenOpen}>
         <DialogContent data-testid="generate-invoice-dialog">

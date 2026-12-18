@@ -22,7 +22,9 @@ const listQuerySchema = z.object({
 });
 
 const markPaidSchema = z.object({
-  notes: z.string().optional().nullable(),
+  method: z.enum(['BANK_TRANSFER', 'UPI', 'CASH', 'CHEQUE', 'OTHER']).optional().nullable(),
+  reference: z.string().max(150).optional().nullable(),
+  notes: z.string().max(500).optional().nullable(),
 });
 
 module.exports = { setCostSchema, generateInvoicesSchema, listQuerySchema, markPaidSchema };
