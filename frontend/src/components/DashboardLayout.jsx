@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Outlet, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -22,10 +22,18 @@ import {
   FileSpreadsheet,
   Bell,
   CheckCheck,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import client from '@/lib/api';
 import { formatRelative } from '@/lib/format';
+import {
+  getNotificationSoundEnabled,
+  setNotificationSoundEnabled,
+  registerAudioUnlock,
+  playNotificationChime,
+} from '@/lib/notificationSound';
 import BackButton from '@/components/BackButton';
 import {
   DropdownMenu,
@@ -74,6 +82,13 @@ export default function DashboardLayout() {
   const queryClient = useQueryClient();
   const items = NAV[user?.role] || [];
   const isWarehouseAdmin = user?.role === 'WAREHOUSE_ADMIN';
+  const [soundEnabled, setSoundEnabled] = useState(() => getNotificationSoundEnabled());
+  const seenNotifIdsRef = useRef(null);
+
+  useEffect(() => {
+    if (!isWarehouseAdmin) return undefined;
+    return registerAudioUnlock();
+  }, [isWarehouseAdmin]);
 
   const notifQuery = useQuery({
     queryKey: ['notifications'],
@@ -92,6 +107,41 @@ export default function DashboardLayout() {
 
   const notifications = notifQuery.data?.items || [];
   const unreadCount = notifQuery.data?.unreadCount || 0;
+
+  useEffect(() => {
+    if (!isWarehouseAdmin || notifQuery.isLoading || !notifQuery.data) return;
+    const currentItems = notifQuery.data.items || [];
+
+    if (seenNotifIdsRef.current === null) {
+      seenNotifIdsRef.current = new Set(currentItems.map((n) => n.id));
+      return;
+    }
+
+    const newUnread = currentItems.filter((n) => !n.isRead && !seenNotifIdsRef.current.has(n.id));
+    currentItems.forEach((n) => seenNotifIdsRef.current.add(n.id));
+
+    if (newUnread.length > 0) {
+      const latest = newUnread[0];
+      toast.info(latest.title || 'New customer activity', {
+        description: latest.body,
+      });
+      if (soundEnabled) {
+        playNotificationChime();
+      }
+    }
+  }, [isWarehouseAdmin, notifQuery.isLoading, notifQuery.data, soundEnabled]);
+
+  function handleToggleSound() {
+    const next = !soundEnabled;
+    setSoundEnabled(next);
+    setNotificationSoundEnabled(next);
+    if (next) {
+      playNotificationChime();
+      toast.success('Notification sound enabled');
+    } else {
+      toast.info('Notification sound muted');
+    }
+  }
 
   function handleNotificationClick(n) {
     if (!n.isRead) {
@@ -256,28 +306,47 @@ export default function DashboardLayout() {
                   )}
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-96 p-0 bg-white overflow-hidden">
-                  <div className="flex items-center justify-between px-4 py-3 border-b border-zinc-100 bg-zinc-50/70">
+                  <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-zinc-100 bg-zinc-50/70">
                     <div>
                       <div className="text-xs font-semibold text-zinc-950">Customer activity</div>
                       <div className="text-[11px] text-zinc-500">
                         {unreadCount > 0 ? `${unreadCount} unread notification(s)` : 'All caught up'}
                       </div>
                     </div>
-                    {unreadCount > 0 && (
+                    <div className="flex items-center gap-2">
                       <button
                         type="button"
                         onClick={(e) => {
                           e.preventDefault();
-                          markReadMutation.mutate(undefined);
+                          handleToggleSound();
                         }}
-                        disabled={markReadMutation.isPending}
-                        className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-700 hover:text-zinc-950 disabled:opacity-50"
-                        data-testid="mark-all-notifications-read"
+                        title={soundEnabled ? 'Mute notification sound' : 'Unmute notification sound'}
+                        className={`inline-flex items-center gap-1 px-2 py-1 rounded border text-[11px] font-medium transition-colors ${
+                          soundEnabled
+                            ? 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100'
+                            : 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                        }`}
+                        data-testid="toggle-notification-sound"
                       >
-                        <CheckCheck className="w-3.5 h-3.5" />
-                        Mark all read
+                        {soundEnabled ? <Volume2 className="w-3.5 h-3.5 text-emerald-600" /> : <VolumeX className="w-3.5 h-3.5 text-amber-700" />}
+                        {soundEnabled ? 'Sound on' : 'Muted'}
                       </button>
-                    )}
+                      {unreadCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            markReadMutation.mutate(undefined);
+                          }}
+                          disabled={markReadMutation.isPending}
+                          className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-700 hover:text-zinc-950 disabled:opacity-50"
+                          data-testid="mark-all-notifications-read"
+                        >
+                          <CheckCheck className="w-3.5 h-3.5" />
+                          Mark all read
+                        </button>
+                      )}
+                    </div>
                   </div>
                   <div className="max-h-80 overflow-y-auto divide-y divide-zinc-100" data-testid="warehouse-notifications-list">
                     {notifications.length === 0 ? (
