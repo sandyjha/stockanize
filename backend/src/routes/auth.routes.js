@@ -12,6 +12,7 @@ const {
   refreshTokenSchema,
   verifyOtpSchema,
   resendOtpSchema,
+  strongPassword,
 } = require('../validators/auth.validator');
 const { updateProfileSchema } = require('../validators/profile.validator');
 
@@ -27,8 +28,8 @@ const combinedResetPasswordSchema = z
     token: z.string().trim().min(1).optional(),
     email: z.string().trim().email('Valid email is required').optional(),
     otp: z.string().trim().regex(/^\d{6}$/, 'OTP must be 6 digits').optional(),
-    newPassword: z.string().min(6, 'New password must be at least 6 characters'),
-    confirmPassword: z.string().min(6).optional(),
+    newPassword: strongPassword,
+    confirmPassword: z.string().min(1).optional(),
   })
   .refine(
     (data) => Boolean(data.token) || Boolean(data.email && data.otp),

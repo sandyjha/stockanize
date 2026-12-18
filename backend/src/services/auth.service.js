@@ -309,6 +309,14 @@ async function verifyResetOtp({ email, otp }) {
   return { verified: true, message: 'OTP verified successfully' };
 }
 
+async function assertNotSameAsCurrentPassword(newPassword, currentHash, message) {
+  if (!currentHash) return;
+  const isSame = await bcrypt.compare(String(newPassword || ''), currentHash);
+  if (isSame) {
+    throw ApiError.badRequest(message);
+  }
+}
+
 async function resetPassword(payloadOrToken, maybeNewPassword) {
   const isObjectPayload = typeof payloadOrToken === 'object' && payloadOrToken !== null;
   const email = isObjectPayload ? payloadOrToken.email : undefined;
@@ -333,6 +341,12 @@ async function resetPassword(payloadOrToken, maybeNewPassword) {
     if (user.passwordResetToken !== hashResetOtp(cleanOtp)) {
       throw ApiError.badRequest('Invalid OTP');
     }
+
+    await assertNotSameAsCurrentPassword(
+      newPassword,
+      user.passwordHash,
+      'You cannot reuse your previous password. Please enter a different new password.'
+    );
 
     const hash = await bcrypt.hash(newPassword, config.bcryptSaltRounds);
     await userRepo.updatePassword(user.id, hash, false);
@@ -377,6 +391,12 @@ async function resetPassword(payloadOrToken, maybeNewPassword) {
     throw ApiError.unauthorized('Reset token is no longer valid');
   }
 
+  await assertNotSameAsCurrentPassword(
+    newPassword,
+    user.passwordHash,
+    'You cannot reuse your previous password. Please enter a different new password.'
+  );
+
   const hash = await bcrypt.hash(newPassword, config.bcryptSaltRounds);
   await userRepo.updatePassword(user.id, hash, false);
   await refreshTokenRepo.revokeAllForUser(user.id);
@@ -389,6 +409,12 @@ async function changePassword(userId, currentPassword, newPassword) {
 
   const ok = await bcrypt.compare(currentPassword, user.passwordHash);
   if (!ok) throw ApiError.unauthorized('Current password is incorrect');
+
+  await assertNotSameAsCurrentPassword(
+    newPassword,
+    user.passwordHash,
+    'New password cannot be the same as your previous password. Please choose a different password.'
+  );
 
   const hash = await bcrypt.hash(newPassword, config.bcryptSaltRounds);
   await userRepo.updatePassword(user.id, hash, false);
