@@ -5,23 +5,163 @@ const prisma = require("../config/prisma");
 const ApiError = require("../utils/ApiError");
 
 const WATERMARK_PATH = path.join(__dirname, "../assets/main_image.png");
+const FONT_REGULAR_PATH = path.join(__dirname, "../assets/fonts/NotoSans-Regular.ttf");
+const FONT_BOLD_PATH = path.join(__dirname, "../assets/fonts/NotoSans-Bold.ttf");
+
+// Refined Stockanize color palette (royal navy + vibrant blue + warm gold + emerald)
+const PALETTE = {
+  navy: "#08205c",
+  royal: "#2563eb",
+  royalDark: "#143ba3",
+  skyTint: "#dbeafe",
+  skySoft: "#eff6ff",
+  skyBorder: "#93c5fd",
+  goldTint: "#fef3c7",
+  goldHeader: "#fde68a",
+  goldBorder: "#d97706",
+  slateDark: "#0f172a",
+  slate: "#334155",
+  slateMuted: "#64748b",
+  slateLine: "#cbd5e1",
+  slateBg: "#f8fafc",
+  slateRow: "#f1f5f9",
+  emeraldBg: "#d1fae5",
+  emeraldSoft: "#ecfdf5",
+  emeraldBorder: "#059669",
+  emeraldText: "#065f46",
+  amberText: "#b45309",
+};
 
 function drawPageWatermark(doc) {
-  if (!fs.existsSync(WATERMARK_PATH)) return;
+  const candidates = [
+    WATERMARK_PATH,
+    path.join(__dirname, "../assets/watermark_bg.png"),
+    "/var/www/b323d085-fc2c-4c15-9375-ecac17bae6d3/api/src/assets/watermark_bg.png",
+    "/var/www/b323d085-fc2c-4c15-9375-ecac17bae6d3/app.stockanize.com/stockanize-bg.png",
+  ];
+  const bgPath = candidates.find((p) => fs.existsSync(p));
+  if (!bgPath) return;
+
   try {
     doc.save();
-    doc.opacity(0.25);
+    doc.opacity(0.08);
     const pageWidth = doc.page.width;
     const pageHeight = doc.page.height;
-    const imgWidth = pageWidth - 40;
+    const imgWidth = pageWidth - 60;
     const imgHeight = imgWidth * (2 / 3);
     const x = (pageWidth - imgWidth) / 2;
-    const y = (pageHeight - imgHeight) / 2;
-    doc.image(WATERMARK_PATH, x, y, { width: imgWidth });
+    const y = (pageHeight - imgHeight) / 2 + 30;
+    doc.image(bgPath, x, y, { width: imgWidth });
     doc.restore();
   } catch (err) {
     console.error("Failed to render watermark:", err.message);
   }
+}
+
+/**
+ * Draw a convex polygon with smooth rounded corners in PDFKit.
+ */
+function fillRoundedPolygon(doc, points, radius, fillColor) {
+  const n = points.length;
+  if (n < 3) return;
+  doc.save();
+  for (let i = 0; i < n; i += 1) {
+    const prev = points[(i - 1 + n) % n];
+    const curr = points[i];
+    const next = points[(i + 1) % n];
+
+    const v1x = prev[0] - curr[0];
+    const v1y = prev[1] - curr[1];
+    const len1 = Math.hypot(v1x, v1y) || 1;
+    const v2x = next[0] - curr[0];
+    const v2y = next[1] - curr[1];
+    const len2 = Math.hypot(v2x, v2y) || 1;
+
+    const r = Math.min(radius, len1 * 0.35, len2 * 0.35);
+    const pStart = [curr[0] + (v1x / len1) * r, curr[1] + (v1y / len1) * r];
+    const pEnd = [curr[0] + (v2x / len2) * r, curr[1] + (v2y / len2) * r];
+
+    if (i === 0) doc.moveTo(pStart[0], pStart[1]);
+    else doc.lineTo(pStart[0], pStart[1]);
+    doc.quadraticCurveTo(curr[0], curr[1], pEnd[0], pEnd[1]);
+  }
+  doc.closePath();
+  doc.fillColor(fillColor).fill();
+  doc.restore();
+}
+
+/**
+ * Render the custom 3D Stockanize isometric parcel box icon with "S" on the right face.
+ */
+function drawStockanizeCubeLogo(doc, x, y, size, boldFont) {
+  const top = [x + size * 0.5, y + size * 0.06];
+  const vecR = [size * 0.41, size * 0.225];
+  const vecL = [-size * 0.41, size * 0.225];
+  const vecD = [0, size * 0.44];
+  const cornerR = Math.max(1.8, size * 0.045);
+
+  const ptTop = (u, v) => [
+    top[0] + u * vecR[0] + v * vecL[0],
+    top[1] + u * vecR[1] + v * vecL[1],
+  ];
+  const leftOrigin = ptTop(0, 1);
+  const ptLeft = (u, w) => [
+    leftOrigin[0] + u * vecR[0] + w * vecD[0],
+    leftOrigin[1] + u * vecR[1] + w * vecD[1],
+  ];
+  const centerOrigin = ptTop(1, 1);
+  const ptRight = (v, w) => [
+    centerOrigin[0] - v * vecL[0] + w * vecD[0],
+    centerOrigin[1] - v * vecL[1] + w * vecD[1],
+  ];
+
+  // Top-left and top-right bright royal blue flaps separated by crisp white diagonal seam
+  fillRoundedPolygon(
+    doc,
+    [ptTop(0.02, 0.04), ptTop(0.425, 0.04), ptTop(0.425, 0.93), ptTop(0.02, 0.93)],
+    cornerR,
+    PALETTE.royal
+  );
+  fillRoundedPolygon(
+    doc,
+    [ptTop(0.575, 0.04), ptTop(0.98, 0.04), ptTop(0.98, 0.93), ptTop(0.575, 0.93)],
+    cornerR,
+    PALETTE.royal
+  );
+
+  // Left face (medium-dark royal blue) with vertical white tape notch aligned to the top seam
+  fillRoundedPolygon(
+    doc,
+    [ptLeft(0.02, 0.05), ptLeft(0.945, 0.05), ptLeft(0.945, 0.97), ptLeft(0.02, 0.97)],
+    cornerR,
+    PALETTE.royalDark
+  );
+  fillRoundedPolygon(
+    doc,
+    [ptLeft(0.435, 0.03), ptLeft(0.565, 0.03), ptLeft(0.565, 0.34), ptLeft(0.435, 0.34)],
+    cornerR * 0.45,
+    "#ffffff"
+  );
+
+  // Right face (deep navy) + isometric white "S"
+  fillRoundedPolygon(
+    doc,
+    [ptRight(0.055, 0.05), ptRight(0.98, 0.05), ptRight(0.98, 0.97), ptRight(0.055, 0.97)],
+    cornerR,
+    PALETTE.navy
+  );
+
+  // Project bold "S" centered along the right isometric plane
+  doc.save();
+  const sAnchor = ptRight(0.5, 0.54);
+  doc.translate(sAnchor[0], sAnchor[1]);
+  doc.transform(1, -vecL[1] / Math.abs(vecL[0]), -0.12, 1, 0, 0);
+  doc
+    .fillColor("#ffffff")
+    .font(boldFont)
+    .fontSize(size * 0.36)
+    .text("S", -size * 0.22, -size * 0.25, { width: size * 0.44, align: "center", lineBreak: false });
+  doc.restore();
 }
 
 function moneyRaw(v) {
@@ -88,15 +228,15 @@ function resolveInvoiceWarehouseDetails(inv) {
   };
 }
 
-function renderWarehouseLogoBox(doc, { x, y, width, height, logoUrl, fallbackName }) {
+function renderWarehouseLogoBox(doc, { x, y, width, height, logoUrl, fallbackName, fontBold }) {
   const logoSrc = parseLogoSource(logoUrl);
 
   if (logoSrc) {
     try {
       doc.save();
-      doc.rect(x, y, width, height).lineWidth(1).strokeColor("#000000").fillAndStroke("#ffffff", "#000000");
-      doc.image(logoSrc, x + 5, y + 5, {
-        fit: [width - 10, height - 10],
+      doc.rect(x, y, width, height).fill("#ffffff");
+      doc.image(logoSrc, x + 6, y + 6, {
+        fit: [width - 12, height - 12],
         align: "center",
         valign: "center",
       });
@@ -108,19 +248,31 @@ function renderWarehouseLogoBox(doc, { x, y, width, height, logoUrl, fallbackNam
   }
 
   doc.save();
-  doc.rect(x, y, width, height).lineWidth(1).strokeColor("#000000").fillAndStroke("#0f172a", "#000000");
-  doc.rect(x + 4, y + 4, width - 8, height - 8).lineWidth(1).strokeColor("#f59e0b").stroke();
+  doc.rect(x, y, width, height).fill(PALETTE.navy);
+  doc.rect(x + 4, y + 4, width - 8, height - 8).lineWidth(0.8).strokeColor("#f59e0b").stroke();
 
   const whInitial = (fallbackName || "W").trim().charAt(0).toUpperCase();
-  doc.fillColor("#ffffff").font("Helvetica-Bold").fontSize(30).text(whInitial, x, y + 12, {
+  doc.fillColor("#ffffff").font(fontBold).fontSize(26).text(whInitial, x, y + 14, {
     width,
     align: "center",
   });
-  doc.fillColor("#f59e0b").font("Helvetica-Bold").fontSize(6.5).text("WAREHOUSE", x, y + 48, {
+  doc.fillColor("#fbbf24").font(fontBold).fontSize(6.2).text("WAREHOUSE", x, y + 48, {
     width,
     align: "center",
   });
   doc.restore();
+}
+
+function drawPageDecoration(doc) {
+  const pw = doc.page.width;
+  const ph = doc.page.height;
+  // Top twin brand accent ribbon
+  doc.rect(0, 0, pw * 0.65, 5).fill(PALETTE.navy);
+  doc.rect(pw * 0.65, 0, pw * 0.35, 5).fill(PALETTE.royal);
+  // Subtle framed page border
+  doc.roundedRect(18, 12, pw - 36, ph - 24, 4).lineWidth(0.6).strokeColor(PALETTE.slateLine).stroke();
+  // Bottom slim accent bar
+  doc.rect(0, ph - 4, pw, 4).fill(PALETTE.navy);
 }
 
 async function streamInvoicePdf(res, { warehouseId, customerId, id }) {
@@ -200,8 +352,19 @@ async function streamInvoicePdf(res, { warehouseId, customerId, id }) {
   res.setHeader("Content-Disposition", `inline; filename="${filename}"`);
 
   const doc = new PDFDocument({ size: "A4", margin: 30 });
+  const hasRegFont = fs.existsSync(FONT_REGULAR_PATH);
+  const hasBoldFont = fs.existsSync(FONT_BOLD_PATH);
+  if (hasRegFont) doc.registerFont("BrandRegular", FONT_REGULAR_PATH);
+  if (hasBoldFont) doc.registerFont("BrandBold", FONT_BOLD_PATH);
+  const F_REG = hasRegFont ? "BrandRegular" : "Helvetica";
+  const F_BOLD = hasBoldFont ? "BrandBold" : "Helvetica-Bold";
+
+  drawPageDecoration(doc);
   drawPageWatermark(doc);
-  doc.on("pageAdded", () => drawPageWatermark(doc));
+  doc.on("pageAdded", () => {
+    drawPageDecoration(doc);
+    drawPageWatermark(doc);
+  });
   doc.pipe(res);
 
   const biz = resolveInvoiceWarehouseDetails(inv);
@@ -212,72 +375,61 @@ async function streamInvoicePdf(res, { warehouseId, customerId, id }) {
   const tableWidth = 535;
   const right = left + tableWidth;
 
-  // ==================== 0. FULL PAGE BACKGROUND WATERMARK ====================
-  const bgImagePaths = [
-    path.join(__dirname, "../assets/watermark_bg.png"),
-    "/var/www/b323d085-fc2c-4c15-9375-ecac17bae6d3/api/src/assets/watermark_bg.png",
-    "/var/www/b323d085-fc2c-4c15-9375-ecac17bae6d3/app.stockanize.com/stockanize-bg.png",
-  ];
+  // ==================== 1. DECORATIVE TOP BRAND HEADER ====================
+  const headerY = 20;
+  const iconSize = 40;
+  drawStockanizeCubeLogo(doc, left, headerY, iconSize, F_BOLD);
 
-  for (const bgPath of bgImagePaths) {
-    if (fs.existsSync(bgPath)) {
-      try {
-        doc.save();
-        doc.opacity(0.14);
-        doc.image(bgPath, 20, 230, { width: 555, align: "center" });
-        doc.restore();
-        break;
-      } catch (e) {}
-    }
-  }
+  const textStartX = left + iconSize + 10;
+  // Two-tone decorative Stockanize wordmark + underline rule + tracked tagline
+  doc.font(F_BOLD).fontSize(20);
+  const stockW = doc.widthOfString("Stock");
+  doc.fillColor(PALETTE.navy).text("Stock", textStartX, headerY + 1, { lineBreak: false });
+  doc.fillColor(PALETTE.royal).text("anize", textStartX + stockW, headerY + 1, { lineBreak: false });
 
-  doc.opacity(1.0);
-  doc.fillOpacity(1.0);
-  doc.strokeOpacity(1.0);
+  doc.rect(textStartX, headerY + 25, 42, 1.8).fill(PALETTE.royal);
+  doc.rect(textStartX + 45, headerY + 25, 16, 1.8).fill("#f59e0b");
 
-  // ==================== 1. TOP BRAND HEADER: STOCKANIZE ====================
-  const topY = 22;
-  const totalLogoWidth = 145;
-  const boxX = Math.round((doc.page.width - totalLogoWidth) / 2);
-  const boxY = topY;
+  doc
+    .fillColor(PALETTE.slateMuted)
+    .font(F_BOLD)
+    .fontSize(7.5)
+    .text("MANAGE  •  TRACK  •  DELIVER", textStartX, headerY + 29, { lineBreak: false });
 
-  doc.save();
-  doc.fillColor("#0f172a").opacity(0.15);
-  doc.ellipse(boxX + 26, boxY + 36, 24, 3.5).fill();
-  doc.restore();
+  // Right-aligned Tax Invoice badge + quick ref
+  const badgeBoxW = 148;
+  const badgeBoxX = right - badgeBoxW;
+  doc
+    .roundedRect(badgeBoxX, headerY + 2, badgeBoxW, 36, 4)
+    .lineWidth(0.9)
+    .fillAndStroke(PALETTE.skySoft, PALETTE.skyBorder);
+  doc
+    .fillColor(PALETTE.navy)
+    .font(F_BOLD)
+    .fontSize(9.5)
+    .text("TAX INVOICE", badgeBoxX, headerY + 7, { width: badgeBoxW, align: "center", lineBreak: false });
+  doc
+    .fillColor(PALETTE.royalDark)
+    .font(F_REG)
+    .fontSize(7.5)
+    .text(`${inv.invoiceNumber}  |  ${fmtDate(inv.issueDate || inv.createdAt || inv.invoiceDate)}`, badgeBoxX + 4, headerY + 22, {
+      width: badgeBoxW - 8,
+      align: "center",
+      lineBreak: false,
+    });
 
-  doc.save();
-  doc.roundedRect(boxX, boxY + 6, 32, 22, 2).fillColor("#ffffff").fill();
-  doc.roundedRect(boxX, boxY + 6, 32, 22, 2).lineWidth(1).strokeColor("#cbd5e1").stroke();
-
-  const bx = boxX + 6;
-  const by = boxY + 8;
-
-  doc.polygon([bx + 10, by], [bx + 20, by + 4], [bx + 10, by + 8], [bx, by + 4]).fill("#38bdf8");
-  doc.polygon([bx, by + 4], [bx + 10, by + 8], [bx + 10, by + 17], [bx, by + 13]).fill("#1d4ed8");
-  doc.polygon([bx + 10, by + 8], [bx + 20, by + 4], [bx + 20, by + 13], [bx + 10, by + 17]).fill("#0f2d7a");
-
-  doc.fillColor("#ffffff").font("Helvetica-Bold").fontSize(7.5).text("S", bx + 10, by + 8.5, { width: 10, align: "center" });
-
-  const cabX = boxX + 32;
-  const cabY = boxY + 12;
-  doc.polygon([cabX, cabY], [cabX + 11, cabY], [cabX + 16, cabY + 7], [cabX + 16, cabY + 16], [cabX, cabY + 16]).fill("#1e40af");
-  doc.polygon([cabX + 3, cabY + 2], [cabX + 10, cabY + 2], [cabX + 13.5, cabY + 7], [cabX + 3, cabY + 7]).fill("#93c5fd");
-  doc.rect(cabX + 14, cabY + 11, 2, 3).fill("#fbbf24");
-
-  doc.circle(boxX + 9, boxY + 29, 4.5).fill("#0f172a");
-  doc.circle(boxX + 9, boxY + 29, 2).fill("#cbd5e1");
-  doc.circle(cabX + 10, boxY + 29, 4.5).fill("#0f172a");
-  doc.circle(cabX + 10, boxY + 29, 2).fill("#cbd5e1");
-  doc.restore();
-
-  doc.fillColor("#002661").font("Helvetica-Bold").fontSize(20).text("Stockanize", boxX + 54, boxY + 2);
-  doc.fillColor("#0052cc").font("Helvetica-Bold").fontSize(8.5).text("Manage. Track. Deliver.", boxX + 55, boxY + 24);
+  // Divider line under brand header
+  const divY = headerY + 46;
+  doc.moveTo(left, divY).lineTo(right, divY).lineWidth(1).strokeColor(PALETTE.slateLine).stroke();
+  doc.moveTo(left, divY).lineTo(left + 120, divY).lineWidth(1.5).strokeColor(PALETTE.royal).stroke();
 
   // ==================== 2. WAREHOUSE HEADER & LOGO ====================
-  const startContentY = 68;
-  const badgeW = 75;
-  const badgeH = 72;
+  const startContentY = divY + 8;
+  const badgeW = 76;
+  const badgeH = 74;
+
+  doc.save();
+  doc.roundedRect(left, startContentY, tableWidth, badgeH, 4).clip();
 
   renderWarehouseLogoBox(doc, {
     x: left,
@@ -286,63 +438,80 @@ async function streamInvoicePdf(res, { warehouseId, customerId, id }) {
     height: badgeH,
     logoUrl: biz.logoUrl,
     fallbackName: biz.name,
+    fontBold: F_BOLD,
   });
 
   const infoX = left + badgeW;
   const infoW = tableWidth - badgeW;
+  doc.moveTo(infoX, startContentY).lineTo(infoX, startContentY + badgeH).lineWidth(0.9).strokeColor(PALETTE.slateLine).stroke();
 
-  doc.rect(infoX, startContentY, infoW, 20).lineWidth(1).strokeColor("#000000").fillAndStroke("#fef08a", "#000000");
-  doc.fillColor("#000000").font("Helvetica-Bold").fontSize(10.5).text(
+  doc.rect(infoX, startContentY, infoW, 21).fill(PALETTE.goldTint);
+  doc.moveTo(infoX, startContentY + 21).lineTo(right, startContentY + 21).lineWidth(0.8).strokeColor("#f59e0b").stroke();
+
+  const whDisplayName =
     biz.companyName && biz.name && biz.companyName !== biz.name
       ? `${biz.name} (${biz.companyName})`
-      : biz.name,
-    infoX + 8,
-    startContentY + 5,
-    { width: infoW - 16, lineBreak: false }
-  );
+      : biz.name;
+  doc.fillColor(PALETTE.slateDark).font(F_BOLD).fontSize(10).text(whDisplayName, infoX + 10, startContentY + 4, {
+    width: infoW - 20,
+    lineBreak: false,
+    ellipsis: true,
+  });
 
-  doc.rect(infoX, startContentY + 20, infoW, badgeH - 20).lineWidth(1).strokeColor("#000000").stroke();
-  doc.font("Helvetica").fontSize(7.5).fillColor("#000000");
-  let hY = startContentY + 23.5;
+  doc.font(F_REG).fontSize(7.5).fillColor(PALETTE.slate);
+  let hY = startContentY + 26;
 
-  if (biz.address) {
-    doc.text(biz.address, infoX + 8, hY, { width: infoW - 16, lineBreak: false });
-    hY += 9.5;
-  } else {
-    doc.text("Warehousing, Storage & Freight Dispatch Facility", infoX + 8, hY, { width: infoW - 16, lineBreak: false });
-    hY += 9.5;
-  }
+  doc.text(biz.address || "Warehousing, Storage & Freight Dispatch Facility", infoX + 10, hY, {
+    width: infoW - 20,
+    lineBreak: false,
+    ellipsis: true,
+  });
+  hY += 12.5;
 
   const contactText = [biz.email ? `Email: ${biz.email}` : "", biz.mobile ? `Mobile: ${biz.mobile}` : ""]
     .filter(Boolean)
-    .join(" | ");
+    .join("   |   ");
   if (contactText) {
-    doc.text(contactText, infoX + 8, hY, { width: infoW - 16, lineBreak: false });
-    hY += 9.5;
+    doc.text(contactText, infoX + 10, hY, { width: infoW - 20, lineBreak: false, ellipsis: true });
+    hY += 12.5;
   }
 
   doc
-    .font("Helvetica-Bold")
-    .fontSize(8)
-    .fillColor("#000000")
-    .text(`GSTIN: ${biz.gstNumber}   PAN: ${biz.panNumber}`, infoX + 8, hY, {
-      width: infoW - 16,
+    .font(F_BOLD)
+    .fontSize(7.8)
+    .fillColor(PALETTE.navy)
+    .text(`GSTIN: ${biz.gstNumber}     PAN: ${biz.panNumber}`, infoX + 10, hY, {
+      width: infoW - 20,
       lineBreak: false,
+      ellipsis: true,
     });
+  doc.restore();
+  doc.roundedRect(left, startContentY, tableWidth, badgeH, 4).lineWidth(0.9).strokeColor(PALETTE.slateLine).stroke();
 
   // ==================== 3. STRUCTURED BILL TO CONTAINER ====================
-  const billToY = startContentY + badgeH + 6;
-  const billToH = 62;
-  doc.rect(left, billToY, tableWidth, billToH).lineWidth(1).strokeColor("#000000").stroke();
+  const billToY = startContentY + badgeH + 8;
+  const billToH = 68;
+  doc.save();
+  doc.roundedRect(left, billToY, tableWidth, billToH, 4).clip();
+  // Left royal blue accent stripe
+  doc.rect(left, billToY, 4, billToH).fill(PALETTE.royal);
 
-  doc.fillColor("#000000").font("Helvetica-Bold").fontSize(7.5).text("Bill To:", left + 8, billToY + 5);
-  doc.font("Helvetica-Bold").fontSize(9.5).text(cust.businessName || "—", left + 8, billToY + 15);
+  doc.fillColor(PALETTE.royal).font(F_BOLD).fontSize(7).text("BILL TO", left + 12, billToY + 6);
+  doc.fillColor(PALETTE.slateDark).font(F_BOLD).fontSize(9.5).text(cust.businessName || "—", left + 12, billToY + 16, {
+    width: 245,
+    lineBreak: false,
+    ellipsis: true,
+  });
 
   if (cust.contactPerson) {
-    doc.font("Helvetica").fontSize(8).fillColor("#374151").text(`(Attn: ${cust.contactPerson})`, left + 200, billToY + 16);
+    doc.font(F_REG).fontSize(7.8).fillColor(PALETTE.slateMuted).text(`Attn: ${cust.contactPerson}`, left + 260, billToY + 17.5, {
+      width: tableWidth - 270,
+      align: "right",
+      lineBreak: false,
+      ellipsis: true,
+    });
   }
 
-  doc.font("Helvetica").fontSize(7.5).fillColor("#000000");
   const fullAddr = [
     cust.address || "",
     custp.city || cust.city || "",
@@ -352,77 +521,113 @@ async function streamInvoicePdf(res, { warehouseId, customerId, id }) {
     .filter(Boolean)
     .join(", ");
 
-  doc.text(fullAddr, left + 8, billToY + 28, { width: tableWidth - 16, lineGap: 1 });
+  doc.font(F_REG).fontSize(7.3).fillColor(PALETTE.slate).text(fullAddr || "—", left + 12, billToY + 30, {
+    width: tableWidth - 24,
+    height: 18,
+    lineGap: 1,
+    ellipsis: true,
+  });
+
+  // Subtle compliance footer bar inside Bill To card
+  doc.rect(left + 4, billToY + 50, tableWidth - 4, 18).fill(PALETTE.slateBg);
+  doc.moveTo(left + 4, billToY + 50).lineTo(right, billToY + 50).lineWidth(0.6).strokeColor(PALETTE.slateLine).stroke();
 
   const compRow = [
-    custp.gstNumber ? `GSTIN: ${custp.gstNumber}` : cust.gstNumber ? `GSTIN: ${cust.gstNumber}` : "GSTIN: —",
+    `GSTIN: ${custp.gstNumber || cust.gstNumber || "—"}`,
     custp.panNumber ? `PAN: ${custp.panNumber}` : "",
     cust.businessPhone ? `Phone: ${cust.businessPhone}` : "",
   ]
     .filter(Boolean)
     .join("   |   ");
-
-  doc.font("Helvetica-Bold").fontSize(7.5).fillColor("#000000").text(compRow, left + 8, billToY + 49);
+  doc.font(F_BOLD).fontSize(7.3).fillColor(PALETTE.slateDark).text(compRow, left + 12, billToY + 54, {
+    width: tableWidth - 24,
+    lineBreak: false,
+    ellipsis: true,
+  });
+  doc.restore();
+  doc.roundedRect(left, billToY, tableWidth, billToH, 4).lineWidth(0.9).strokeColor(PALETTE.slateLine).stroke();
 
   // ==================== 4. 5-COLUMN METADATA BAR ====================
-  let curY = billToY + billToH + 4;
+  let curY = billToY + billToH + 8;
   const colMetaW = tableWidth / 5;
+  const invStatusUpper = String(inv.status || "UNPAID").toUpperCase();
   const metaCols = [
     { title: "Invoice No", val: inv.invoiceNumber },
     { title: "To Messers", val: cust.businessName || "—" },
-    { title: "Location / Hub", val: biz.name ? biz.name.substring(0, 20) : "Mumbai Jha Warehouse" },
-    { title: "A/C (Status)", val: inv.status },
+    { title: "Location / Hub", val: biz.name || "Warehouse" },
+    { title: "A/C (Status)", val: invStatusUpper, isStatus: true },
     { title: "Bill Date", val: fmtDate(inv.issueDate || inv.createdAt || inv.invoiceDate) },
   ];
 
-  doc.rect(left, curY, tableWidth, 14).lineWidth(1).strokeColor("#000000").fillAndStroke("#38bdf8", "#000000");
-  doc.fillColor("#000000").font("Helvetica-Bold").fontSize(7);
+  doc.rect(left, curY, tableWidth, 15).lineWidth(0.8).fillAndStroke(PALETTE.skyTint, PALETTE.slateLine);
+  doc.fillColor(PALETTE.navy).font(F_BOLD).fontSize(7);
   metaCols.forEach((col, i) => {
     doc.text(col.title, left + i * colMetaW, curY + 3.5, { width: colMetaW, align: "center" });
-    if (i > 0) doc.moveTo(left + i * colMetaW, curY).lineTo(left + i * colMetaW, curY + 14).stroke("#000000");
+    if (i > 0) doc.moveTo(left + i * colMetaW, curY).lineTo(left + i * colMetaW, curY + 15).strokeColor(PALETTE.skyBorder).stroke();
   });
 
-  curY += 14;
-  doc.rect(left, curY, tableWidth, 16).lineWidth(1).strokeColor("#000000").stroke();
-  doc.fillColor("#000000").font("Helvetica").fontSize(7.5);
+  curY += 15;
+  doc.rect(left, curY, tableWidth, 17).lineWidth(0.8).strokeColor(PALETTE.slateLine).stroke();
   metaCols.forEach((col, i) => {
-    doc.text(String(col.val || "—"), left + i * colMetaW + 2, curY + 4, { width: colMetaW - 4, align: "center" });
-    if (i > 0) doc.moveTo(left + i * colMetaW, curY).lineTo(left + i * colMetaW, curY + 16).stroke("#000000");
+    const valColor = col.isStatus
+      ? invStatusUpper === "PAID"
+        ? PALETTE.emeraldText
+        : PALETTE.amberText
+      : PALETTE.slateDark;
+    doc
+      .fillColor(valColor)
+      .font(col.isStatus || i === 0 ? F_BOLD : F_REG)
+      .fontSize(7.3)
+      .text(String(col.val || "—"), left + i * colMetaW + 3, curY + 4, {
+        width: colMetaW - 6,
+        align: "center",
+        lineBreak: false,
+        ellipsis: true,
+      });
+    if (i > 0) doc.moveTo(left + i * colMetaW, curY).lineTo(left + i * colMetaW, curY + 17).strokeColor(PALETTE.slateLine).stroke();
   });
 
   // ==================== 5. MAIN BATCH TABLE (10 COLUMNS = 535px) ====================
-  curY += 18;
+  curY += 23;
   const colDefs = [
-    { label: "Product Name", w: 80, align: "left" },
-    { label: "Stock ID", w: 50, align: "center" },
-    { label: "Dispatch / Inv #", w: 66, align: "center" },
-    { label: "Qty / Unit", w: 45, align: "center" },
-    { label: "Batch No", w: 45, align: "center" },
-    { label: "In Date", w: 47, align: "center" },
-    { label: "Out Date", w: 47, align: "center" },
-    { label: "Weeks", w: 33, align: "center" },
-    { label: "Rate / Week", w: 47, align: "right" },
-    { label: "Amount (INR)", w: 75, align: "right" },
+    { label: "Product Name", w: 78, align: "left" },
+    { label: "Stock ID", w: 51, align: "center" },
+    { label: "Dispatch / Inv #", w: 68, align: "center" },
+    { label: "Qty / Unit", w: 46, align: "center" },
+    { label: "Batch No", w: 47, align: "center" },
+    { label: "In Date", w: 46, align: "center" },
+    { label: "Out Date", w: 46, align: "center" },
+    { label: "Weeks", w: 32, align: "center" },
+    { label: "Rate / Week", w: 48, align: "right" },
+    { label: "Amount (₹)", w: 73, align: "right" },
   ];
 
-  doc.rect(left, curY, tableWidth, 16).lineWidth(1).strokeColor("#000000").fillAndStroke("#facc15", "#000000");
-  doc.fillColor("#000000").font("Helvetica-Bold").fontSize(6.8);
-  let colX = left;
-  colDefs.forEach((col, i) => {
-    doc.text(col.label, colX + 1, curY + 4.5, { width: col.w - 2, align: col.align });
-    if (i > 0) doc.moveTo(colX, curY).lineTo(colX, curY + 16).stroke("#000000");
-    colX += col.w;
-  });
+  const drawBatchHeader = (yPos) => {
+    doc.rect(left, yPos, tableWidth, 18).lineWidth(0.9).fillAndStroke(PALETTE.goldHeader, PALETTE.goldBorder);
+    doc.fillColor(PALETTE.slateDark).font(F_BOLD).fontSize(6.7);
+    let cx = left;
+    colDefs.forEach((col, i) => {
+      doc.text(col.label, cx + 2, yPos + 5, { width: col.w - 4, align: col.align, lineBreak: false });
+      if (i > 0) doc.moveTo(cx, yPos).lineTo(cx, yPos + 18).lineWidth(0.6).strokeColor("#eab308").stroke();
+      cx += col.w;
+    });
+  };
 
-  curY += 16;
+  drawBatchHeader(curY);
+  curY += 18;
+
   let totalQty = 0;
   let totalStorageSub = 0;
   const distinctUnits = new Set();
+  const invItems = inv.items || [];
 
-  for (const it of inv.items || []) {
+  for (let idx = 0; idx < invItems.length; idx += 1) {
+    const it = invItems[idx];
     if (curY > 685) {
       doc.addPage();
       curY = 35;
+      drawBatchHeader(curY);
+      curY += 18;
     }
 
     const qty = Number(it.quantity || 0);
@@ -443,81 +648,112 @@ async function streamInvoicePdf(res, { warehouseId, customerId, id }) {
       fallbackDispatchInvNum ||
       null;
 
-    const rowH = dispInvNo ? 22 : 16;
-    doc.rect(left, curY, tableWidth, rowH).lineWidth(0.75).strokeColor("#000000").stroke();
-    doc.fillColor("#000000").font("Helvetica").fontSize(6.8);
+    const rowH = dispInvNo ? 23 : 18;
+    if (idx % 2 === 1) {
+      doc.save();
+      doc.opacity(0.75);
+      doc.rect(left, curY, tableWidth, rowH).fill(PALETTE.slateBg);
+      doc.restore();
+    }
+    doc.rect(left, curY, tableWidth, rowH).lineWidth(0.6).strokeColor(PALETTE.slateLine).stroke();
 
-    const textY = dispInvNo ? curY + 7 : curY + 4;
+    const textY = dispInvNo ? curY + 7 : curY + 4.5;
     let rX = left;
 
     // 1. Product Name
-    doc.text(it.productName || "—", rX + 3, textY, { width: colDefs[0].w - 6, align: "left" });
+    doc.fillColor(PALETTE.slateDark).font(F_BOLD).fontSize(6.8).text(it.productName || "—", rX + 3, textY, {
+      width: colDefs[0].w - 6,
+      align: "left",
+      lineBreak: false,
+      ellipsis: true,
+    });
     rX += colDefs[0].w;
-    doc.moveTo(rX, curY).lineTo(rX, curY + rowH).stroke("#000000");
+    doc.moveTo(rX, curY).lineTo(rX, curY + rowH).strokeColor(PALETTE.slateLine).stroke();
 
     // 2. Stock ID
-    doc.font("Helvetica-Bold").fontSize(6.1).text(stockId, rX + 1, textY + 0.5, { width: colDefs[1].w - 2, align: "center" });
-    doc.font("Helvetica").fontSize(6.8);
+    doc.fillColor(PALETTE.royalDark).font(F_BOLD).fontSize(6.2).text(stockId, rX + 2, textY + 0.5, {
+      width: colDefs[1].w - 4,
+      align: "center",
+      lineBreak: false,
+    });
     rX += colDefs[1].w;
-    doc.moveTo(rX, curY).lineTo(rX, curY + rowH).stroke("#000000");
+    doc.moveTo(rX, curY).lineTo(rX, curY + rowH).strokeColor(PALETTE.slateLine).stroke();
 
     // 3. Dispatch ID + Dispatch Invoice Number
     if (dispInvNo) {
-      doc.font("Helvetica-Bold").fontSize(6.1).fillColor("#000000").text(dispId, rX + 1, curY + 3, {
-        width: colDefs[2].w - 2,
+      doc.font(F_BOLD).fontSize(6.1).fillColor(PALETTE.slateDark).text(dispId, rX + 2, curY + 3, {
+        width: colDefs[2].w - 4,
         align: "center",
         lineBreak: false,
       });
-      doc.font("Helvetica-Bold").fontSize(5.6).fillColor("#3730a3").text(`Inv: ${dispInvNo}`, rX + 1, curY + 11.5, {
-        width: colDefs[2].w - 2,
+      doc.font(F_BOLD).fontSize(5.6).fillColor("#3730a3").text(`Inv: ${dispInvNo}`, rX + 2, curY + 12, {
+        width: colDefs[2].w - 4,
         align: "center",
         lineBreak: false,
       });
-      doc.fillColor("#000000");
     } else {
-      doc.font("Helvetica-Bold").fontSize(6.1).text(dispId, rX + 1, curY + 4.5, {
-        width: colDefs[2].w - 2,
+      doc.font(F_BOLD).fontSize(6.1).fillColor(PALETTE.slateDark).text(dispId, rX + 2, textY + 0.5, {
+        width: colDefs[2].w - 4,
         align: "center",
+        lineBreak: false,
       });
     }
-    doc.font("Helvetica").fontSize(6.8);
     rX += colDefs[2].w;
-    doc.moveTo(rX, curY).lineTo(rX, curY + rowH).stroke("#000000");
+    doc.moveTo(rX, curY).lineTo(rX, curY + rowH).strokeColor(PALETTE.slateLine).stroke();
 
     // 4. Qty + Panel Unit
-    doc.font("Helvetica-Bold").fontSize(6.4).text(`${qty} ${itemUnit}`, rX + 1, textY + 0.5, { width: colDefs[3].w - 2, align: "center" });
-    doc.font("Helvetica").fontSize(6.8);
+    doc.fillColor(PALETTE.slateDark).font(F_BOLD).fontSize(6.5).text(`${qty} ${itemUnit}`, rX + 2, textY + 0.5, {
+      width: colDefs[3].w - 4,
+      align: "center",
+      lineBreak: false,
+    });
     rX += colDefs[3].w;
-    doc.moveTo(rX, curY).lineTo(rX, curY + rowH).stroke("#000000");
+    doc.moveTo(rX, curY).lineTo(rX, curY + rowH).strokeColor(PALETTE.slateLine).stroke();
 
     // 5. Batch No
-    doc.fontSize(5.5).text(it.batchNumber || "—", rX + 1, textY + 1, { width: colDefs[4].w - 2, align: "center", lineBreak: false });
-    doc.fontSize(6.8);
+    doc.fillColor(PALETTE.slate).font(F_REG).fontSize(6).text(it.batchNumber || "—", rX + 2, textY + 0.8, {
+      width: colDefs[4].w - 4,
+      align: "center",
+      lineBreak: false,
+      ellipsis: true,
+    });
     rX += colDefs[4].w;
-    doc.moveTo(rX, curY).lineTo(rX, curY + rowH).stroke("#000000");
+    doc.moveTo(rX, curY).lineTo(rX, curY + rowH).strokeColor(PALETTE.slateLine).stroke();
 
     // 6. In Date
-    doc.text(fmtDate(it.inDate), rX + 1, textY, { width: colDefs[5].w - 2, align: "center" });
+    doc.fillColor(PALETTE.slate).font(F_REG).fontSize(6.5).text(fmtDate(it.inDate), rX + 2, textY, {
+      width: colDefs[5].w - 4,
+      align: "center",
+      lineBreak: false,
+    });
     rX += colDefs[5].w;
-    doc.moveTo(rX, curY).lineTo(rX, curY + rowH).stroke("#000000");
+    doc.moveTo(rX, curY).lineTo(rX, curY + rowH).strokeColor(PALETTE.slateLine).stroke();
 
     // 7. Out Date
-    doc.text(fmtDate(it.dispatchDate || inv.dispatchDate), rX + 1, textY, { width: colDefs[6].w - 2, align: "center" });
+    doc.text(fmtDate(it.dispatchDate || inv.dispatchDate), rX + 2, textY, {
+      width: colDefs[6].w - 4,
+      align: "center",
+      lineBreak: false,
+    });
     rX += colDefs[6].w;
-    doc.moveTo(rX, curY).lineTo(rX, curY + rowH).stroke("#000000");
+    doc.moveTo(rX, curY).lineTo(rX, curY + rowH).strokeColor(PALETTE.slateLine).stroke();
 
     // 8. Weeks
-    doc.text(String(weeks), rX + 1, textY, { width: colDefs[7].w - 2, align: "center" });
+    doc.text(String(weeks), rX + 2, textY, { width: colDefs[7].w - 4, align: "center", lineBreak: false });
     rX += colDefs[7].w;
-    doc.moveTo(rX, curY).lineTo(rX, curY + rowH).stroke("#000000");
+    doc.moveTo(rX, curY).lineTo(rX, curY + rowH).strokeColor(PALETTE.slateLine).stroke();
 
     // 9. Rate / Week
-    doc.text(moneyRaw(itemRate), rX + 1, textY, { width: colDefs[8].w - 4, align: "right" });
+    doc.text(moneyRaw(itemRate), rX + 2, textY, { width: colDefs[8].w - 5, align: "right", lineBreak: false });
     rX += colDefs[8].w;
-    doc.moveTo(rX, curY).lineTo(rX, curY + rowH).stroke("#000000");
+    doc.moveTo(rX, curY).lineTo(rX, curY + rowH).strokeColor(PALETTE.slateLine).stroke();
 
     // 10. Amount
-    doc.font("Helvetica-Bold").text(moneyRaw(sub), rX + 1, textY, { width: colDefs[9].w - 4, align: "right" });
+    doc.fillColor(PALETTE.slateDark).font(F_BOLD).fontSize(6.8).text(moneyRaw(sub), rX + 2, textY, {
+      width: colDefs[9].w - 5,
+      align: "right",
+      lineBreak: false,
+    });
 
     curY += rowH;
   }
@@ -528,19 +764,19 @@ async function streamInvoicePdf(res, { warehouseId, customerId, id }) {
   const amountW = colDefs[9].w;
   const totalUnitSuffix = distinctUnits.size === 1 ? ` ${[...distinctUnits][0]}` : "";
 
-  doc.rect(left, curY, tableWidth, 16).lineWidth(1).strokeColor("#000000").fillAndStroke("#f1f5f9", "#000000");
-  doc.fillColor("#000000").font("Helvetica-Bold").fontSize(8);
+  doc.rect(left, curY, tableWidth, 17).lineWidth(0.8).fillAndStroke(PALETTE.slateRow, PALETTE.slateLine);
+  doc.fillColor(PALETTE.navy).font(F_BOLD).fontSize(7.8);
 
-  doc.text("Total", left + 4, curY + 4, { width: wBeforeQty - 8, align: "left" });
-  doc.moveTo(left + wBeforeQty, curY).lineTo(left + wBeforeQty, curY + 16).stroke("#000000");
+  doc.text("Total", left + 5, curY + 4, { width: wBeforeQty - 10, align: "left" });
+  doc.moveTo(left + wBeforeQty, curY).lineTo(left + wBeforeQty, curY + 17).strokeColor(PALETTE.slateLine).stroke();
 
   doc.fontSize(7).text(`${totalQty}${totalUnitSuffix}`, left + wBeforeQty, curY + 4.5, { width: qtyW, align: "center" });
-  doc.fontSize(8);
-  doc.moveTo(left + wBeforeQty + qtyW, curY).lineTo(left + wBeforeQty + qtyW, curY + 16).stroke("#000000");
+  doc.fontSize(7.8);
+  doc.moveTo(left + wBeforeQty + qtyW, curY).lineTo(left + wBeforeQty + qtyW, curY + 17).strokeColor(PALETTE.slateLine).stroke();
 
-  doc.moveTo(right - amountW, curY).lineTo(right - amountW, curY + 16).stroke("#000000");
-  doc.text(moneyRaw(totalStorageSub), right - amountW + 1, curY + 4, { width: amountW - 4, align: "right" });
-  curY += 16;
+  doc.moveTo(right - amountW, curY).lineTo(right - amountW, curY + 17).strokeColor(PALETTE.slateLine).stroke();
+  doc.text(moneyRaw(totalStorageSub), right - amountW + 2, curY + 4, { width: amountW - 5, align: "right" });
+  curY += 17;
 
   // ==================== 6. ADDITIONAL CHARGES ROWS ====================
   const chargesMap = new Map();
@@ -554,16 +790,18 @@ async function streamInvoicePdf(res, { warehouseId, customerId, id }) {
       doc.addPage();
       curY = 35;
     }
-    doc.rect(left, curY, tableWidth, 15).lineWidth(0.75).strokeColor("#000000").stroke();
-    doc.fillColor("#000000").font("Helvetica").fontSize(7.5);
-    doc.text(name, left + 8, curY + 3.5, { width: 350 });
-    doc.moveTo(right - amountW, curY).lineTo(right - amountW, curY + 15).stroke("#000000");
-    doc.font("Helvetica-Bold").text(moneyRaw(amt), right - amountW + 1, curY + 3.5, { width: amountW - 4, align: "right" });
-    curY += 15;
+    doc.rect(left, curY, tableWidth, 16).lineWidth(0.6).strokeColor(PALETTE.slateLine).stroke();
+    doc.fillColor(PALETTE.slate).font(F_REG).fontSize(7.5).text(name, left + 8, curY + 3.5, { width: 350 });
+    doc.moveTo(right - amountW, curY).lineTo(right - amountW, curY + 16).strokeColor(PALETTE.slateLine).stroke();
+    doc.fillColor(PALETTE.slateDark).font(F_BOLD).text(moneyRaw(amt), right - amountW + 2, curY + 3.5, {
+      width: amountW - 5,
+      align: "right",
+    });
+    curY += 16;
   }
 
   // ==================== 7. TAX & GRAND TOTAL SUMMARY ====================
-  if (curY > 670) {
+  if (curY > 665) {
     doc.addPage();
     curY = 35;
   }
@@ -573,28 +811,41 @@ async function streamInvoicePdf(res, { warehouseId, customerId, id }) {
   const halfPct = (gstPct / 2).toFixed(1);
   const halfGst = (Number(inv.gstAmount || 0) / 2).toFixed(2);
 
-  doc.rect(left, curY, tableWidth, 15).lineWidth(0.75).strokeColor("#000000").stroke();
-  doc.fillColor("#000000").font("Helvetica-Bold").fontSize(8).text("Amount (Pre-tax Subtotal)", left + 8, curY + 3.5);
-  doc.moveTo(right - amountW, curY).lineTo(right - amountW, curY + 15).stroke("#000000");
-  doc.text(moneyRaw(taxable), right - amountW + 1, curY + 3.5, { width: amountW - 4, align: "right" });
+  doc.rect(left, curY, tableWidth, 16).lineWidth(0.6).fillAndStroke(PALETTE.slateBg, PALETTE.slateLine);
+  doc.fillColor(PALETTE.slateDark).font(F_BOLD).fontSize(7.8).text("Amount (Pre-tax Subtotal)", left + 8, curY + 3.5);
+  doc.moveTo(right - amountW, curY).lineTo(right - amountW, curY + 16).strokeColor(PALETTE.slateLine).stroke();
+  doc.text(moneyRaw(taxable), right - amountW + 2, curY + 3.5, { width: amountW - 5, align: "right" });
+  curY += 16;
+
+  doc.rect(left, curY, tableWidth, 15).lineWidth(0.6).strokeColor(PALETTE.slateLine).stroke();
+  doc.fillColor(PALETTE.slate).font(F_REG).fontSize(7.4).text(`Including TAX: CGST (${halfPct}%)`, left + 180, curY + 3.2, {
+    width: right - amountW - left - 188,
+    align: "right",
+  });
+  doc.moveTo(right - amountW, curY).lineTo(right - amountW, curY + 15).strokeColor(PALETTE.slateLine).stroke();
+  doc.fillColor(PALETTE.slateDark).font(F_BOLD).text(moneyRaw(halfGst), right - amountW + 2, curY + 3.2, {
+    width: amountW - 5,
+    align: "right",
+  });
   curY += 15;
 
-  doc.rect(left, curY, tableWidth, 15).lineWidth(0.75).strokeColor("#000000").stroke();
-  doc.fillColor("#000000").font("Helvetica").fontSize(7.5).text(`Including TAX: CGST (${halfPct}%)`, left + 180, curY + 3.5, { width: 200, align: "right" });
-  doc.moveTo(right - amountW, curY).lineTo(right - amountW, curY + 15).stroke("#000000");
-  doc.font("Helvetica-Bold").text(moneyRaw(halfGst), right - amountW + 1, curY + 3.5, { width: amountW - 4, align: "right" });
+  doc.rect(left, curY, tableWidth, 15).lineWidth(0.6).strokeColor(PALETTE.slateLine).stroke();
+  doc.fillColor(PALETTE.slate).font(F_REG).fontSize(7.4).text(`SGST (${halfPct}%)`, left + 180, curY + 3.2, {
+    width: right - amountW - left - 188,
+    align: "right",
+  });
+  doc.moveTo(right - amountW, curY).lineTo(right - amountW, curY + 15).strokeColor(PALETTE.slateLine).stroke();
+  doc.fillColor(PALETTE.slateDark).font(F_BOLD).text(moneyRaw(halfGst), right - amountW + 2, curY + 3.2, {
+    width: amountW - 5,
+    align: "right",
+  });
   curY += 15;
 
-  doc.rect(left, curY, tableWidth, 15).lineWidth(0.75).strokeColor("#000000").stroke();
-  doc.fillColor("#000000").font("Helvetica").fontSize(7.5).text(`SGST (${halfPct}%)`, left + 180, curY + 3.5, { width: 200, align: "right" });
-  doc.moveTo(right - amountW, curY).lineTo(right - amountW, curY + 15).stroke("#000000");
-  doc.font("Helvetica-Bold").text(moneyRaw(halfGst), right - amountW + 1, curY + 3.5, { width: amountW - 4, align: "right" });
-  curY += 15;
-
-  doc.rect(left, curY, tableWidth, 20).lineWidth(1).strokeColor("#000000").fillAndStroke("#6ee7b7", "#000000");
-  doc.fillColor("#000000").font("Helvetica-Bold").fontSize(10).text("GRAND TOTAL", left + 8, curY + 5);
-  doc.fontSize(10).text(`₹  ${moneyRaw(inv.grandTotal)}  Rs`, right - 200, curY + 5, { width: 195, align: "right" });
-  curY += 24;
+  // Grand Total Banner with crisp Rupee glyph (₹)
+  doc.rect(left, curY, tableWidth, 22).lineWidth(1).fillAndStroke(PALETTE.emeraldBg, PALETTE.emeraldBorder);
+  doc.fillColor(PALETTE.emeraldText).font(F_BOLD).fontSize(10).text("GRAND TOTAL", left + 10, curY + 5);
+  doc.text(`₹ ${moneyRaw(inv.grandTotal)}`, right - 210, curY + 5, { width: 202, align: "right" });
+  curY += 26;
 
   const latestPay = Array.isArray(inv.payments) && inv.payments.length > 0
     ? [...inv.payments].sort((a, b) => new Date(b.paidAt || 0) - new Date(a.paidAt || 0))[0]
@@ -604,31 +855,43 @@ async function streamInvoicePdf(res, { warehouseId, customerId, id }) {
     const pMethod = latestPay?.method || inv.paymentMethod || "—";
     const pRef = inv.paymentReference || latestPay?.reference || "—";
     const pAmt = latestPay?.amount != null ? latestPay.amount : inv.grandTotal;
-    doc.rect(left, curY, tableWidth, 18).lineWidth(0.75).strokeColor("#0f766e").fillAndStroke("#ecfdf5", "#0f766e");
-    doc.fillColor("#065f46").font("Helvetica-Bold").fontSize(7.5).text(
+    doc.roundedRect(left, curY, tableWidth, 19, 3).lineWidth(0.8).fillAndStroke(PALETTE.emeraldSoft, PALETTE.emeraldBorder);
+    doc.fillColor(PALETTE.emeraldText).font(F_BOLD).fontSize(7.5).text(
       `PAID ON: ${fmtDate(pDate)}   |   MODE: ${pMethod}   |   REF: ${pRef}   |   AMOUNT PAID: ₹ ${moneyRaw(pAmt)}`,
-      left + 8,
-      curY + 5,
-      { width: tableWidth - 16, align: "left" }
+      left + 10,
+      curY + 4.5,
+      { width: tableWidth - 20, align: "left" }
     );
-    curY += 24;
+    curY += 26;
   } else {
-    curY += 4;
+    curY += 6;
   }
 
   // ==================== 8. FOOTER: TERMS & SIGNATURE ====================
-  if (curY > 740) {
+  if (curY > 735) {
     doc.addPage();
     curY = 35;
   }
 
-  doc.font("Helvetica").fontSize(7).fillColor("#64748b");
-  doc.text("Terms & Conditions: Storage fee calculated on completed weekly billing cycles. Interest @ 18% p.a. charged on overdue invoices.", left, curY, { width: 320 });
+  doc.moveTo(left, curY).lineTo(right, curY).lineWidth(0.6).strokeColor(PALETTE.slateLine).stroke();
+  curY += 8;
 
-  doc.font("Helvetica-Bold").fontSize(8).fillColor("#000000");
-  doc.text(`For ${biz.name}`, right - 220, curY, { width: 220, align: "right" });
-  doc.font("Helvetica").fontSize(7).fillColor("#64748b");
-  doc.text("Authorized Signatory", right - 220, curY + 22, { width: 220, align: "right" });
+  doc.font(F_REG).fontSize(6.8).fillColor(PALETTE.slateMuted).text(
+    "Terms & Conditions: Storage fee calculated on completed weekly billing cycles. Interest @ 18% p.a. charged on overdue invoices.",
+    left,
+    curY,
+    { width: 310 }
+  );
+
+  doc.font(F_BOLD).fontSize(8).fillColor(PALETTE.slateDark).text(`For ${biz.name}`, right - 220, curY, {
+    width: 220,
+    align: "right",
+  });
+  doc.moveTo(right - 130, curY + 24).lineTo(right, curY + 24).lineWidth(0.6).strokeColor(PALETTE.slateLine).stroke();
+  doc.font(F_REG).fontSize(6.8).fillColor(PALETTE.slateMuted).text("Authorized Signatory", right - 220, curY + 27, {
+    width: 220,
+    align: "right",
+  });
 
   doc.end();
 }
