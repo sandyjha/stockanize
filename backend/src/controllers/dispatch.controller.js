@@ -37,6 +37,29 @@ async function reject(req, res) {
   return ok(res, d, 'Dispatch rejected');
 }
 
+async function bulkApprove(req, res) {
+  const result = await svc.bulkApprove(ctxWarehouse(req), req.body.ids, req.user);
+  return ok(
+    res,
+    result,
+    `Approved ${result.succeededCount} of ${result.total} dispatch request(s)`
+  );
+}
+
+async function bulkReject(req, res) {
+  const result = await svc.bulkReject(
+    ctxWarehouse(req),
+    req.body.ids,
+    req.user,
+    req.body.rejectionReason
+  );
+  return ok(
+    res,
+    result,
+    `Rejected ${result.succeededCount} of ${result.total} dispatch request(s)`
+  );
+}
+
 async function complete(req, res) {
   const d = await svc.complete(ctxWarehouse(req), req.params.id, req.user, req.body);
   return ok(res, d, 'Dispatch completed & invoice generated');
@@ -92,6 +115,8 @@ module.exports = {
   getByWarehouse,
   approve,
   reject,
+  bulkApprove,
+  bulkReject,
   complete,
   createByCustomer,
   updateByCustomer,

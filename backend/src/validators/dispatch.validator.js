@@ -39,6 +39,16 @@ const approveSchema = z.object({
   dispatchDate: z.coerce.date().optional(),
 });
 
+const bulkApproveSchema = z.object({
+  ids: z.array(z.string().uuid()).min(1, 'Select at least one dispatch request').max(100),
+  dispatchDate: z.coerce.date().optional(),
+});
+
+const bulkRejectSchema = z.object({
+  ids: z.array(z.string().uuid()).min(1, 'Select at least one dispatch request').max(100),
+  rejectionReason: z.string().trim().min(1, 'Rejection reason is required').max(500),
+});
+
 const completeSchema = z.object({
   additionalCharges: z.array(z.object({
     name: z.string().min(1).max(200),
@@ -64,6 +74,8 @@ module.exports = {
   cancelDispatchSchema,
   rejectSchema,
   approveSchema,
+  bulkApproveSchema,
+  bulkRejectSchema,
   completeSchema,
   listQuerySchema,
 };

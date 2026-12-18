@@ -20,6 +20,7 @@ const invoiceRoutes = require('./routes/invoice.routes');
 const platformBillingRoutes = require('./routes/platformBilling.routes');
 const customerAppRoutes = require('./routes/customerApp.routes');
 const auditRoutes = require('./routes/audit.routes');
+const notificationRoutes = require('./routes/notification.routes');
 const productMasterRoutes = require('./routes/productMaster.routes');
 const chargeMasterRoutes = require("./routes/chargeMaster.routes");
 const categoryMasterRoutes = require("./routes/categoryMaster.routes");
@@ -121,6 +122,7 @@ api.use('/invoices', invoiceRoutes);
 api.use('/platform-billing', platformBillingRoutes);
 api.use('/customer', customerAppRoutes);
 api.use('/audit-logs', auditRoutes);
+api.use('/notifications', notificationRoutes);
 
 app.use(apiPrefix, api);
 

@@ -15,6 +15,7 @@ const updateInventorySchema = z.object({
   companyName: z.string().min(1).max(200).optional(),
   batchNumber: z.string().min(1).max(100).optional(),
   unit: z.string().trim().min(1).max(50).optional().nullable(),
+  cartonQuantity: z.coerce.number().int().min(1).optional(),
   inDate: z.coerce.date().optional(),
   customerId: z.string().uuid().optional().nullable(),
 });

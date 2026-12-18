@@ -4,7 +4,7 @@ const validate = require('../middlewares/validate');
 const { requireAuth, requireRole } = require('../middlewares/auth');
 const ctrl = require('../controllers/dispatch.controller');
 const {
-  rejectSchema, approveSchema, completeSchema, listQuerySchema,
+  rejectSchema, approveSchema, bulkApproveSchema, bulkRejectSchema, completeSchema, listQuerySchema,
 } = require('../validators/dispatch.validator');
 
 const router = express.Router();
@@ -40,6 +40,8 @@ router.use(requireAuth, requireRole('WAREHOUSE_ADMIN'));
  *     responses: { 200: { description: OK } }
  */
 router.get('/', validate({ query: listQuerySchema }), asyncHandler(ctrl.listByWarehouse));
+router.post('/bulk-approve', validate({ body: bulkApproveSchema }), asyncHandler(ctrl.bulkApprove));
+router.post('/bulk-reject', validate({ body: bulkRejectSchema }), asyncHandler(ctrl.bulkReject));
 
 /**
  * @openapi

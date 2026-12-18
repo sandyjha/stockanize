@@ -274,7 +274,7 @@ export function InventoryPage() {
   const [adjustModal, setAdjustModal] = useState({ open: false, type: "increase", item: null, quantity: "", reason: "", error: "" });
   const [historyModal, setHistoryModal] = useState({ open: false, item: null });
   const [editModal, setEditModal] = useState({
-    open: false, item: null, productName: "", companyName: "", batchNumber: "", unit: "", inDate: "", customerId: "",
+    open: false, item: null, productName: "", companyName: "", batchNumber: "", cartonQuantity: "", unit: "", inDate: "", customerId: "",
   });
   const [deleteModal, setDeleteModal] = useState({ open: false, item: null });
   const [addStockOpen, setAddStockOpen] = useState(false);
@@ -362,7 +362,7 @@ export function InventoryPage() {
     mutationFn: ({ id, data }) => API.patch("/inventory/" + id, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["inventory"] });
-      setEditModal({ open: false, item: null, productName: "", companyName: "", batchNumber: "", unit: "", inDate: "", customerId: "" });
+      setEditModal({ open: false, item: null, productName: "", companyName: "", batchNumber: "", cartonQuantity: "", unit: "", inDate: "", customerId: "" });
       toast.success("Stock batch updated");
     },
     onError: (err) => toast.error(err.response?.data?.message || "Update failed"),
@@ -840,24 +840,28 @@ export function InventoryPage() {
                                 <span>Transaction history</span>
                               </DropdownMenuItem>
                               <DropdownMenuSeparator className="my-1 border-t border-zinc-100" />
-                              <DropdownMenuItem
-                                onClick={() =>
-                                  setEditModal({
-                                    open: true,
-                                    item: i,
-                                    productName: i.productName || "",
-                                    companyName: i.companyName || "",
-                                    batchNumber: i.batchNumber || "",
-                                    unit: i.unit || "",
-                                    inDate: i.inDate ? i.inDate.slice(0, 10) : "",
-                                    customerId: i.customerId || "",
-                                  })
-                                }
-                                className="flex items-center gap-2 px-3 py-2 text-xs text-zinc-700 hover:bg-zinc-50 cursor-pointer rounded"
-                              >
-                                <Pencil className="w-4 h-4 text-zinc-500" />
-                                <span>Edit</span>
-                              </DropdownMenuItem>
+                              {(i.approvalStatus || "APPROVED") === "PENDING_APPROVAL" && (
+                                <DropdownMenuItem
+                                  onClick={() =>
+                                    setEditModal({
+                                      open: true,
+                                      item: i,
+                                      productName: i.productName || "",
+                                      companyName: i.companyName || "",
+                                      batchNumber: i.batchNumber || "",
+                                      cartonQuantity: i.cartonQuantity != null ? String(i.cartonQuantity) : "",
+                                      unit: i.unit || "",
+                                      inDate: i.inDate ? i.inDate.slice(0, 10) : "",
+                                      customerId: i.customerId || "",
+                                    })
+                                  }
+                                  className="flex items-center gap-2 px-3 py-2 text-xs text-zinc-700 hover:bg-zinc-50 cursor-pointer rounded"
+                                  data-testid={`edit-stock-${i.id}`}
+                                >
+                                  <Pencil className="w-4 h-4 text-zinc-500" />
+                                  <span>Edit</span>
+                                </DropdownMenuItem>
+                              )}
                               <DropdownMenuItem
                                 onClick={() => setDeleteModal({ open: true, item: i })}
                                 className="flex items-center gap-2 px-3 py-2 text-xs text-rose-600 hover:bg-rose-50 cursor-pointer rounded"
@@ -1084,7 +1088,7 @@ export function InventoryPage() {
         icon={Pencil}
         tone="blue"
         title="Edit stock batch"
-        subtitle={`Update the details of ${editModal.item?.businessId || "this batch"}. Quantities are changed with Increase or Decrease.`}
+        subtitle={`Update pending details of ${editModal.item?.businessId || "this batch"}. Saving sends an updated approval notification to the customer.`}
         footer={
           <>
             <Button type="button" variant="outline" className="h-9 px-4 text-xs" onClick={() => setEditModal({ ...editModal, open: false })}>
@@ -1092,7 +1096,12 @@ export function InventoryPage() {
             </Button>
             <Button
               type="button"
-              disabled={editMutation.isPending || !editModal.productName}
+              disabled={
+                editMutation.isPending ||
+                !editModal.productName ||
+                !editModal.batchNumber?.trim() ||
+                !(Number(editModal.cartonQuantity) >= 1)
+              }
               className="h-9 px-4 text-xs font-semibold bg-zinc-950 text-white hover:bg-zinc-800 gap-1.5"
               onClick={() =>
                 editMutation.mutate({
@@ -1100,7 +1109,8 @@ export function InventoryPage() {
                   data: {
                     productName: editModal.productName,
                     companyName: editModal.companyName,
-                    batchNumber: editModal.batchNumber,
+                    batchNumber: editModal.batchNumber.trim(),
+                    cartonQuantity: Number(editModal.cartonQuantity),
                     unit: editModal.unit?.trim() || null,
                     inDate: editModal.inDate ? new Date(editModal.inDate).toISOString() : undefined,
                   },
@@ -1156,13 +1166,23 @@ export function InventoryPage() {
 
         <div className="rounded-xl border border-zinc-200 bg-white p-4 space-y-4">
           <div className="text-xs font-semibold text-zinc-900">Batch details</div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Field label="Batch #">
               <Input
                 type="text"
                 className="h-10 text-sm bg-white font-mono"
                 value={editModal.batchNumber}
                 onChange={(e) => setEditModal({ ...editModal, batchNumber: e.target.value })}
+              />
+            </Field>
+            <Field label="Quantity">
+              <Input
+                type="number"
+                min="1"
+                step="1"
+                className="h-10 text-sm bg-white font-mono"
+                value={editModal.cartonQuantity}
+                onChange={(e) => setEditModal({ ...editModal, cartonQuantity: e.target.value })}
               />
             </Field>
             <Field label="Unit">

@@ -5,6 +5,11 @@ const { sendEmail } = require('./mailer.service');
 const { notifyCustomerUsers } = require('./fcm.service');
 const { emitSyncEvent } = require('../realtime/socket');
 const { buildTabularBuffer, parseTabularUpload } = require('../utils/tabularImportExport');
+const {
+  notifyWarehouseActivity,
+  listNotificationsForUser,
+  markNotificationsRead,
+} = require('./warehouseNotification.service');
 
 const STOCK_IMPORT_COLUMNS = [
   { key: 'customerEmail', label: 'customerEmail', aliases: ['email', 'businessemail', 'clientemail'], required: false },
@@ -192,6 +197,83 @@ async function assertCustomerBelongs(warehouseId, customerId) {
   if (!c) throw ApiError.badRequest('Invalid customerId (does not belong to this warehouse)');
 }
 
+async function notifyPendingStockCustomer(inv, unitLabel, { isUpdated = false } = {}) {
+  if (isUpdated) {
+    await prisma.notification.deleteMany({
+      where: { referenceId: inv.id, type: 'STOCK_ADDED_APPROVAL' },
+    });
+  }
+
+  if (!inv.customerId) {
+    if (isUpdated) {
+      emitSyncEvent({
+        warehouseId: inv.warehouseId,
+        entity: 'NOTIFICATION',
+        action: 'UPDATED',
+        recordId: inv.id,
+      });
+    }
+    return;
+  }
+
+  const customer = await prisma.customer.findUnique({
+    where: { id: inv.customerId },
+    include: { warehouse: { select: { name: true } } },
+  });
+  const whName = customer?.warehouse?.name || 'warehouse';
+
+  await notifyCustomerUsers({
+    customerId: inv.customerId,
+    warehouseId: inv.warehouseId,
+    type: 'STOCK_ADDED_APPROVAL',
+    title: isUpdated ? 'Stock Updated — Approval Required' : 'New Stock Approval Required',
+    body: isUpdated
+      ? `${inv.cartonQuantity} ${unitLabel} of ${inv.productName} (Batch: ${inv.batchNumber}) was updated by ${whName}. Please review & approve the updated details.`
+      : `${inv.cartonQuantity} ${unitLabel} of ${inv.productName} (Batch: ${inv.batchNumber}) added by ${whName}. Tap to review & approve.`,
+    referenceId: inv.id,
+  });
+
+  emitSyncEvent({
+    warehouseId: inv.warehouseId,
+    customerId: inv.customerId,
+    entity: 'NOTIFICATION',
+    action: isUpdated ? 'UPDATED' : 'CREATED',
+    recordId: inv.id,
+  });
+
+  if (customer && customer.businessEmail) {
+    const subject = isUpdated
+      ? `Updated Stock Approval Required at ${whName}`
+      : `Approval Required: New stock added at ${customer.warehouse?.name || 'your warehouse'}`;
+    const heading = isUpdated ? 'Stock Entry Updated — Pending Your Approval' : 'New Stock Pending Your Approval';
+    const intro = isUpdated
+      ? `Your pending stock entry at <strong>${whName}</strong> was updated and replaces any previous approval request. Please review the updated details below before approving.`
+      : `New stock has been added to your account at <strong>${customer.warehouse?.name || ''}</strong> and is awaiting your approval before going live.`;
+    const html = `
+      <div style="font-family:Arial,sans-serif;max-width:640px;margin:0 auto;color:#111">
+        <h2>${heading}</h2>
+        <p>Dear ${customer.contactPerson || customer.businessName},</p>
+        <p>${intro}</p>
+        <table style="border-collapse:collapse;margin-top:12px">
+          <tr><td style="padding:6px 12px;border:1px solid #ddd"><strong>Stock ID</strong></td><td style="padding:6px 12px;border:1px solid #ddd">${inv.businessId}</td></tr>
+          <tr><td style="padding:6px 12px;border:1px solid #ddd"><strong>Product</strong></td><td style="padding:6px 12px;border:1px solid #ddd">${inv.productName}</td></tr>
+          <tr><td style="padding:6px 12px;border:1px solid #ddd"><strong>Company</strong></td><td style="padding:6px 12px;border:1px solid #ddd">${inv.companyName}</td></tr>
+          <tr><td style="padding:6px 12px;border:1px solid #ddd"><strong>Batch #</strong></td><td style="padding:6px 12px;border:1px solid #ddd">${inv.batchNumber}</td></tr>
+          <tr><td style="padding:6px 12px;border:1px solid #ddd"><strong>Quantity</strong></td><td style="padding:6px 12px;border:1px solid #ddd">${inv.cartonQuantity} ${unitLabel}</td></tr>
+          <tr><td style="padding:6px 12px;border:1px solid #ddd"><strong>In Date</strong></td><td style="padding:6px 12px;border:1px solid #ddd">${new Date(inv.inDate).toDateString()}</td></tr>
+        </table>
+        <p style="margin-top:16px">Please open your Stockanize Client App to approve or reject this entry.</p>
+        <p style="margin-top:16px">Regards,<br/>${whName}</p>
+      </div>`;
+    sendEmail({
+      to: customer.businessEmail,
+      subject,
+      html,
+      text: `Stock ${inv.businessId}${isUpdated ? ' (Updated)' : ''}: ${inv.productName} (${inv.cartonQuantity} ${unitLabel}) is pending your approval.`,
+    }).catch((e) => console.error('[Inventory] customer email failed:', e.message));
+  }
+}
+
 async function create(warehouseId, data, actor) {
   await assertCustomerBelongs(warehouseId, data.customerId);
   const inv = await prisma.$transaction(async (tx) => {
@@ -229,51 +311,11 @@ async function create(warehouseId, data, actor) {
   const unitLabel = resolveUnit(inv, unitMap);
 
   if (inv.customerId) {
-    (async () => {
-      try {
-        const customer = await prisma.customer.findUnique({
-          where: { id: inv.customerId },
-          include: { warehouse: { select: { name: true } } },
-        });
-
-        await notifyCustomerUsers({
-          customerId: inv.customerId,
-          warehouseId,
-          type: 'STOCK_ADDED_APPROVAL',
-          title: 'New Stock Approval Required',
-          body: `${inv.cartonQuantity} ${unitLabel} of ${inv.productName} (Batch: ${inv.batchNumber}) added by ${customer?.warehouse?.name || 'warehouse'}. Tap to review & approve.`,
-          referenceId: inv.id,
-        });
-
-        if (customer && customer.businessEmail) {
-          const subject = `Approval Required: New stock added at ${customer.warehouse?.name || 'your warehouse'}`;
-          const html = `
-            <div style="font-family:Arial,sans-serif;max-width:640px;margin:0 auto;color:#111">
-              <h2>New Stock Pending Your Approval</h2>
-              <p>Dear ${customer.contactPerson || customer.businessName},</p>
-              <p>New stock has been added to your account at <strong>${customer.warehouse?.name || ''}</strong> and is awaiting your approval before going live.</p>
-              <table style="border-collapse:collapse;margin-top:12px">
-                <tr><td style="padding:6px 12px;border:1px solid #ddd"><strong>Stock ID</strong></td><td style="padding:6px 12px;border:1px solid #ddd">${inv.businessId}</td></tr>
-                <tr><td style="padding:6px 12px;border:1px solid #ddd"><strong>Product</strong></td><td style="padding:6px 12px;border:1px solid #ddd">${inv.productName}</td></tr>
-                <tr><td style="padding:6px 12px;border:1px solid #ddd"><strong>Company</strong></td><td style="padding:6px 12px;border:1px solid #ddd">${inv.companyName}</td></tr>
-                <tr><td style="padding:6px 12px;border:1px solid #ddd"><strong>Batch #</strong></td><td style="padding:6px 12px;border:1px solid #ddd">${inv.batchNumber}</td></tr>
-                <tr><td style="padding:6px 12px;border:1px solid #ddd"><strong>Quantity</strong></td><td style="padding:6px 12px;border:1px solid #ddd">${inv.cartonQuantity} ${unitLabel}</td></tr>
-                <tr><td style="padding:6px 12px;border:1px solid #ddd"><strong>In Date</strong></td><td style="padding:6px 12px;border:1px solid #ddd">${new Date(inv.inDate).toDateString()}</td></tr>
-              </table>
-              <p style="margin-top:16px">Please open your Stockanize Client App to approve or reject this entry.</p>
-              <p style="margin-top:16px">Regards,<br/>${customer.warehouse?.name || 'Stockanize'}</p>
-            </div>`;
-          await sendEmail({
-            to: customer.businessEmail,
-            subject,
-            html,
-            text: `Stock ${inv.businessId}: ${inv.productName} (${inv.cartonQuantity} ${unitLabel}) is pending your approval.`,
-          });
-        }
-      } catch (e) {
-        console.error('[Inventory] notify failed:', e.message);
-      }
-    })();
+    try {
+      await notifyPendingStockCustomer(inv, unitLabel, { isUpdated: false });
+    } catch (e) {
+      console.error('[Inventory] notify failed:', e.message);
+    }
   }
   emitSyncEvent({
     warehouseId,
@@ -290,16 +332,52 @@ async function update(warehouseId, id, data, actor) {
     where: { id, warehouseId, isDeleted: false },
   });
   if (!existing) throw ApiError.notFound('Inventory not found');
+  if (existing.approvalStatus !== 'PENDING_APPROVAL') {
+    throw ApiError.badRequest(
+      `Only pending approval stock can be edited (current status: ${existing.approvalStatus})`
+    );
+  }
   if (data.customerId !== undefined) await assertCustomerBelongs(warehouseId, data.customerId);
 
-  const updated = await prisma.inventory.update({
-    where: { id },
-    data: { ...data, updatedBy: actor ? actor.id : null },
+  const actorId = actor ? actor.id : null;
+  const updateData = { updatedBy: actorId };
+  if (data.productName !== undefined) updateData.productName = data.productName;
+  if (data.companyName !== undefined) updateData.companyName = data.companyName;
+  if (data.batchNumber !== undefined) updateData.batchNumber = data.batchNumber;
+  if (data.unit !== undefined) updateData.unit = data.unit ? String(data.unit).trim() : null;
+  if (data.inDate !== undefined) updateData.inDate = data.inDate;
+  if (data.customerId !== undefined) updateData.customerId = data.customerId || null;
+  if (data.cartonQuantity !== undefined) {
+    updateData.cartonQuantity = data.cartonQuantity;
+    updateData.availableQuantity = 0;
+  }
+
+  const updated = await prisma.$transaction(async (tx) => {
+    const upd = await tx.inventory.update({
+      where: { id },
+      data: updateData,
+    });
+    if (data.cartonQuantity !== undefined && data.cartonQuantity !== existing.cartonQuantity) {
+      await tx.inventoryTransaction.updateMany({
+        where: { inventoryId: id, type: 'INITIAL' },
+        data: { quantity: data.cartonQuantity, reason: 'Initial stock updated (Pending customer approval)' },
+      });
+    }
+    return upd;
   });
+
   const [ongoingMap, unitMap] = await Promise.all([
     getOngoingRequestedMap([id]),
     getProductUnitMap(warehouseId, [updated]),
   ]);
+  const unitLabel = resolveUnit(updated, unitMap);
+
+  try {
+    await notifyPendingStockCustomer(updated, unitLabel, { isUpdated: true });
+  } catch (e) {
+    console.error('[Inventory] update notify failed:', e.message);
+  }
+
   emitSyncEvent({
     warehouseId,
     customerId: updated.customerId,
@@ -527,6 +605,31 @@ async function approveByCustomer(customerId, id, actor) {
 
     return approved;
   });
+  const unitMap = await getProductUnitMap(updated.warehouseId, [updated]);
+  const unitLabel = resolveUnit(updated, unitMap);
+  const cust = await prisma.customer.findUnique({
+    where: { id: customerId },
+    select: { businessName: true },
+  });
+  const custLabel = cust?.businessName || 'Customer';
+  await notifyWarehouseActivity({
+    warehouseId: updated.warehouseId,
+    customerId,
+    type: 'STOCK_APPROVED',
+    title: 'Stock Approved by Customer',
+    body: `${custLabel} approved ${updated.cartonQuantity} ${unitLabel} of ${updated.productName} (${updated.businessId || updated.batchNumber}).`,
+    referenceId: updated.id,
+    emailSubject: `Stock Approved: ${updated.productName} (${updated.businessId || updated.batchNumber})`,
+    detailsRows: [
+      ['Stock ID', updated.businessId || updated.id],
+      ['Product', updated.productName],
+      ['Company', updated.companyName],
+      ['Batch #', updated.batchNumber],
+      ['Quantity', `${updated.cartonQuantity} ${unitLabel}`],
+      ['Status', 'APPROVED'],
+    ],
+    actionPath: '/warehouse/inventory',
+  });
   emitSyncEvent({
     warehouseId: updated.warehouseId,
     customerId,
@@ -534,7 +637,7 @@ async function approveByCustomer(customerId, id, actor) {
     action: 'APPROVED',
     recordId: updated.id,
   });
-  return toPublic(updated);
+  return toPublic(updated, new Map(), new Map(), unitMap);
 }
 
 async function rejectByCustomer(customerId, id, rejectionReason, actor) {
@@ -546,15 +649,42 @@ async function rejectByCustomer(customerId, id, rejectionReason, actor) {
     throw ApiError.badRequest(`Stock is already ${inv.approvalStatus}`);
   }
 
+  const finalReason = rejectionReason || 'Rejected by customer';
   const rejected = await prisma.inventory.update({
     where: { id },
     data: {
       approvalStatus: 'REJECTED',
-      rejectionReason: rejectionReason || 'Rejected by customer',
+      rejectionReason: finalReason,
       rejectedBy: actor ? actor.id : null,
       rejectedAt: new Date(),
       updatedBy: actor ? actor.id : null,
     },
+  });
+  const unitMap = await getProductUnitMap(rejected.warehouseId, [rejected]);
+  const unitLabel = resolveUnit(rejected, unitMap);
+  const cust = await prisma.customer.findUnique({
+    where: { id: customerId },
+    select: { businessName: true },
+  });
+  const custLabel = cust?.businessName || 'Customer';
+  await notifyWarehouseActivity({
+    warehouseId: rejected.warehouseId,
+    customerId,
+    type: 'STOCK_REJECTED',
+    title: 'Stock Rejected by Customer',
+    body: `${custLabel} rejected ${rejected.productName} (${rejected.businessId || rejected.batchNumber}): ${finalReason}`,
+    referenceId: rejected.id,
+    emailSubject: `Stock Rejected: ${rejected.productName} (${rejected.businessId || rejected.batchNumber})`,
+    detailsRows: [
+      ['Stock ID', rejected.businessId || rejected.id],
+      ['Product', rejected.productName],
+      ['Company', rejected.companyName],
+      ['Batch #', rejected.batchNumber],
+      ['Quantity', `${rejected.cartonQuantity} ${unitLabel}`],
+      ['Status', 'REJECTED'],
+      ['Reason', finalReason],
+    ],
+    actionPath: '/warehouse/inventory',
   });
   emitSyncEvent({
     warehouseId: rejected.warehouseId,
@@ -563,30 +693,7 @@ async function rejectByCustomer(customerId, id, rejectionReason, actor) {
     action: 'REJECTED',
     recordId: rejected.id,
   });
-  return toPublic(rejected);
-}
-
-async function listNotificationsForUser(userId) {
-  const [items, unreadCount] = await Promise.all([
-    prisma.notification.findMany({
-      where: { userId },
-      orderBy: { createdAt: 'desc' },
-      take: 50,
-    }),
-    prisma.notification.count({
-      where: { userId, isRead: false },
-    }),
-  ]);
-  return { items, unreadCount };
-}
-
-async function markNotificationsRead(userId, notificationId) {
-  const where = notificationId ? { id: notificationId, userId } : { userId, isRead: false };
-  await prisma.notification.updateMany({
-    where,
-    data: { isRead: true },
-  });
-  return { updated: true };
+  return toPublic(rejected, new Map(), new Map(), unitMap);
 }
 
 async function exportAll(warehouseId, { format = 'csv', where = {}, orderBy = { createdAt: 'desc' } } = {}) {

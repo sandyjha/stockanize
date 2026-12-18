@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
-  ArrowLeft, X, Layers, Search, Truck, Plus, Trash2, Loader2, XCircle, Receipt,
+  ArrowLeft, X, Layers, Search, Truck, Plus, Trash2, Loader2, XCircle, Receipt, CheckCircle2, AlertTriangle,
 } from "lucide-react";
 import { toast } from "sonner";
 import API from "@/lib/api";
@@ -203,6 +203,15 @@ export function DispatchList() {
   const [selectedCustomerId, setSelectedCustomerId] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
+  const [bulkRejectOpen, setBulkRejectOpen] = useState(false);
+  const [bulkRejectReason, setBulkRejectReason] = useState("");
+  const [bulkResultModal, setBulkResultModal] = useState({
+    open: false,
+    action: "approve",
+    succeededCount: 0,
+    failed: [],
+  });
+  const queryClient = useQueryClient();
 
   useEffect(() => {
     if (stockFilterId) setActiveTab("All");
@@ -334,15 +343,57 @@ export function DispatchList() {
   const totalUnit = unitSet.size === 1 ? Array.from(unitSet)[0] : "";
   const paged = pagedItems.length !== filteredItems.length;
 
-  const pageAllSelected = pagedItems.length > 0 && pagedItems.every((d) => selected[d.id]);
-  const selectedCount = Object.values(selected).filter(Boolean).length;
+  const pendingPagedItems = pagedItems.filter((d) => String(d.status || "").toUpperCase() === "PENDING");
+  const pageAllSelected = pendingPagedItems.length > 0 && pendingPagedItems.every((d) => selected[d.id]);
+  const selectedIds = Object.keys(selected).filter((id) => selected[id]);
+  const selectedCount = selectedIds.length;
   const togglePage = () => {
     const next = { ...selected };
-    pagedItems.forEach((d) => {
+    pendingPagedItems.forEach((d) => {
       next[d.id] = !pageAllSelected;
     });
     setSelected(next);
   };
+
+  const refreshDispatchQueries = () => {
+    queryClient.invalidateQueries({ queryKey: ["dispatch-requests"] });
+    queryClient.invalidateQueries({ queryKey: ["inventory"] });
+    queryClient.invalidateQueries({ queryKey: ["wh-dispatch-pending"] });
+    queryClient.invalidateQueries({ queryKey: ["wh-dispatch-recent"] });
+  };
+
+  const handleBulkOutcome = (action, resData) => {
+    const data = resData?.data || resData || {};
+    const succeededCount = data.succeededCount ?? (data.succeeded || []).length;
+    const failed = data.failed || [];
+    refreshDispatchQueries();
+    setSelected({});
+    if (failed.length > 0) {
+      if (succeededCount > 0) {
+        toast.success(`${succeededCount} dispatch request(s) ${action === "approve" ? "approved" : "rejected"}`);
+      }
+      setBulkResultModal({ open: true, action, succeededCount, failed });
+    } else {
+      toast.success(`${succeededCount} dispatch request(s) ${action === "approve" ? "approved" : "rejected"}`);
+    }
+  };
+
+  const bulkApproveMutation = useMutation({
+    mutationFn: (ids) => API.post("/dispatch-requests/bulk-approve", { ids }),
+    onSuccess: (res) => handleBulkOutcome("approve", res.data),
+    onError: (err) => toast.error(err?.response?.data?.error?.message || err?.response?.data?.message || "Bulk approve failed"),
+  });
+
+  const bulkRejectMutation = useMutation({
+    mutationFn: ({ ids, rejectionReason }) =>
+      API.post("/dispatch-requests/bulk-reject", { ids, rejectionReason }),
+    onSuccess: (res) => {
+      setBulkRejectOpen(false);
+      setBulkRejectReason("");
+      handleBulkOutcome("reject", res.data);
+    },
+    onError: (err) => toast.error(err?.response?.data?.error?.message || err?.response?.data?.message || "Bulk reject failed"),
+  });
 
   const handleApplyDate = () => {
     setSelectedPeriod("ALL");
@@ -488,9 +539,52 @@ export function DispatchList() {
       )}
 
       {selectedCount > 0 && (
-        <div className="flex items-center justify-between rounded-lg border border-blue-200 bg-blue-50 px-4 py-2 text-xs text-blue-900">
-          <span><strong>{selectedCount}</strong> selected</span>
-          <button type="button" onClick={() => setSelected({})} className="font-semibold hover:underline">Clear selection</button>
+        <div
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-blue-200 bg-blue-50 px-4 py-2.5 text-xs text-blue-950"
+          data-testid="dispatch-bulk-bar"
+        >
+          <span>
+            <strong>{selectedCount}</strong> pending dispatch request(s) selected
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              disabled={bulkApproveMutation.isPending || bulkRejectMutation.isPending}
+              onClick={() => bulkApproveMutation.mutate(selectedIds)}
+              className="h-8 px-3 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
+              data-testid="dispatch-bulk-approve-btn"
+            >
+              {bulkApproveMutation.isPending ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <CheckCircle2 className="w-3.5 h-3.5" />
+              )}
+              Bulk approve
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={bulkApproveMutation.isPending || bulkRejectMutation.isPending}
+              onClick={() => {
+                setBulkRejectReason("");
+                setBulkRejectOpen(true);
+              }}
+              className="h-8 px-3 text-xs font-semibold border-rose-300 bg-white text-rose-700 hover:bg-rose-50 gap-1.5"
+              data-testid="dispatch-bulk-reject-btn"
+            >
+              <XCircle className="w-3.5 h-3.5" />
+              Bulk reject
+            </Button>
+            <button
+              type="button"
+              onClick={() => setSelected({})}
+              className="px-2 py-1 text-xs font-semibold text-blue-900 hover:underline"
+            >
+              Clear
+            </button>
+          </div>
         </div>
       )}
 
@@ -510,7 +604,15 @@ export function DispatchList() {
               </tr>
               <tr className="text-[11px] font-semibold text-zinc-500 whitespace-nowrap">
                 <th className="px-4 py-2.5">
-                  <input type="checkbox" checked={pageAllSelected} onChange={togglePage} aria-label="Select all on this page" className="rounded border-zinc-300 text-zinc-950 focus:ring-zinc-950" />
+                  <input
+                    type="checkbox"
+                    checked={pageAllSelected}
+                    disabled={pendingPagedItems.length === 0}
+                    onChange={togglePage}
+                    aria-label="Select all pending requests on this page"
+                    title={pendingPagedItems.length === 0 ? "No pending requests on this page" : "Select all pending requests on this page"}
+                    className="rounded border-zinc-300 text-zinc-950 focus:ring-zinc-950 disabled:opacity-40"
+                  />
                 </th>
                 <th className="px-3 py-2.5">Dispatch ID</th>
                 <th className="px-3 py-2.5">Dispatch inv.</th>
@@ -541,15 +643,19 @@ export function DispatchList() {
                   const stockInDate = d.inDate || d.items?.[0]?.inDate || d.items?.[0]?.inventory?.inDate || null;
                   const items = Array.isArray(d.items) ? d.items : [];
                   const unit = dispatchUnit(d);
+                  const isPending = String(d.status || "").toUpperCase() === "PENDING";
 
                   return (
                     <tr key={d.id} className="hover:bg-zinc-50/80 transition-colors">
                       <td className="px-4 py-3 align-top">
                         <input
                           type="checkbox"
+                          disabled={!isPending}
                           checked={!!selected[d.id]}
                           onChange={(e) => setSelected({ ...selected, [d.id]: e.target.checked })}
-                          className="rounded border-zinc-300 text-zinc-950 focus:ring-zinc-950"
+                          title={isPending ? "Select for bulk action" : "Only pending requests can be bulk approved or rejected"}
+                          className="rounded border-zinc-300 text-zinc-950 focus:ring-zinc-950 disabled:opacity-30 disabled:cursor-not-allowed"
+                          data-testid={`dispatch-select-${d.id}`}
                         />
                       </td>
                       <td className="px-3 py-3 font-mono font-bold text-zinc-900 whitespace-nowrap align-top">{dispatchRef(d)}</td>
@@ -623,6 +729,87 @@ export function DispatchList() {
           />
         )}
       </div>
+
+      {/* Bulk Reject Modal */}
+      <Dialog open={bulkRejectOpen} onOpenChange={(o) => !o && setBulkRejectOpen(false)}>
+        <DialogContent className="bg-white sm:max-w-md" data-testid="dispatch-bulk-reject-modal">
+          <DialogHeader>
+            <DialogTitle>Reject {selectedCount} dispatch request(s)</DialogTitle>
+            <DialogDescription>
+              Provide a rejection reason that will be applied to all selected pending requests and release their reserved stock back to available inventory.
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!bulkRejectReason.trim()) return;
+              bulkRejectMutation.mutate({ ids: selectedIds, rejectionReason: bulkRejectReason.trim() });
+            }}
+            className="space-y-4"
+          >
+            <div>
+              <label className="text-xs font-medium text-zinc-700 block mb-1.5">Rejection reason</label>
+              <Input
+                value={bulkRejectReason}
+                onChange={(e) => setBulkRejectReason(e.target.value)}
+                placeholder="e.g. Vehicle unavailable / Stock mismatch"
+                required
+                data-testid="dispatch-bulk-reject-reason"
+              />
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setBulkRejectOpen(false)}>
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                disabled={bulkRejectMutation.isPending || !bulkRejectReason.trim()}
+                className="bg-rose-600 hover:bg-rose-700 text-white"
+                data-testid="dispatch-bulk-reject-confirm"
+              >
+                {bulkRejectMutation.isPending ? "Rejecting..." : `Reject ${selectedCount} request(s)`}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Bulk Result / Failure Alert Popup */}
+      <Dialog
+        open={bulkResultModal.open}
+        onOpenChange={(o) => !o && setBulkResultModal((prev) => ({ ...prev, open: false }))}
+      >
+        <DialogContent className="bg-white sm:max-w-lg" data-testid="dispatch-bulk-result-modal">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-rose-700">
+              <AlertTriangle className="w-5 h-5 shrink-0" />
+              Some dispatch requests could not be {bulkResultModal.action === "approve" ? "approved" : "rejected"}
+            </DialogTitle>
+            <DialogDescription>
+              {bulkResultModal.succeededCount > 0
+                ? `${bulkResultModal.succeededCount} request(s) succeeded, and ${bulkResultModal.failed.length} request(s) failed with the issues below:`
+                : `${bulkResultModal.failed.length} request(s) failed with the issues below:`}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="max-h-64 overflow-y-auto divide-y divide-zinc-100 border border-rose-200 rounded-md bg-rose-50/40">
+            {bulkResultModal.failed.map((f) => (
+              <div key={f.id} className="px-3.5 py-2.5 text-xs">
+                <div className="font-mono font-semibold text-zinc-950">{f.businessId || f.id}</div>
+                <div className="text-rose-700 mt-0.5">{f.reason}</div>
+              </div>
+            ))}
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              onClick={() => setBulkResultModal((prev) => ({ ...prev, open: false }))}
+              className="bg-zinc-950 hover:bg-zinc-800 text-white"
+            >
+              Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

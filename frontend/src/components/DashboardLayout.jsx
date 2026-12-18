@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Outlet, NavLink, useNavigate, useLocation } from 'react-router-dom';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
   Warehouse,
@@ -13,15 +14,18 @@ import {
   LogOut,
   DollarSign,
   LayoutDashboard,
-  ChevronDown,
   Building2,
   Layers,
   FolderKanban,
+  ChevronDown,
   ChevronRight,
   FileSpreadsheet,
+  Bell,
+  CheckCheck,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import client from '@/lib/api';
+import { formatRelative } from '@/lib/format';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -66,7 +70,42 @@ export default function DashboardLayout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const queryClient = useQueryClient();
   const items = NAV[user?.role] || [];
+  const isWarehouseAdmin = user?.role === 'WAREHOUSE_ADMIN';
+
+  const notifQuery = useQuery({
+    queryKey: ['notifications'],
+    queryFn: () => client.get('/notifications').then((r) => r.data?.data || { items: [], unreadCount: 0 }),
+    enabled: isWarehouseAdmin,
+    refetchInterval: 60000,
+  });
+
+  const markReadMutation = useMutation({
+    mutationFn: (notificationId) =>
+      client.patch('/notifications/read', notificationId ? { notificationId } : {}),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['notifications'] });
+    },
+  });
+
+  const notifications = notifQuery.data?.items || [];
+  const unreadCount = notifQuery.data?.unreadCount || 0;
+
+  function handleNotificationClick(n) {
+    if (!n.isRead) {
+      markReadMutation.mutate(n.id);
+    }
+    if (String(n.type || '').startsWith('DISPATCH_')) {
+      navigate(n.referenceId ? `/warehouse/dispatch/${n.referenceId}` : '/warehouse/dispatch');
+      return;
+    }
+    if (String(n.type || '').startsWith('STOCK_')) {
+      navigate('/warehouse/inventory');
+      return;
+    }
+    navigate('/warehouse');
+  }
 
   const masterChildren = items.find((it) => it.id === 'masters')?.children || [];
   const isMasterActive = masterChildren.some((child) => location.pathname.startsWith(child.to));
@@ -183,30 +222,105 @@ export default function DashboardLayout() {
             {user?.role === 'SUPER_ADMIN' ? 'Platform control' : user?.warehouseId ? 'Warehouse operations' : 'Warehouse'}
           </div>
 
-          <DropdownMenu>
-            <DropdownMenuTrigger className="flex items-center gap-2.5 px-2 py-1.5 rounded-md hover:bg-zinc-50 transition-colors" data-testid="user-menu-trigger">
-              <div className="w-8 h-8 rounded-full bg-zinc-950 text-white grid place-items-center text-xs font-bold font-display">
-                {(user?.fullName || user?.email || '?').slice(0, 1).toUpperCase()}
-              </div>
-              <div className="text-left hidden md:block">
-                <div className="text-sm font-medium leading-none text-zinc-950">{user?.fullName || 'User'}</div>
-                <div className="text-[11px] text-zinc-500 font-mono mt-0.5">{user?.email}</div>
-              </div>
-              <ChevronDown className="w-3.5 h-3.5 text-zinc-400" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-56">
-              <DropdownMenuLabel className="text-xs text-zinc-500 uppercase tracking-wider font-mono">
-                {user?.role === 'SUPER_ADMIN' ? 'Super Admin' : 'Warehouse Admin'}
-              </DropdownMenuLabel>
-              <DropdownMenuItem onClick={() => navigate(user?.role === 'SUPER_ADMIN' ? '/admin/profile' : '/warehouse/profile')} data-testid="user-menu-profile">
-                <User className="w-4 h-4 mr-2" /> Profile & settings
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={handleLogout} className="text-red-600 focus:text-red-600" data-testid="user-menu-logout">
-                <LogOut className="w-4 h-4 mr-2" /> Sign out
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <div className="flex items-center gap-3">
+            {isWarehouseAdmin && (
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  className="relative w-9 h-9 rounded-full border border-zinc-200 bg-white hover:bg-zinc-50 grid place-items-center transition-colors"
+                  aria-label="Customer activity notifications"
+                  data-testid="warehouse-notifications-bell"
+                >
+                  <Bell className="w-4 h-4 text-zinc-700" strokeWidth={1.75} />
+                  {unreadCount > 0 && (
+                    <span
+                      className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold font-mono flex items-center justify-center leading-none shadow-sm"
+                      data-testid="warehouse-notifications-badge"
+                    >
+                      {unreadCount > 99 ? '99+' : unreadCount}
+                    </span>
+                  )}
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-96 p-0 bg-white overflow-hidden">
+                  <div className="flex items-center justify-between px-4 py-3 border-b border-zinc-100 bg-zinc-50/70">
+                    <div>
+                      <div className="text-xs font-semibold text-zinc-950">Customer activity</div>
+                      <div className="text-[11px] text-zinc-500">
+                        {unreadCount > 0 ? `${unreadCount} unread notification(s)` : 'All caught up'}
+                      </div>
+                    </div>
+                    {unreadCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          markReadMutation.mutate(undefined);
+                        }}
+                        disabled={markReadMutation.isPending}
+                        className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-700 hover:text-zinc-950 disabled:opacity-50"
+                        data-testid="mark-all-notifications-read"
+                      >
+                        <CheckCheck className="w-3.5 h-3.5" />
+                        Mark all read
+                      </button>
+                    )}
+                  </div>
+                  <div className="max-h-80 overflow-y-auto divide-y divide-zinc-100" data-testid="warehouse-notifications-list">
+                    {notifications.length === 0 ? (
+                      <div className="px-4 py-8 text-center text-xs text-zinc-500">
+                        No customer activity notifications yet.
+                      </div>
+                    ) : (
+                      notifications.map((n) => (
+                        <DropdownMenuItem
+                          key={n.id}
+                          onClick={() => handleNotificationClick(n)}
+                          className={`flex flex-col items-start gap-1 px-4 py-3 cursor-pointer rounded-none focus:bg-zinc-50 ${
+                            n.isRead ? 'bg-white' : 'bg-amber-50/40'
+                          }`}
+                        >
+                          <div className="w-full flex items-center justify-between gap-2">
+                            <span className="text-xs font-semibold text-zinc-950 flex items-center gap-1.5">
+                              {!n.isRead && <span className="w-1.5 h-1.5 rounded-full bg-rose-600 shrink-0" />}
+                              {n.title}
+                            </span>
+                            <span className="text-[10px] font-mono text-zinc-400 shrink-0">
+                              {formatRelative(n.createdAt)}
+                            </span>
+                          </div>
+                          <p className="text-xs text-zinc-600 leading-snug line-clamp-2">{n.body}</p>
+                        </DropdownMenuItem>
+                      ))
+                    )}
+                  </div>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+
+            <DropdownMenu>
+              <DropdownMenuTrigger className="flex items-center gap-2.5 px-2 py-1.5 rounded-md hover:bg-zinc-50 transition-colors" data-testid="user-menu-trigger">
+                <div className="w-8 h-8 rounded-full bg-zinc-950 text-white grid place-items-center text-xs font-bold font-display">
+                  {(user?.fullName || user?.email || '?').slice(0, 1).toUpperCase()}
+                </div>
+                <div className="text-left hidden md:block">
+                  <div className="text-sm font-medium leading-none text-zinc-950">{user?.fullName || 'User'}</div>
+                  <div className="text-[11px] text-zinc-500 font-mono mt-0.5">{user?.email}</div>
+                </div>
+                <ChevronDown className="w-3.5 h-3.5 text-zinc-400" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56">
+                <DropdownMenuLabel className="text-xs text-zinc-500 uppercase tracking-wider font-mono">
+                  {user?.role === 'SUPER_ADMIN' ? 'Super Admin' : 'Warehouse Admin'}
+                </DropdownMenuLabel>
+                <DropdownMenuItem onClick={() => navigate(user?.role === 'SUPER_ADMIN' ? '/admin/profile' : '/warehouse/profile')} data-testid="user-menu-profile">
+                  <User className="w-4 h-4 mr-2" /> Profile & settings
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={handleLogout} className="text-red-600 focus:text-red-600" data-testid="user-menu-logout">
+                  <LogOut className="w-4 h-4 mr-2" /> Sign out
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
         </header>
 
         <main className="flex-1 p-8 max-w-7xl w-full mx-auto">

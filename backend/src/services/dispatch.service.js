@@ -4,6 +4,7 @@ const prisma = new PrismaClient();
 const ApiError = require('../utils/ApiError');
 const { emitSyncEvent } = require('../realtime/socket');
 const { notifyCustomerUsers } = require('./fcm.service');
+const { notifyWarehouseActivity } = require('./warehouseNotification.service');
 
 async function nextInvoiceNumber(tx) {
   const year = new Date().getFullYear();
@@ -268,6 +269,26 @@ async function createByCustomer(customerId, warehouseId, data) {
   });
 
   const result = await getById(warehouseId, created.id);
+  const totalQty = (result.items || []).reduce((s, it) => s + Number(it.requestedQuantity || 0), 0);
+  const custLabel = result.customer?.businessName || 'Customer';
+  const refLabel = result.businessId || created.id;
+  await notifyWarehouseActivity({
+    warehouseId,
+    customerId,
+    type: 'DISPATCH_CREATED',
+    title: 'New Dispatch Request',
+    body: `${custLabel} created dispatch request ${refLabel} (${totalQty} units across ${(result.items || []).length} item(s)).`,
+    referenceId: created.id,
+    emailSubject: `New Dispatch Request: ${refLabel}`,
+    detailsRows: [
+      ['Dispatch ID', refLabel],
+      ['Items', String((result.items || []).length)],
+      ['Total Qty', String(totalQty)],
+      ['Requested Date', result.requestedDispatchDate ? new Date(result.requestedDispatchDate).toDateString() : 'Not set'],
+      ['Notes', result.notes || '—'],
+    ],
+    actionPath: `/warehouse/dispatch/${created.id}`,
+  });
   emitSyncEvent({ warehouseId, customerId, entity: 'DISPATCH', action: 'CREATED', recordId: created.id });
   emitSyncEvent({ warehouseId, customerId, entity: 'INVENTORY', action: 'UPDATED', recordId: created.id });
   return result;
@@ -347,6 +368,26 @@ async function updateByCustomer(customerId, warehouseId, id, data) {
   }
 
   const result = await getById(warehouseId, id);
+  const totalQty = (result.items || []).reduce((s, it) => s + Number(it.requestedQuantity || 0), 0);
+  const custLabel = result.customer?.businessName || 'Customer';
+  const refLabel = result.businessId || id;
+  await notifyWarehouseActivity({
+    warehouseId,
+    customerId,
+    type: 'DISPATCH_UPDATED',
+    title: 'Dispatch Request Updated',
+    body: `${custLabel} updated dispatch request ${refLabel} (${totalQty} units).`,
+    referenceId: id,
+    emailSubject: `Dispatch Request Updated: ${refLabel}`,
+    detailsRows: [
+      ['Dispatch ID', refLabel],
+      ['Items', String((result.items || []).length)],
+      ['Total Qty', String(totalQty)],
+      ['Requested Date', result.requestedDispatchDate ? new Date(result.requestedDispatchDate).toDateString() : 'Not set'],
+      ['Notes', result.notes || '—'],
+    ],
+    actionPath: `/warehouse/dispatch/${id}`,
+  });
   emitSyncEvent({ warehouseId, customerId, entity: 'DISPATCH', action: 'UPDATED', recordId: id });
   return result;
 }
@@ -386,6 +427,25 @@ async function cancelByCustomer(customerId, warehouseId, id, reason) {
   });
 
   const result = await getById(warehouseId, id);
+  const custLabel = result.customer?.businessName || 'Customer';
+  const refLabel = result.businessId || id;
+  await notifyWarehouseActivity({
+    warehouseId,
+    customerId,
+    type: 'DISPATCH_CANCELLED',
+    title: 'Dispatch Request Cancelled',
+    body: reason
+      ? `${custLabel} cancelled dispatch request ${refLabel}: ${reason}`
+      : `${custLabel} cancelled dispatch request ${refLabel}.`,
+    referenceId: id,
+    emailSubject: `Dispatch Request Cancelled: ${refLabel}`,
+    detailsRows: [
+      ['Dispatch ID', refLabel],
+      ['Status', 'CANCELLED'],
+      ['Reason', reason || '—'],
+    ],
+    actionPath: `/warehouse/dispatch/${id}`,
+  });
   emitSyncEvent({ warehouseId, customerId, entity: 'DISPATCH', action: 'CANCELLED', recordId: id });
   emitSyncEvent({ warehouseId, customerId, entity: 'INVENTORY', action: 'UPDATED', recordId: id });
   return result;
@@ -785,6 +845,52 @@ async function getById(warehouseId, id) {
   return pub;
 }
 
+async function runBulkDispatchAction(warehouseId, ids, handler) {
+  const uniqueIds = [...new Set((ids || []).filter(Boolean))];
+  const metaRows = uniqueIds.length
+    ? await prisma.dispatchRequest.findMany({
+        where: { id: { in: uniqueIds }, warehouseId },
+        select: { id: true, businessId: true },
+      })
+    : [];
+  const refMap = new Map(metaRows.map((r) => [r.id, r.businessId || r.id]));
+
+  const succeeded = [];
+  const failed = [];
+
+  for (const id of uniqueIds) {
+    try {
+      const updated = await handler(id);
+      succeeded.push({
+        id,
+        businessId: updated?.businessId || refMap.get(id) || id,
+      });
+    } catch (err) {
+      failed.push({
+        id,
+        businessId: refMap.get(id) || id,
+        reason: err?.message || 'Operation failed',
+      });
+    }
+  }
+
+  return {
+    total: uniqueIds.length,
+    succeeded,
+    failed,
+    succeededCount: succeeded.length,
+    failedCount: failed.length,
+  };
+}
+
+async function bulkApprove(warehouseId, ids, actor) {
+  return runBulkDispatchAction(warehouseId, ids, (id) => approve(warehouseId, id, actor));
+}
+
+async function bulkReject(warehouseId, ids, actor, reason) {
+  return runBulkDispatchAction(warehouseId, ids, (id) => reject(warehouseId, id, actor, reason));
+}
+
 async function bulkApproveAndDispatch(warehouseId, ids, actor, data = {}) {
   const results = { total: ids.length, approved: 0, dispatched: 0, failed: 0, errors: [] };
   for (const id of ids) {
@@ -931,6 +1037,8 @@ module.exports = {
   cancelByWarehouse,
   approve,
   reject,
+  bulkApprove,
+  bulkReject,
   complete,
   getById,
   list,

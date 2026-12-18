@@ -33,6 +33,9 @@ const ENTITY_QUERY_KEYS = {
     ['platform-invoices'],
     ['admin', 'platform-invoices-summary'],
   ],
+  NOTIFICATION: [
+    ['notifications'],
+  ],
 };
 
 export function SocketProvider({ children }) {
