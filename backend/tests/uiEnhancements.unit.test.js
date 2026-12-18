@@ -119,11 +119,19 @@ test('UI Enhancement Suite: Pending-only edit + notification refresh, warehouse 
     assert.notEqual(afterEditNotifs[0].id, oldNotifId, 'Old notification must no longer exist');
     assert.match(afterEditNotifs[0].body, /35 Boxes of Alpha Product V2/);
 
-    // 3. Customer approves stock -> warehouse admin gets STOCK_APPROVED bell notif & email queued to warehouse.email; edit is now blocked
+    // 3. Customer approves stock -> warehouse admin gets STOCK_APPROVED bell notif & email queued to warehouse.email; edit & adjust are now blocked
     await inventoryService.approveByCustomer(customerId, pendingStock.id, { id: customerUserId });
     await assert.rejects(
       () => inventoryService.update(warehouseId, pendingStock.id, { batchNumber: 'BAD' }, { id: adminUserId }),
       /Only pending approval stock can be edited/
+    );
+    await assert.rejects(
+      () => inventoryService.adjust(warehouseId, pendingStock.id, 5, 'INCREASE', 'Test', { id: adminUserId }),
+      /Approved stock cannot be changed once approved by customer/
+    );
+    await assert.rejects(
+      () => inventoryService.adjust(warehouseId, pendingStock.id, 5, 'DECREASE', 'Test', { id: adminUserId }),
+      /Approved stock cannot be changed once approved by customer/
     );
 
     // 4. Second stock batch rejected by customer -> warehouse gets STOCK_REJECTED; edit is also blocked when REJECTED

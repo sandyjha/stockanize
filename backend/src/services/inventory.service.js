@@ -394,9 +394,11 @@ async function adjust(warehouseId, id, quantity, type, reason, actor) {
   });
 
   if (!existing) throw ApiError.notFound('Inventory not found');
-  if (existing.approvalStatus !== 'APPROVED') {
-    throw ApiError.badRequest(`Cannot adjust stock while status is ${existing.approvalStatus}`);
-  }
+  throw ApiError.badRequest(
+    existing.approvalStatus === 'APPROVED'
+      ? 'Approved stock cannot be changed once approved by customer'
+      : `Cannot adjust stock while status is ${existing.approvalStatus}`
+  );
   if (quantity <= 0) throw ApiError.badRequest('Quantity must be greater than 0');
 
   const newQty =

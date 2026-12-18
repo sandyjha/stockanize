@@ -816,22 +816,24 @@ export function InventoryPage() {
                                 </Link>
                               </DropdownMenuItem>
                               <DropdownMenuSeparator className="my-1 border-t border-zinc-100" />
-                              <DropdownMenuItem
-                                disabled={!isApproved}
-                                onClick={() => isApproved && openAdjust("increase", i)}
-                                className="flex items-center gap-2 px-3 py-2 text-xs text-zinc-700 hover:bg-zinc-50 cursor-pointer rounded disabled:opacity-40 disabled:cursor-not-allowed"
-                              >
-                                <ArrowUpCircle className="w-4 h-4 text-emerald-600" />
-                                <span>Increase quantity</span>
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                disabled={!isApproved}
-                                onClick={() => isApproved && openAdjust("decrease", i)}
-                                className="flex items-center gap-2 px-3 py-2 text-xs text-zinc-700 hover:bg-zinc-50 cursor-pointer rounded disabled:opacity-40 disabled:cursor-not-allowed"
-                              >
-                                <ArrowDownCircle className="w-4 h-4 text-amber-600" />
-                                <span>Decrease quantity</span>
-                              </DropdownMenuItem>
+                              {!isApproved && (
+                                <>
+                                  <DropdownMenuItem
+                                    disabled
+                                    className="flex items-center gap-2 px-3 py-2 text-xs text-zinc-700 hover:bg-zinc-50 cursor-pointer rounded disabled:opacity-40 disabled:cursor-not-allowed"
+                                  >
+                                    <ArrowUpCircle className="w-4 h-4 text-emerald-600" />
+                                    <span>Increase quantity</span>
+                                  </DropdownMenuItem>
+                                  <DropdownMenuItem
+                                    disabled
+                                    className="flex items-center gap-2 px-3 py-2 text-xs text-zinc-700 hover:bg-zinc-50 cursor-pointer rounded disabled:opacity-40 disabled:cursor-not-allowed"
+                                  >
+                                    <ArrowDownCircle className="w-4 h-4 text-amber-600" />
+                                    <span>Decrease quantity</span>
+                                  </DropdownMenuItem>
+                                </>
+                              )}
                               <DropdownMenuItem
                                 onClick={() => setHistoryModal({ open: true, item: i })}
                                 className="flex items-center gap-2 px-3 py-2 text-xs text-zinc-700 hover:bg-zinc-50 cursor-pointer rounded"
