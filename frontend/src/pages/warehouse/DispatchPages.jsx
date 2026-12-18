@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import API from "@/lib/api";
+import BackButton from "@/components/BackButton";
 import DatePeriodFilterBar, {
   DATE_PERIOD_OPTIONS,
   matchesDatePeriod,
@@ -428,14 +429,17 @@ export function DispatchList() {
           </p>
         </div>
         {stockFilterId && (
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-blue-50 border border-blue-200 text-xs font-medium text-blue-900">
-            <Layers className="w-3.5 h-3.5 text-blue-600" />
-            <span>Stock filter:</span>
-            <span className="font-mono font-bold">{stockFilterId}</span>
-            <button type="button" onClick={clearStockFilter} className="ml-1 inline-flex items-center gap-0.5 text-blue-700 hover:text-blue-950 font-semibold" title="Clear stock filter">
-              <span>Clear</span>
-              <X className="w-3.5 h-3.5" />
-            </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <BackButton fallback="/warehouse/inventory" label="Back" testId="dispatch-stock-back-btn" />
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-blue-50 border border-blue-200 text-xs font-medium text-blue-900">
+              <Layers className="w-3.5 h-3.5 text-blue-600" />
+              <span>Stock filter:</span>
+              <span className="font-mono font-bold">{stockFilterId}</span>
+              <button type="button" onClick={clearStockFilter} className="ml-1 inline-flex items-center gap-0.5 text-blue-700 hover:text-blue-950 font-semibold" title="Clear stock filter">
+                <span>Clear</span>
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
         )}
       </div>
@@ -892,10 +896,10 @@ export function DispatchDetail() {
     <div className="space-y-5 pb-12">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <Link to="/warehouse/dispatch" className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-500 hover:text-zinc-900 transition-colors">
-            <ArrowLeft className="w-3.5 h-3.5" /> Back to dispatches
-          </Link>
-          <div className="flex items-center gap-2.5 mt-2">
+          <div className="mb-2">
+            <BackButton fallback="/warehouse/dispatch" label="Back to dispatches" testId="dispatch-detail-back-btn" />
+          </div>
+          <div className="flex items-center gap-2.5 mt-1">
             <h1 className="text-2xl font-bold text-zinc-900 tracking-tight">{dispatchId}</h1>
             <StatusBadge status={d.status} />
           </div>

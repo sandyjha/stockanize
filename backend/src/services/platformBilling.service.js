@@ -88,30 +88,6 @@ async function generateAllForMonth(month, year, actor) {
   return results;
 }
 
-function parsePlatformPaymentMeta(inv) {
-  if (!inv) return inv;
-  const raw = String(inv.notes || '').trim();
-  let paymentMethod = null;
-  let paymentReference = null;
-  let cleanNotes = raw || null;
-
-  if (raw) {
-    const modeMatch = raw.match(/Mode:\s*([^|]+)/i);
-    const refMatch = raw.match(/Ref:\s*([^|]+)/i);
-    const noteMatch = raw.match(/Note:\s*(.+)$/i);
-    if (modeMatch) paymentMethod = modeMatch[1].trim();
-    if (refMatch) paymentReference = refMatch[1].trim();
-    if (noteMatch) cleanNotes = noteMatch[1].trim();
-  }
-
-  return {
-    ...inv,
-    paymentMethod,
-    paymentReference,
-    cleanNotes,
-  };
-}
-
 async function list({ where, skip, take, orderBy }) {
   const [items, total] = await Promise.all([
     prisma.platformInvoice.findMany({
@@ -121,7 +97,7 @@ async function list({ where, skip, take, orderBy }) {
     }),
     prisma.platformInvoice.count({ where: { ...where, isDeleted: false } }),
   ]);
-  return { items: items.map(parsePlatformPaymentMeta), total };
+  return { items, total };
 }
 
 async function getById(id) {
@@ -130,32 +106,24 @@ async function getById(id) {
     include: { warehouse: { select: { id: true, name: true, email: true, mobile: true } } },
   });
   if (!inv) throw ApiError.notFound('Platform invoice not found');
-  return parsePlatformPaymentMeta(inv);
+  return inv;
 }
 
-async function markPaid(id, actor, payload = {}) {
+async function markPaid(id, actor, notes) {
   const inv = await prisma.platformInvoice.findFirst({ where: { id, isDeleted: false } });
   if (!inv) throw ApiError.notFound('Platform invoice not found');
   if (inv.status === 'PAID') throw ApiError.badRequest('Already paid');
-
-  const opts = typeof payload === 'string' ? { notes: payload } : (payload || {});
-  const parts = [];
-  if (opts.method) parts.push(`Mode: ${String(opts.method).trim()}`);
-  if (opts.reference) parts.push(`Ref: ${String(opts.reference).trim()}`);
-  if (opts.notes) parts.push(`Note: ${String(opts.notes).trim()}`);
-  const combinedNotes = parts.length > 0 ? parts.join(' | ') : inv.notes;
-
   const updated = await prisma.platformInvoice.update({
     where: { id },
     data: {
       status: 'PAID',
       paidAt: new Date(),
       markedPaidBy: actor.id,
-      notes: combinedNotes || null,
+      notes: notes || inv.notes,
       updatedBy: actor.id,
     },
   });
-  return parsePlatformPaymentMeta(updated);
+  return updated;
 }
 
 module.exports = {

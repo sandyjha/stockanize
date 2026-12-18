@@ -12,8 +12,6 @@ const prisma = require('../src/config/prisma');
 const { signAccessToken } = require('../src/utils/jwt');
 const inventoryService = require('../src/services/inventory.service');
 const dispatchService = require('../src/services/dispatch.service');
-const warehouseService = require('../src/services/warehouse.service');
-const platformBillingService = require('../src/services/platformBilling.service');
 
 async function reqJson(baseUrl, method, urlPath, token, body) {
   const res = await fetch(`${baseUrl}${urlPath}`, {
@@ -27,20 +25,18 @@ async function reqJson(baseUrl, method, urlPath, token, body) {
   return { status: res.status, json: await res.json() };
 }
 
-test('Invoice payment date, mode, and reference exposed across warehouse, mobile customer, dispatch, admin detail, and platform billing', async () => {
+test('Invoice payment date, mode, and reference exposed across warehouse, mobile customer, and dispatch APIs', async () => {
   const suffix = `paytest-${Date.now()}`;
   let warehouseId = null;
   let adminUserId = null;
   let customerId = null;
   let customerUserId = null;
-  let superAdminUserId = null;
   let server = null;
 
   try {
-    const [whRole, custRole, saRole] = await Promise.all([
+    const [whRole, custRole] = await Promise.all([
       prisma.role.findUnique({ where: { name: 'WAREHOUSE_ADMIN' } }),
       prisma.role.findUnique({ where: { name: 'CUSTOMER' } }),
-      prisma.role.findUnique({ where: { name: 'SUPER_ADMIN' } }),
     ]);
 
     const warehouse = await prisma.warehouse.create({
@@ -67,16 +63,6 @@ test('Invoice payment date, mode, and reference exposed across warehouse, mobile
       },
     });
     adminUserId = adminUser.id;
-
-    const superAdmin = await prisma.user.create({
-      data: {
-        email: `sa-${suffix}@stockanize.test`,
-        passwordHash: 'hash',
-        fullName: 'SA',
-        roleId: saRole.id,
-      },
-    });
-    superAdminUserId = superAdmin.id;
 
     const customer = await prisma.customer.create({
       data: {
@@ -181,36 +167,19 @@ test('Invoice payment date, mode, and reference exposed across warehouse, mobile
     const histDr = custHist.json.data.past.find((x) => x.id === dr.id);
     assert.ok(histDr);
     assert.equal(histDr.invoice.paymentMethod, 'UPI');
-
-    // Admin Warehouse Detail includes customerInvoices with payment details
-    const whAdminDetail = await warehouseService.getById(warehouseId);
-    assert.equal(whAdminDetail.customerInvoices.length, 1);
-    assert.equal(whAdminDetail.customerInvoices[0].paymentMethod, 'UPI');
-    assert.equal(whAdminDetail.customerInvoices[0].paymentReference, 'UTR-998877');
-
-    // Admin Platform Billing captures & parses payment method & reference
-    const pi = await platformBillingService.generateMonthlyInvoice(warehouseId, 12, 2026, { id: superAdminUserId });
-    const piPaid = await platformBillingService.markPaid(
-      pi.id,
-      { id: superAdminUserId },
-      { method: 'CHEQUE', reference: 'CHQ-4455', notes: 'Cleared' }
-    );
-    assert.equal(piPaid.paymentMethod, 'CHEQUE');
-    assert.equal(piPaid.paymentReference, 'CHQ-4455');
-    assert.ok(piPaid.paidAt);
+    assert.equal(histDr.invoice.paymentReference, 'UTR-998877');
+    assert.equal(new Date(histDr.invoice.paidAt).toISOString(), paidDateIso);
   } finally {
     if (server) await new Promise((resolve) => server.close(resolve));
     if (warehouseId) {
       await prisma.emailLog.deleteMany({ where: { toEmail: { contains: suffix } } }).catch(() => {});
       await prisma.notification.deleteMany({ where: { warehouseId } }).catch(() => {});
-      await prisma.platformInvoice.deleteMany({ where: { warehouseId } }).catch(() => {});
       await prisma.invoice.deleteMany({ where: { warehouseId } }).catch(() => {});
       await prisma.dispatchRequest.deleteMany({ where: { warehouseId } }).catch(() => {});
       await prisma.inventory.deleteMany({ where: { warehouseId } }).catch(() => {});
       if (customerUserId) await prisma.user.deleteMany({ where: { id: customerUserId } }).catch(() => {});
       if (customerId) await prisma.customer.deleteMany({ where: { id: customerId } }).catch(() => {});
       if (adminUserId) await prisma.user.deleteMany({ where: { id: adminUserId } }).catch(() => {});
-      if (superAdminUserId) await prisma.user.deleteMany({ where: { id: superAdminUserId } }).catch(() => {});
       await prisma.warehouse.deleteMany({ where: { id: warehouseId } }).catch(() => {});
     }
     await prisma.$disconnect();

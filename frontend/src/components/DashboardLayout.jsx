@@ -26,6 +26,7 @@ import {
 import { useAuth } from '@/context/AuthContext';
 import client from '@/lib/api';
 import { formatRelative } from '@/lib/format';
+import BackButton from '@/components/BackButton';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -218,8 +219,22 @@ export default function DashboardLayout() {
       {/* Main */}
       <div className="ml-64 min-h-screen flex flex-col">
         <header className="h-16 border-b border-zinc-200 bg-white flex items-center justify-between px-8 sticky top-0 z-20">
-          <div className="text-sm text-zinc-500 font-mono uppercase tracking-widest">
-            {user?.role === 'SUPER_ADMIN' ? 'Platform control' : user?.warehouseId ? 'Warehouse operations' : 'Warehouse'}
+          <div className="flex items-center gap-3">
+            {isWarehouseAdmin && (location.pathname.split('/').filter(Boolean).length > 2 || Boolean(location.search)) && (
+              <BackButton
+                fallback={
+                  location.pathname.startsWith('/warehouse/dispatch')
+                    ? '/warehouse/dispatch'
+                    : location.pathname.startsWith('/warehouse/invoices')
+                    ? '/warehouse/invoices'
+                    : '/warehouse'
+                }
+                testId="header-back-button"
+              />
+            )}
+            <div className="text-sm text-zinc-500 font-mono uppercase tracking-widest">
+              {user?.role === 'SUPER_ADMIN' ? 'Platform control' : user?.warehouseId ? 'Warehouse operations' : 'Warehouse'}
+            </div>
           </div>
 
           <div className="flex items-center gap-3">

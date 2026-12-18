@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { Eye, Download, Search, RotateCcw, CheckCircle, X } from "lucide-react";
 import client from "../../lib/api";
+import BackButton from "../../components/BackButton";
 import { Button } from "../../components/ui/button";
 import {
   Select,
@@ -891,6 +892,9 @@ export function InvoiceDetail({ invoice: propInvoice }) {
     <div className="max-w-6xl mx-auto space-y-6 pb-16">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
+          <div className="mb-2">
+            <BackButton fallback="/warehouse/invoices" label="Back to invoices" testId="invoice-detail-back-btn" />
+          </div>
           <div className="flex items-center gap-1.5 text-xs font-semibold tracking-wider text-zinc-400 uppercase">
             <Link
               to="/warehouse/invoices"

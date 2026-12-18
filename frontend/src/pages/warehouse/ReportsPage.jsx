@@ -1688,12 +1688,12 @@ export function ReportsPage() {
           {isClientDetailMode && (
             <Button
               type="button"
-              variant="outline"
               size="sm"
               onClick={() => { setDetailClientKey(null); setStatusFilter("ALL"); }}
-              className="h-8 px-3 text-xs font-semibold gap-1.5 border-zinc-300 bg-white"
+              className="h-8 px-3.5 text-xs font-semibold gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm ring-1 ring-indigo-700/20"
+              data-testid="reports-detail-back-btn"
             >
-              <ArrowLeft className="w-3.5 h-3.5" />
+              <ArrowLeft className="w-3.5 h-3.5" strokeWidth={2.25} />
               <span>Back to Payment Summary</span>
             </Button>
           )}
@@ -2005,6 +2005,25 @@ export function ReportsPage() {
                         <span className="text-[11px] text-zinc-500 font-mono">
                           Duration: <strong className="text-zinc-800">{formatDate(inv.startInDate)}</strong> → <strong className="text-zinc-800">{formatDate(inv.lastDispatchDate)}</strong>
                         </span>
+                        {inv.status === "PAID" && (
+                          <span className="inline-flex flex-wrap items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-[11px] font-mono text-emerald-900">
+                            <span>
+                              Paid: <strong>{inv.paidAt ? formatDate(inv.paidAt) : "—"}</strong>
+                            </span>
+                            <span>·</span>
+                            <span>
+                              Mode: <strong>{inv.paymentMethod || "—"}</strong>
+                            </span>
+                            {inv.paymentReference && (
+                              <>
+                                <span>·</span>
+                                <span>
+                                  Ref: <strong>{inv.paymentReference}</strong>
+                                </span>
+                              </>
+                            )}
+                          </span>
+                        )}
                       </div>
                       <div className="font-mono font-bold text-sm text-emerald-700">
                         Grand Total: {fmtMoney(inv.grandTotal)}
