@@ -1,40 +1,52 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { useNavigate, Link, useLocation } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'sonner';
-import { Loader2, LogIn, Mail, Lock, ArrowRight, RefreshCcw, ArrowLeft, Info } from 'lucide-react';
+import { Loader2, LogIn, Mail, Lock, ArrowRight, RefreshCcw, ArrowLeft, Info, ShieldCheck, Warehouse } from 'lucide-react';
 import client, { apiErrorMessage } from '@/lib/api';
 import { useAuth, dashboardPathForRole, hasStoredSession } from '@/context/AuthContext';
-import { StockanizeBrand } from '@/components/StockanizeLogo';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { InputOTP, InputOTPGroup, InputOTPSlot } from '@/components/ui/input-otp';
+import { StockanizeBrand } from '@/components/StockanizeLogo';
 
 const ROLE_CONFIG = {
   SUPER_ADMIN: {
     endpoint: '/auth/super-admin/login',
-    title: 'Super Admin',
-    subtitle: 'Platform control center',
+    title: 'Master Admin',
+    badgeLabel: 'Master Admin Portal',
+    brandSubtitle: 'Master Admin',
+    heading: 'Master Admin Sign In',
+    calloutTitle: 'Signing in to Master Admin Control',
+    calloutDesc: 'Oversee warehouses, subscriptions, platform billing & audit logs.',
+    ctaLabel: 'Continue to Admin Verification',
+    emailPlaceholder: 'admin@stockanize.com',
     dashboardPath: '/admin',
     loginPath: '/admin/login',
-    otherRoleName: 'Warehouse Admin',
+    otherRoleName: 'Warehouse Login',
     otherRolePath: '/warehouse/login',
   },
   WAREHOUSE_ADMIN: {
     endpoint: '/auth/warehouse/login',
     title: 'Warehouse Admin',
-    subtitle: 'Manage your warehouse',
+    badgeLabel: 'Warehouse Portal',
+    brandSubtitle: 'Warehouse OS',
+    heading: 'Warehouse Admin Sign In',
+    calloutTitle: 'Signing in to Warehouse Operations',
+    calloutDesc: 'Manage customers, inventory batches, dispatch approvals & billing.',
+    ctaLabel: 'Continue to Warehouse Verification',
+    emailPlaceholder: 'warehouse@stockanize.com',
     dashboardPath: '/warehouse',
     loginPath: '/warehouse/login',
-    otherRoleName: 'Super Admin',
+    otherRoleName: 'Admin Login',
     otherRolePath: '/admin/login',
   },
 };
 
 export default function LoginPage({ role }) {
   const cfg = ROLE_CONFIG[role];
-  const isBlueTheme = role !== 'SUPER_ADMIN';
+  const isAdmin = role === 'SUPER_ADMIN';
   const navigate = useNavigate();
   const { login, verifySession } = useAuth();
 
@@ -44,11 +56,20 @@ export default function LoginPage({ role }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
-  const [challenge, setChallenge] = useState(null); // { challengeId, expiresAt, resendAvailableAt, otp?, ... }
+  const [challenge, setChallenge] = useState(null);
   const [otp, setOtp] = useState('');
   const [otpError, setOtpError] = useState('');
   const [loginError, setLoginError] = useState('');
   const [attemptsLeft, setAttemptsLeft] = useState(null);
+
+  useEffect(() => {
+    setStep('credentials');
+    setLoginError('');
+    setOtp('');
+    setOtpError('');
+    setChallenge(null);
+    setAttemptsLeft(null);
+  }, [role]);
 
   useEffect(() => {
     let active = true;
@@ -69,35 +90,35 @@ export default function LoginPage({ role }) {
   }, []);
 
   async function submitCredentials(e) {
-  e.preventDefault();
-  setLoading(true);
-  setLoginError('');
+    e.preventDefault();
+    setLoading(true);
+    setLoginError('');
 
-  try {
-    const res = await client.post(cfg.endpoint, {
-      email: email.trim().toLowerCase(),
-      password
-    });
-
-    setChallenge(res.data.data);
-    setStep('otp');
-    setAttemptsLeft(res.data.data?.maxAttempts ?? null);
-
-    toast.success('OTP sent to your email');
-
-    if (res.data.data?.otp) {
-      toast.info(`Dev mode OTP: ${res.data.data.otp}`, {
-        duration: 10000
+    try {
+      const res = await client.post(cfg.endpoint, {
+        email: email.trim().toLowerCase(),
+        password,
       });
+
+      setChallenge(res.data.data);
+      setStep('otp');
+      setAttemptsLeft(res.data.data?.maxAttempts ?? null);
+
+      toast.success('OTP sent to your email');
+
+      if (res.data.data?.otp) {
+        toast.info(`Dev mode OTP: ${res.data.data.otp}`, {
+          duration: 10000,
+        });
+      }
+    } catch (err) {
+      const msg = apiErrorMessage(err, 'Login failed');
+      setLoginError(msg);
+      toast.error(msg);
+    } finally {
+      setLoading(false);
     }
-  } catch (err) {
-    const msg = apiErrorMessage(err, 'Login failed');
-    setLoginError(msg);
-    toast.error(msg);
-  } finally {
-    setLoading(false);
   }
-}
 
   async function submitOtp(codeOverride) {
     const code = typeof codeOverride === 'string' ? codeOverride : otp;
@@ -143,123 +164,171 @@ export default function LoginPage({ role }) {
   if (checkingSession) {
     return (
       <div className="min-h-screen w-full bg-white grid place-items-center" data-testid="login-session-check">
-        <Loader2 className="w-6 h-6 animate-spin text-zinc-500" />
+        <Loader2 className="w-6 h-6 animate-spin text-[#1d4ed8]" />
       </div>
     );
   }
 
   async function resend() {
-  setLoading(true);
+    setLoading(true);
 
-  try {
-    const res = await client.post('/auth/resend-otp', {
-      challengeId: challenge.challengeId
-    });
-
-    setChallenge(res.data.data);
-    setAttemptsLeft(res.data.data?.maxAttempts ?? null);
-    setOtp('');
-    setOtpError('');
-
-    toast.success('New OTP sent');
-
-    if (res.data.data?.otp) {
-      toast.info(`Dev mode OTP: ${res.data.data.otp}`, {
-        duration: 10000
+    try {
+      const res = await client.post('/auth/resend-otp', {
+        challengeId: challenge.challengeId,
       });
+
+      setChallenge(res.data.data);
+      setAttemptsLeft(res.data.data?.maxAttempts ?? null);
+      setOtp('');
+      setOtpError('');
+
+      toast.success('New OTP sent');
+
+      if (res.data.data?.otp) {
+        toast.info(`Dev mode OTP: ${res.data.data.otp}`, {
+          duration: 10000,
+        });
+      }
+    } catch (err) {
+      toast.error(apiErrorMessage(err, 'Could not resend OTP'));
+    } finally {
+      setLoading(false);
     }
-  } catch (err) {
-    toast.error(apiErrorMessage(err, 'Could not resend OTP'));
-  } finally {
-    setLoading(false);
   }
-}
 
   return (
-    <div className="min-h-screen w-full bg-white flex" data-testid="login-page-root">
-      {/* Left form */}
-      <div className="w-full lg:w-[46%] xl:w-[42%] flex flex-col p-8 md:p-14">
-        <div className="mb-16">
-          {isBlueTheme ? (
-            <StockanizeBrand subtitle="Warehouse OS" size="lg" />
-          ) : (
-            <div className="flex items-center gap-2">
-              <div className="w-9 h-9 rounded-md bg-zinc-950 text-white grid place-items-center font-display font-bold">S</div>
-              <div>
-                <div className="font-display text-lg font-bold leading-none">Stockanize</div>
-                <div className="text-[10px] uppercase tracking-widest text-zinc-500 mt-0.5">Warehouse OS</div>
+    <div className="min-h-screen w-full bg-white flex flex-col lg:flex-row" data-testid="login-page-root">
+      {/* Left: Pure white login section with clear portal tabs & role indicator */}
+      <div className="w-full lg:w-[46%] xl:w-[43%] bg-white flex flex-col justify-between p-7 sm:p-10 xl:p-14 border-b lg:border-b-0 lg:border-r border-slate-100">
+        <div>
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-8">
+            <StockanizeBrand subtitle={cfg.brandSubtitle} size="lg" />
+            <span
+              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold border ${
+                isAdmin
+                  ? 'bg-slate-50 text-[#08205c] border-blue-200'
+                  : 'bg-blue-50 text-[#1d4ed8] border-blue-200'
+              }`}
+              data-testid="login-portal-badge"
+            >
+              {isAdmin ? <ShieldCheck className="w-3.5 h-3.5 text-[#08205c]" /> : <Warehouse className="w-3.5 h-3.5 text-[#1d4ed8]" />}
+              {cfg.badgeLabel}
+            </span>
+          </div>
+
+          <div className="max-w-md w-full mx-auto lg:mx-0">
+            {/* Separated Portal Switcher Tabs */}
+            <div className="mb-6">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">
+                Select Login Section
+              </div>
+              <div className="grid grid-cols-2 p-1 rounded-xl bg-slate-100 border border-slate-200/80 gap-1">
+                <button
+                  type="button"
+                  onClick={() => role !== 'WAREHOUSE_ADMIN' && navigate('/warehouse/login')}
+                  data-testid={!isAdmin ? 'login-tab-warehouse' : 'login-switch-role-link'}
+                  className={`px-3 py-2 rounded-lg text-xs font-semibold transition-all flex items-center justify-center gap-1.5 ${
+                    !isAdmin
+                      ? 'bg-white text-[#08205c] shadow-sm border border-blue-200'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <Warehouse className={`w-3.5 h-3.5 ${!isAdmin ? 'text-[#1d4ed8]' : 'text-slate-400'}`} />
+                  Warehouse Login
+                </button>
+                <button
+                  type="button"
+                  onClick={() => role !== 'SUPER_ADMIN' && navigate('/admin/login')}
+                  data-testid={isAdmin ? 'login-tab-admin' : 'login-switch-role-link'}
+                  className={`px-3 py-2 rounded-lg text-xs font-semibold transition-all flex items-center justify-center gap-1.5 ${
+                    isAdmin
+                      ? 'bg-white text-[#08205c] shadow-sm border border-blue-200'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <ShieldCheck className={`w-3.5 h-3.5 ${isAdmin ? 'text-[#08205c]' : 'text-slate-400'}`} />
+                  Admin Login
+                </button>
               </div>
             </div>
-          )}
-        </div>
 
-        <div className="flex-1 flex items-center">
-          <div className="w-full max-w-sm">
             <AnimatePresence mode="wait" initial={false}>
               {step === 'credentials' && (
                 <motion.div
-                  key="credentials"
+                  key={`credentials-${role}`}
                   initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -8 }}
-                  transition={{ duration: 0.25 }}
+                  transition={{ duration: 0.22 }}
                 >
-                  <div className="text-xs uppercase tracking-[0.2em] text-zinc-500 mb-3">{cfg.subtitle}</div>
-                  <h1 className="font-display text-4xl font-bold text-zinc-950 mb-2 leading-tight">
-                    Sign in to<br />Stockanize.
+                  <div
+                    className="mb-5 rounded-xl border border-blue-200 bg-blue-50/70 px-3.5 py-2.5 text-xs text-[#08205c]"
+                    data-testid="login-portal-callout"
+                  >
+                    <div className="font-bold">{cfg.calloutTitle}</div>
+                    <div className="text-slate-600 mt-0.5">{cfg.calloutDesc}</div>
+                  </div>
+
+                  <h1 className="font-display text-3xl font-extrabold text-[#08205c] mb-1.5 leading-tight tracking-tight">
+                    {cfg.heading}
                   </h1>
-                  <p className="text-sm text-zinc-500 mb-8">
-                    {cfg.title} portal · Two-step verification enabled.
+                  <p className="text-sm text-slate-500 mb-6">
+                    Two-step email OTP verification is enabled for your security.
                   </p>
-                  <form onSubmit={submitCredentials} className="space-y-5" data-testid="login-form">
+
+                  <form onSubmit={submitCredentials} className="space-y-4" data-testid="login-form">
                     {loginError && (
                       <div
-                        className="rounded-md border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800"
+                        className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800"
                         role="alert"
                         data-testid="login-error-banner"
                       >
                         {loginError}
                       </div>
                     )}
-                    <div className="space-y-2">
-                      <Label htmlFor="email" className="text-xs uppercase tracking-wider text-zinc-600">Email</Label>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="email" className="text-xs uppercase tracking-wider text-slate-600 font-semibold">
+                        Email
+                      </Label>
                       <div className="relative">
-                        <Mail className="w-4 h-4 absolute left-3 top-3 text-zinc-400" strokeWidth={1.75} />
+                        <Mail className="w-4 h-4 absolute left-3 top-3 text-slate-400" strokeWidth={1.75} />
                         <Input
                           id="email"
                           type="email"
                           required
                           value={email}
                           onChange={(e) => setEmail(e.target.value)}
-                          className="pl-9 h-11 border-zinc-200 focus-visible:ring-zinc-950"
-                          placeholder="you@company.com"
+                          className="pl-9 h-11 bg-white border-slate-200 focus-visible:ring-[#1d4ed8]"
+                          placeholder={cfg.emailPlaceholder}
                           data-testid="login-email-input"
                           autoComplete="email"
                           autoFocus
                         />
                       </div>
                     </div>
-                    <div className="space-y-2">
+                    <div className="space-y-1.5">
                       <div className="flex items-center justify-between">
-                        <Label htmlFor="password" className="text-xs uppercase tracking-wider text-zinc-600">Password</Label>
+                        <Label htmlFor="password" className="text-xs uppercase tracking-wider text-slate-600 font-semibold">
+                          Password
+                        </Label>
                         <button
                           type="button"
                           onClick={() => setStep('forgot')}
-                          className="text-xs text-zinc-500 hover:text-zinc-950 transition-colors"
+                          className="text-xs font-medium text-[#1d4ed8] hover:text-[#08205c] transition-colors"
                           data-testid="login-forgot-password-link"
                         >
                           Forgot password?
                         </button>
                       </div>
                       <div className="relative">
-                        <Lock className="w-4 h-4 absolute left-3 top-3 text-zinc-400" strokeWidth={1.75} />
+                        <Lock className="w-4 h-4 absolute left-3 top-3 text-slate-400" strokeWidth={1.75} />
                         <Input
                           id="password"
                           type="password"
                           required
                           value={password}
                           onChange={(e) => setPassword(e.target.value)}
-                          className="pl-9 h-11 border-zinc-200 focus-visible:ring-zinc-950"
+                          className="pl-9 h-11 bg-white border-slate-200 focus-visible:ring-[#1d4ed8]"
                           placeholder="Enter your password"
                           data-testid="login-password-input"
                           autoComplete="current-password"
@@ -269,25 +338,11 @@ export default function LoginPage({ role }) {
                     <Button
                       type="submit"
                       disabled={loading}
-                      className={`w-full h-11 text-white font-medium ${
-                        isBlueTheme
-                          ? 'bg-[#1d4ed8] hover:bg-[#1e40af] shadow-sm shadow-blue-600/20'
-                          : 'bg-zinc-950 hover:bg-zinc-800'
-                      }`}
+                      className="w-full h-11 bg-[#1d4ed8] hover:bg-[#1e40af] text-white font-semibold shadow-sm shadow-blue-600/20"
                       data-testid="login-submit-button"
                     >
-                      {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <>Continue <ArrowRight className="w-4 h-4 ml-1.5" /></>}
+                      {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <>{cfg.ctaLabel} <ArrowRight className="w-4 h-4 ml-1.5" /></>}
                     </Button>
-                    <div className="text-center text-xs text-zinc-500 pt-2">
-                      Not a {cfg.title}?{' '}
-                      <Link
-                        to={cfg.otherRolePath}
-                        className={`font-medium hover:underline ${isBlueTheme ? 'text-[#1d4ed8]' : 'text-zinc-950'}`}
-                        data-testid="login-switch-role-link"
-                      >
-                        {cfg.otherRoleName} sign in
-                      </Link>
-                    </div>
                   </form>
                 </motion.div>
               )}
@@ -298,14 +353,16 @@ export default function LoginPage({ role }) {
                   initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -8 }}
-                  transition={{ duration: 0.25 }}
+                  transition={{ duration: 0.22 }}
                 >
-                  <div className="text-xs uppercase tracking-[0.2em] text-zinc-500 mb-3">Two-step verification</div>
-                  <h1 className="font-display text-4xl font-bold text-zinc-950 mb-2 leading-tight">
-                    Enter the<br />6-digit code.
+                  <div className="text-xs uppercase tracking-[0.2em] text-[#1d4ed8] font-semibold mb-2">
+                    Two-step verification · {cfg.title}
+                  </div>
+                  <h1 className="font-display text-3xl font-extrabold text-[#08205c] mb-2 leading-tight">
+                    Enter the 6-digit code.
                   </h1>
-                  <p className="text-sm text-zinc-500 mb-8">
-                    Sent to <span className="font-mono text-zinc-900">{challenge.email}</span>. Expires in{' '}
+                  <p className="text-sm text-slate-500 mb-6">
+                    Sent to <span className="font-mono text-[#08205c] font-semibold">{challenge.email}</span>. Expires in{' '}
                     <ExpiresCountdown target={challenge.expiresAt} /> min.
                   </p>
 
@@ -318,37 +375,33 @@ export default function LoginPage({ role }) {
                         data-testid="otp-input"
                       >
                         <InputOTPGroup>
-                          {[0,1,2,3,4,5].map((i) => (
-                            <InputOTPSlot key={i} index={i} className="w-11 h-12 text-lg font-mono border-zinc-200" />
+                          {[0, 1, 2, 3, 4, 5].map((i) => (
+                            <InputOTPSlot key={i} index={i} className="w-11 h-12 text-lg font-mono border-blue-200 bg-white text-[#08205c]" />
                           ))}
                         </InputOTPGroup>
                       </InputOTP>
                       {otpError && (
-                        <div className="text-sm text-red-600 font-medium" data-testid="otp-error">{otpError}</div>
+                        <div className="text-sm text-rose-600 font-medium" data-testid="otp-error">{otpError}</div>
                       )}
                       {attemptsLeft !== null && attemptsLeft > 0 && !otpError && (
-                        <div className="text-xs text-zinc-500 font-mono">{attemptsLeft} attempt(s) remaining</div>
+                        <div className="text-xs text-slate-500 font-mono">{attemptsLeft} attempt(s) remaining</div>
                       )}
                     </div>
 
                     <Button
                       type="submit"
                       disabled={loading || otp.length !== 6}
-                      className={`w-full h-11 text-white font-medium ${
-                        isBlueTheme
-                          ? 'bg-[#1d4ed8] hover:bg-[#1e40af] shadow-sm shadow-blue-600/20'
-                          : 'bg-zinc-950 hover:bg-zinc-800'
-                      }`}
+                      className="w-full h-11 bg-[#1d4ed8] hover:bg-[#1e40af] text-white font-semibold shadow-sm shadow-blue-600/20"
                       data-testid="otp-verify-button"
                     >
-                      {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <>Verify & sign in <LogIn className="w-4 h-4 ml-1.5" /></>}
+                      {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <>Verify &amp; sign in <LogIn className="w-4 h-4 ml-1.5" /></>}
                     </Button>
 
                     <div className="flex items-center justify-between text-xs">
                       <button
                         type="button"
                         onClick={() => { setStep('credentials'); setOtp(''); setOtpError(''); }}
-                        className="flex items-center gap-1 text-zinc-500 hover:text-zinc-950 transition-colors"
+                        className="flex items-center gap-1 text-slate-500 hover:text-[#08205c] transition-colors"
                         data-testid="otp-back-button"
                       >
                         <ArrowLeft className="w-3 h-3" /> Use different account
@@ -361,8 +414,8 @@ export default function LoginPage({ role }) {
                     </div>
 
                     {challenge.otp && (
-                      <div className="mt-4 flex items-start gap-2 p-3 rounded-md bg-blue-50 border border-blue-100 text-xs text-blue-900" data-testid="otp-dev-hint">
-                        <Info className="w-4 h-4 mt-0.5 shrink-0" />
+                      <div className="mt-4 flex items-start gap-2 p-3 rounded-lg bg-blue-50 border border-blue-200 text-xs text-blue-900" data-testid="otp-dev-hint">
+                        <Info className="w-4 h-4 mt-0.5 shrink-0 text-[#1d4ed8]" />
                         <div><span className="font-semibold">Dev mode:</span> OTP is <span className="font-mono font-bold">{challenge.otp}</span>. In production, this hint is hidden and the code is delivered only via email.</div>
                       </div>
                     )}
@@ -377,67 +430,20 @@ export default function LoginPage({ role }) {
           </div>
         </div>
 
-        <div className="text-xs text-zinc-400 mt-8">
-          © {new Date().getFullYear()} Stockanize. Warehouse Management System.
+        <div className="text-xs text-slate-400 mt-8 pt-4 border-t border-slate-100 flex items-center justify-between max-w-md w-full mx-auto lg:mx-0">
+          <span>© {new Date().getFullYear()} Stockanize WMS.</span>
+          <span className="font-mono text-[#1d4ed8]">{cfg.loginPath}</span>
         </div>
       </div>
 
-      {/* Right art */}
-      <div
-        className={`hidden lg:block relative flex-1 grid-pattern overflow-hidden ${
-          isBlueTheme
-            ? 'bg-gradient-to-br from-[#08205c] via-[#123693] to-[#1d4ed8]'
-            : 'bg-zinc-950'
-        }`}
-      >
-        <div
-          className={`absolute inset-0 ${
-            isBlueTheme
-              ? 'bg-[radial-gradient(circle_at_top_right,rgba(147,197,253,0.18),transparent_55%)]'
-              : 'bg-gradient-to-br from-zinc-900/40 to-transparent'
-          }`}
-        />
-        <div className="absolute inset-0 p-14 flex flex-col justify-between text-white">
-          <div className="flex items-center gap-2 opacity-90">
-            <div className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-            <div className="text-[10px] uppercase tracking-[0.3em] font-mono">SYSTEM ONLINE</div>
-          </div>
-
-          <div className="max-w-md">
-            <div
-              className={`text-[10px] uppercase tracking-[0.3em] font-mono mb-3 ${
-                isBlueTheme ? 'text-blue-200' : 'text-zinc-400'
-              }`}
-            >
-              // Purpose-built for warehouses
-            </div>
-            <h2 className="font-display text-5xl xl:text-6xl font-bold leading-[1.05] mb-6">
-              Precision inventory,{' '}
-              <span className={isBlueTheme ? 'text-sky-300' : 'text-emerald-400'}>precise billing.</span>
-            </h2>
-            <p className={`text-lg leading-relaxed max-w-sm ${isBlueTheme ? 'text-blue-100/90' : 'text-zinc-300'}`}>
-              Approve dispatches, generate GST-compliant invoices, and reconcile per-carton-per-week charges — all in one operator dashboard.
-            </p>
-          </div>
-
-          <div
-            className={`grid grid-cols-3 gap-8 font-mono text-xs pt-6 border-t ${
-              isBlueTheme ? 'border-blue-300/20' : 'border-white/10'
-            }`}
-          >
-            <div>
-              <div className="text-2xl font-display font-bold text-white">99.9%</div>
-              <div className={isBlueTheme ? 'text-blue-200 mt-1' : 'text-zinc-400 mt-1'}>API uptime</div>
-            </div>
-            <div>
-              <div className="text-2xl font-display font-bold text-white">2FA</div>
-              <div className={isBlueTheme ? 'text-blue-200 mt-1' : 'text-zinc-400 mt-1'}>Email OTP</div>
-            </div>
-            <div>
-              <div className="text-2xl font-display font-bold text-white">GST</div>
-              <div className={isBlueTheme ? 'text-blue-200 mt-1' : 'text-zinc-400 mt-1'}>Auto-invoice</div>
-            </div>
-          </div>
+      {/* Right: Clean white splash-screen hero showcase */}
+      <div className="hidden lg:flex flex-1 bg-white p-8 xl:p-12 items-center justify-center">
+        <div className="w-full max-w-lg rounded-2xl border border-blue-100 bg-white shadow-sm overflow-hidden">
+          <img
+            src="/stockanize-login-hero.jpg"
+            alt="Stockanize — Manage. Track. Deliver."
+            className="w-full h-auto block"
+          />
         </div>
       </div>
     </div>
@@ -469,7 +475,7 @@ function ResendButton({ target, onClick, loading }) {
       type="button"
       disabled={!canResend || loading}
       onClick={onClick}
-      className={`flex items-center gap-1 transition-colors ${canResend ? 'text-zinc-950 hover:opacity-70' : 'text-zinc-400 cursor-not-allowed'}`}
+      className={`flex items-center gap-1 transition-colors ${canResend ? 'text-[#1d4ed8] font-medium hover:text-[#08205c]' : 'text-slate-400 cursor-not-allowed'}`}
       data-testid="otp-resend-button"
     >
       <RefreshCcw className="w-3 h-3" />
@@ -485,8 +491,7 @@ function ForgotPasswordBlock({ role, onBack }) {
   const [sent, setSent] = useState(false);
   const [devUrl, setDevUrl] = useState('');
 
-  const portalLabel = role === 'SUPER_ADMIN' ? 'Super Admin' : 'Warehouse Admin';
-  const isBlueTheme = role !== 'SUPER_ADMIN';
+  const portalLabel = role === 'SUPER_ADMIN' ? 'Master Admin' : 'Warehouse Admin';
 
   async function submit(e) {
     e.preventDefault();
@@ -512,43 +517,34 @@ function ForgotPasswordBlock({ role, onBack }) {
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -8 }}
-      transition={{ duration: 0.25 }}
+      transition={{ duration: 0.22 }}
     >
-      <button onClick={onBack} className="flex items-center gap-1 text-xs text-zinc-500 hover:text-zinc-950 mb-6" data-testid="forgot-back-button">
+      <button onClick={onBack} className="flex items-center gap-1 text-xs text-slate-500 hover:text-[#08205c] mb-5 font-medium" data-testid="forgot-back-button">
         <ArrowLeft className="w-3 h-3" /> Back to sign in
       </button>
-      <div className="text-xs uppercase tracking-[0.2em] text-zinc-500 mb-3">{portalLabel} recovery</div>
-      <h1 className="font-display text-4xl font-bold text-zinc-950 mb-2 leading-tight">Reset your<br />password.</h1>
-      <p className="text-sm text-zinc-500 mb-8">
-        Enter your {portalLabel} email and we'll send you a secure reset link.
+      <div className="text-xs uppercase tracking-[0.2em] text-[#1d4ed8] font-semibold mb-2">{portalLabel} recovery</div>
+      <h1 className="font-display text-3xl font-extrabold text-[#08205c] mb-2 leading-tight">Reset your password.</h1>
+      <p className="text-sm text-slate-500 mb-6">
+        Enter your {portalLabel} email and we&apos;ll send you a secure reset link.
       </p>
       {sent ? (
-        <div className="p-4 border border-zinc-200 rounded-md bg-zinc-50 space-y-2" data-testid="forgot-sent-block">
-          <div className="text-sm text-zinc-950 font-medium">Check your inbox.</div>
-          <div className="text-xs text-zinc-500">If <span className="font-mono">{email}</span> is registered as a {portalLabel}, you'll receive a reset link shortly.</div>
+        <div className="p-4 border border-blue-200 rounded-xl bg-blue-50/70 space-y-2" data-testid="forgot-sent-block">
+          <div className="text-sm text-[#08205c] font-semibold">Check your inbox.</div>
+          <div className="text-xs text-slate-600">If <span className="font-mono font-semibold">{email}</span> is registered as a {portalLabel}, you&apos;ll receive a reset link shortly.</div>
           {devUrl && (
-            <div className="mt-3 pt-3 border-t border-zinc-200 text-xs">
-              <div className="uppercase tracking-widest text-zinc-500 mb-1">Dev mode</div>
-              <a href={devUrl} target="_blank" rel="noreferrer" className="text-blue-600 underline break-all font-mono" data-testid="forgot-dev-reset-link">{devUrl}</a>
+            <div className="mt-3 pt-3 border-t border-blue-200 text-xs">
+              <div className="uppercase tracking-widest text-slate-500 mb-1">Dev mode</div>
+              <a href={devUrl} target="_blank" rel="noreferrer" className="text-[#1d4ed8] underline break-all font-mono" data-testid="forgot-dev-reset-link">{devUrl}</a>
             </div>
           )}
         </div>
       ) : (
-        <form onSubmit={submit} className="space-y-5" data-testid="forgot-form">
-          <div className="space-y-2">
-            <Label htmlFor="fp-email" className="text-xs uppercase tracking-wider text-zinc-600">Email</Label>
-            <Input id="fp-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" className="h-11 border-zinc-200 focus-visible:ring-zinc-950" data-testid="forgot-email-input" />
+        <form onSubmit={submit} className="space-y-4" data-testid="forgot-form">
+          <div className="space-y-1.5">
+            <Label htmlFor="fp-email" className="text-xs uppercase tracking-wider text-slate-600 font-semibold">Email</Label>
+            <Input id="fp-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" className="h-11 bg-white border-slate-200 focus-visible:ring-[#1d4ed8]" data-testid="forgot-email-input" />
           </div>
-          <Button
-            type="submit"
-            disabled={loading}
-            className={`w-full h-11 text-white font-medium ${
-              isBlueTheme
-                ? 'bg-[#1d4ed8] hover:bg-[#1e40af] shadow-sm shadow-blue-600/20'
-                : 'bg-zinc-950 hover:bg-zinc-800'
-            }`}
-            data-testid="forgot-submit-button"
-          >
+          <Button type="submit" disabled={loading} className="w-full h-11 bg-[#1d4ed8] hover:bg-[#1e40af] text-white font-semibold shadow-sm shadow-blue-600/20" data-testid="forgot-submit-button">
             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Send reset link'}
           </Button>
         </form>

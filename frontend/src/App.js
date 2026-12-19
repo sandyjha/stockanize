@@ -39,10 +39,10 @@ function NonPortalHoldingPage() {
   return (
     <div className="min-h-screen bg-white flex items-center justify-center p-6" data-testid="non-portal-holding-page">
       <div className="text-center space-y-2 max-w-sm">
-        <div className="font-display text-lg font-bold text-zinc-950">Stockanize</div>
-        <p className="text-sm text-zinc-500">
+        <div className="font-display text-lg font-bold text-[#08205c]">Stockanize</div>
+        <p className="text-sm text-slate-500">
           Warehouse &amp; Admin access is available only on{' '}
-          <a href="https://app.stockanize.com/warehouse/login" className="text-zinc-950 underline font-medium">
+          <a href="https://app.stockanize.com/warehouse/login" className="text-[#1d4ed8] underline font-medium">
             app.stockanize.com
           </a>
           .
