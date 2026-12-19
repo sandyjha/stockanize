@@ -23,8 +23,8 @@ const STATUS_TABS = ["All", "Pending", "Approved", "Dispatched", "Rejected", "Ca
 
 const fmt = (n) => Number(n ?? 0).toLocaleString("en-IN");
 const normRef = (v) => String(v || "").replace(/[^a-zA-Z0-9]/g, "").toLowerCase();
-const LABEL = "block text-[11px] font-semibold text-zinc-500 mb-1.5";
-const BORDER = "border-l border-zinc-200";
+const LABEL = "block text-[11px] font-semibold text-slate-500 mb-1.5";
+const BORDER = "border-l border-blue-100";
 
 function formatDate(val) {
   if (!val) return "—";
@@ -92,19 +92,19 @@ const STATUS_STYLES = {
 function StatusBadge({ status }) {
   const s = (status || "PENDING").toUpperCase();
   return (
-    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border ${STATUS_STYLES[s] || "bg-zinc-100 text-zinc-700 border-zinc-200"}`}>
+    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border ${STATUS_STYLES[s] || "bg-blue-50 text-slate-700 border-blue-100"}`}>
       <span className="h-1.5 w-1.5 rounded-full bg-current" />
       {s}
     </span>
   );
 }
 
-function Stat({ label, value, sub, tone = "text-zinc-950" }) {
+function Stat({ label, value, sub, tone = "text-[#08205c]" }) {
   return (
     <div className="px-4 py-3">
-      <div className="text-[11px] text-zinc-500">{label}</div>
+      <div className="text-[11px] text-slate-500">{label}</div>
       <div className={`text-xl font-bold font-mono tabular-nums ${tone}`}>{value}</div>
-      {sub && <div className="text-[11px] text-zinc-500 mt-0.5">{sub}</div>}
+      {sub && <div className="text-[11px] text-slate-500 mt-0.5">{sub}</div>}
     </div>
   );
 }
@@ -113,10 +113,10 @@ function Pagination({ page, pageCount, total, pageSize, shown, onPage, onPageSiz
   const from = shown === 0 ? 0 : (page - 1) * pageSize + 1;
   const to = (page - 1) * pageSize + shown;
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-zinc-200 bg-zinc-50/70 text-xs text-zinc-600">
+    <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-blue-100 bg-blue-50/50 text-xs text-slate-600">
       <div className="flex flex-wrap items-center gap-4">
         <span>
-          Showing <strong className="text-zinc-900">{from}–{to}</strong> of <strong className="text-zinc-900">{fmt(total)}</strong>
+          Showing <strong className="text-[#08205c]">{from}–{to}</strong> of <strong className="text-[#08205c]">{fmt(total)}</strong>
         </span>
         <div className="flex items-center gap-2">
           <span>Rows per page</span>
@@ -136,7 +136,7 @@ function Pagination({ page, pageCount, total, pageSize, shown, onPage, onPageSiz
         </Button>
         {pageList(page, pageCount).map((p, i) =>
           p === "…" ? (
-            <span key={`gap-${i}`} className="px-1.5 text-zinc-400">…</span>
+            <span key={`gap-${i}`} className="px-1.5 text-slate-400">…</span>
           ) : (
             <button
               key={p}
@@ -144,7 +144,7 @@ function Pagination({ page, pageCount, total, pageSize, shown, onPage, onPageSiz
               onClick={() => onPage(p)}
               aria-current={p === page ? "page" : undefined}
               className={`h-8 min-w-8 px-2 rounded-md border text-xs font-semibold ${
-                p === page ? "bg-zinc-950 text-white border-zinc-950" : "bg-white border-zinc-200 text-zinc-700 hover:bg-zinc-100"
+                p === page ? "bg-[#1d4ed8] text-white border-[#1d4ed8]" : "bg-white border-blue-100 text-slate-700 hover:bg-blue-50"
               }`}
             >
               {p}
@@ -169,19 +169,19 @@ function ModalShell({ open, onOpenChange, icon: Icon, tone = "blue", title, subt
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className={`${size} bg-white p-0 gap-0 overflow-hidden`}>
-        <DialogHeader className="px-6 pt-6 pb-4 border-b border-zinc-200 text-left space-y-0">
+        <DialogHeader className="px-6 pt-6 pb-4 border-b border-blue-100 text-left space-y-0">
           <div className="flex items-start gap-3 pr-6">
             <div className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${ICON_TONES[tone]}`}>
               <Icon className="w-5 h-5" />
             </div>
             <div className="min-w-0 flex-1">
-              <DialogTitle className="text-base font-bold text-zinc-950">{title}</DialogTitle>
-              {subtitle && <DialogDescription className="text-xs text-zinc-500 mt-0.5">{subtitle}</DialogDescription>}
+              <DialogTitle className="text-base font-bold text-[#08205c]">{title}</DialogTitle>
+              {subtitle && <DialogDescription className="text-xs text-slate-500 mt-0.5">{subtitle}</DialogDescription>}
             </div>
           </div>
         </DialogHeader>
-        <div className="px-6 py-5 space-y-4 max-h-[68vh] overflow-y-auto bg-zinc-50/50">{children}</div>
-        {footer && <DialogFooter className="px-6 py-3 border-t border-zinc-200 bg-white gap-2 sm:justify-end">{footer}</DialogFooter>}
+        <div className="px-6 py-5 space-y-4 max-h-[68vh] overflow-y-auto bg-blue-50/40">{children}</div>
+        {footer && <DialogFooter className="px-6 py-3 border-t border-blue-100 bg-white gap-2 sm:justify-end">{footer}</DialogFooter>}
       </DialogContent>
     </Dialog>
   );
@@ -189,11 +189,11 @@ function ModalShell({ open, onOpenChange, icon: Icon, tone = "blue", title, subt
 
 function Card({ title, subtitle, children, className = "" }) {
   return (
-    <section className={`bg-white border border-zinc-200 rounded-xl shadow-sm overflow-hidden ${className}`}>
+    <section className={`bg-white border border-blue-100 rounded-xl shadow-sm overflow-hidden ${className}`}>
       {title && (
-        <div className="px-5 py-3 border-b border-zinc-200 bg-zinc-50">
-          <h2 className="text-sm font-semibold text-zinc-900">{title}</h2>
-          {subtitle && <p className="text-xs text-zinc-500 mt-0.5">{subtitle}</p>}
+        <div className="px-5 py-3 border-b border-blue-100 bg-blue-50/60">
+          <h2 className="text-sm font-semibold text-[#08205c]">{title}</h2>
+          {subtitle && <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>}
         </div>
       )}
       {children}
@@ -203,9 +203,9 @@ function Card({ title, subtitle, children, className = "" }) {
 
 function InfoRow({ label, children }) {
   return (
-    <div className="flex items-center justify-between gap-4 px-5 py-2.5 text-xs border-b border-zinc-100 last:border-b-0">
-      <span className="text-zinc-500">{label}</span>
-      <span className="font-medium text-zinc-900 text-right">{children}</span>
+    <div className="flex items-center justify-between gap-4 px-5 py-2.5 text-xs border-b border-blue-50 last:border-b-0">
+      <span className="text-slate-500">{label}</span>
+      <span className="font-medium text-[#08205c] text-right">{children}</span>
     </div>
   );
 }
@@ -436,7 +436,7 @@ export function DispatchList() {
 
   const qtyTotalRow = (label, qty, cls) => (
     <tr className={cls}>
-      <td colSpan={7} className="px-4 py-2.5 text-zinc-900">{label}</td>
+      <td colSpan={7} className="px-4 py-2.5 text-[#08205c]">{label}</td>
       <td className={`px-4 py-2.5 text-right font-mono whitespace-nowrap ${BORDER}`}>{fmt(qty)} {totalUnit}</td>
       <td colSpan={7} className={BORDER} />
     </tr>
@@ -446,8 +446,8 @@ export function DispatchList() {
     <div className="space-y-4 pb-12">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-extrabold text-zinc-950 tracking-tight">Dispatch requests</h1>
-          <p className="text-sm text-zinc-500 mt-1">
+          <h1 className="text-2xl font-extrabold text-[#08205c] tracking-tight">Dispatch requests</h1>
+          <p className="text-sm text-slate-500 mt-1">
             Approve, reject, or dispatch customer requests. Same-day dispatches for one customer are grouped into a single invoice.
           </p>
         </div>
@@ -491,7 +491,7 @@ export function DispatchList() {
       {/* Filters */}
       <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_220px_auto] gap-3 items-end">
         <div className="relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400 pointer-events-none" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
           <Input
             type="text"
             placeholder="Search dispatch ID, dispatch inv #, invoice #, customer…"
@@ -500,7 +500,7 @@ export function DispatchList() {
             className="h-10 pl-9 pr-8 text-xs bg-white"
           />
           {searchTerm && (
-            <button type="button" onClick={() => setSearchTerm("")} className="absolute inset-y-0 right-0 pr-2.5 flex items-center text-zinc-400 hover:text-zinc-600" aria-label="Clear search">
+            <button type="button" onClick={() => setSearchTerm("")} className="absolute inset-y-0 right-0 pr-2.5 flex items-center text-slate-400 hover:text-slate-700" aria-label="Clear search">
               <X className="w-3.5 h-3.5" />
             </button>
           )}
@@ -525,7 +525,7 @@ export function DispatchList() {
             <label className={LABEL}>Date to</label>
             <Input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="h-10 w-36 text-xs bg-white" />
           </div>
-          <Button type="button" onClick={handleApplyDate} className="h-10 px-4 text-xs font-semibold bg-zinc-950 text-white hover:bg-zinc-800">Apply</Button>
+          <Button type="button" onClick={handleApplyDate} className="h-10 px-4 text-xs font-semibold bg-[#1d4ed8] text-white hover:bg-[#1e40af]">Apply</Button>
           {(dateFrom || dateTo || appliedDateRange.from || appliedDateRange.to) && (
             <Button type="button" variant="outline" onClick={handleClearDate} className="h-10 w-10 p-0" title="Clear dates" aria-label="Clear dates">
               <X className="w-4 h-4" />
@@ -535,7 +535,7 @@ export function DispatchList() {
       </div>
 
       {/* Status tabs */}
-      <div className="flex flex-wrap items-center gap-1 bg-zinc-100/80 p-1 rounded-xl border border-zinc-200 w-fit max-w-full overflow-x-auto">
+      <div className="flex flex-wrap items-center gap-1 bg-blue-50/80 p-1 rounded-xl border border-blue-100 w-fit max-w-full overflow-x-auto">
         {STATUS_TABS.map((tab) => {
           const tabKey = tab.toUpperCase();
           const count = tabKey === "ALL" ? baseFilteredItems.length : countStatus(baseFilteredItems, tabKey);
@@ -545,7 +545,7 @@ export function DispatchList() {
               type="button"
               onClick={() => setActiveTab(tab)}
               className={`px-4 py-1.5 rounded-lg text-xs font-medium transition-all whitespace-nowrap ${
-                activeTab === tab ? "bg-zinc-950 text-white shadow-sm" : "text-zinc-600 hover:text-zinc-950 hover:bg-zinc-200/60"
+                activeTab === tab ? "bg-[#1d4ed8] text-white shadow-sm" : "text-slate-600 hover:text-[#1d4ed8] hover:bg-blue-100/60"
               }`}
             >
               {tab} ({count})
@@ -556,7 +556,7 @@ export function DispatchList() {
 
       {/* Summary */}
       {!isLoading && filteredItems.length > 0 && (
-        <div className="bg-white border border-zinc-200 rounded-xl shadow-sm grid grid-cols-2 lg:grid-cols-5 divide-x divide-zinc-100">
+        <div className="bg-white border border-blue-100 rounded-xl shadow-sm grid grid-cols-2 lg:grid-cols-5 divide-x divide-blue-50">
           <Stat label="Requests in view" value={fmt(filteredItems.length)} />
           <Stat label="Awaiting approval" value={fmt(countStatus(filteredItems, "PENDING"))} tone="text-amber-700" />
           <Stat label="Approved, to dispatch" value={fmt(countStatus(filteredItems, "APPROVED"))} tone="text-sky-700" />
@@ -616,20 +616,20 @@ export function DispatchList() {
       )}
 
       {/* Table */}
-      <div className="rounded-xl border border-zinc-200 bg-white overflow-hidden shadow-sm">
+      <div className="rounded-xl border border-blue-100 bg-white overflow-hidden shadow-sm">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="bg-zinc-50 border-b border-zinc-200">
-              <tr className="border-b border-zinc-200">
+            <thead className="bg-blue-50/60 border-b border-blue-100">
+              <tr className="border-b border-blue-100">
                 <th className="w-10" />
-                <th colSpan={3} className="px-3 py-2 text-center text-xs font-bold text-zinc-800">Dispatch</th>
-                <th colSpan={3} className={`px-3 py-2 text-center text-xs font-bold text-zinc-800 ${BORDER}`}>Customer and products</th>
+                <th colSpan={3} className="px-3 py-2 text-center text-xs font-bold text-slate-800">Dispatch</th>
+                <th colSpan={3} className={`px-3 py-2 text-center text-xs font-bold text-slate-800 ${BORDER}`}>Customer and products</th>
                 <th className={`px-3 py-2 text-center text-xs font-bold text-amber-700 ${BORDER}`}>Quantity</th>
-                <th colSpan={4} className={`px-3 py-2 text-center text-xs font-bold text-zinc-800 ${BORDER}`}>Timeline</th>
-                <th colSpan={2} className={`px-3 py-2 text-center text-xs font-bold text-zinc-800 ${BORDER}`}>Status &amp; reason</th>
+                <th colSpan={4} className={`px-3 py-2 text-center text-xs font-bold text-slate-800 ${BORDER}`}>Timeline</th>
+                <th colSpan={2} className={`px-3 py-2 text-center text-xs font-bold text-slate-800 ${BORDER}`}>Status &amp; reason</th>
                 <th className={`w-16 ${BORDER}`} />
               </tr>
-              <tr className="text-[11px] font-semibold text-zinc-500 whitespace-nowrap">
+              <tr className="text-[11px] font-semibold text-slate-500 whitespace-nowrap">
                 <th className="px-4 py-2.5">
                   <input
                     type="checkbox"
@@ -638,7 +638,7 @@ export function DispatchList() {
                     onChange={togglePage}
                     aria-label="Select all pending requests on this page"
                     title={pendingPagedItems.length === 0 ? "No pending requests on this page" : "Select all pending requests on this page"}
-                    className="rounded border-zinc-300 text-zinc-950 focus:ring-zinc-950 disabled:opacity-40"
+                    className="rounded border-blue-200 text-[#1d4ed8] focus:ring-[#1d4ed8] disabled:opacity-40"
                   />
                 </th>
                 <th className="px-3 py-2.5">Dispatch ID</th>
@@ -657,11 +657,11 @@ export function DispatchList() {
                 <th className={`px-3 py-2.5 text-right ${BORDER}`}>View</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-100">
+            <tbody className="divide-y divide-blue-50">
               {isLoading ? (
-                <tr><td colSpan={15} className="px-4 py-12 text-center text-zinc-400">Loading dispatch requests...</td></tr>
+                <tr><td colSpan={15} className="px-4 py-12 text-center text-slate-400">Loading dispatch requests...</td></tr>
               ) : filteredItems.length === 0 ? (
-                <tr><td colSpan={15} className="px-4 py-12 text-center text-zinc-400">No dispatch requests found.</td></tr>
+                <tr><td colSpan={15} className="px-4 py-12 text-center text-slate-400">No dispatch requests found.</td></tr>
               ) : (
                 pagedItems.map((d) => {
                   const cust = customers.find((c) => c.id === d.customerId);
@@ -676,7 +676,7 @@ export function DispatchList() {
                   const reasonInfo = dispatchReasonInfo(d);
 
                   return (
-                    <tr key={d.id} className="hover:bg-zinc-50/80 transition-colors">
+                    <tr key={d.id} className="hover:bg-blue-50/40 transition-colors">
                       <td className="px-4 py-3 align-top">
                         <input
                           type="checkbox"
@@ -684,25 +684,25 @@ export function DispatchList() {
                           checked={!!selected[d.id]}
                           onChange={(e) => setSelected({ ...selected, [d.id]: e.target.checked })}
                           title={isPending ? "Select for bulk action" : "Only pending requests can be bulk approved or rejected"}
-                          className="rounded border-zinc-300 text-zinc-950 focus:ring-zinc-950 disabled:opacity-30 disabled:cursor-not-allowed"
+                          className="rounded border-blue-200 text-[#1d4ed8] focus:ring-[#1d4ed8] disabled:opacity-30 disabled:cursor-not-allowed"
                           data-testid={`dispatch-select-${d.id}`}
                         />
                       </td>
-                      <td className="px-3 py-3 font-mono font-bold text-zinc-900 whitespace-nowrap align-top">{dispatchRef(d)}</td>
+                      <td className="px-3 py-3 font-mono font-bold text-[#08205c] whitespace-nowrap align-top">{dispatchRef(d)}</td>
                       <td className="px-3 py-3 whitespace-nowrap align-top">
                         {dispatchInvNo ? (
                           <span className="inline-flex px-2 py-0.5 rounded text-[11px] font-mono font-semibold bg-indigo-50 text-indigo-800 border border-indigo-200">{dispatchInvNo}</span>
-                        ) : <span className="text-zinc-400">—</span>}
+                        ) : <span className="text-slate-400">—</span>}
                       </td>
                       <td className="px-3 py-3 whitespace-nowrap align-top">
                         {billingInv ? (
                           <span className="inline-flex px-2 py-0.5 rounded text-[11px] font-mono font-semibold bg-emerald-50 text-emerald-800 border border-emerald-300">{billingInv}</span>
-                        ) : <span className="text-zinc-400">—</span>}
+                        ) : <span className="text-slate-400">—</span>}
                       </td>
-                      <td className={`px-3 py-3 font-medium text-zinc-900 whitespace-nowrap align-top ${BORDER}`}>{custName}</td>
+                      <td className={`px-3 py-3 font-medium text-[#08205c] whitespace-nowrap align-top ${BORDER}`}>{custName}</td>
                       <td className="px-3 py-3 whitespace-nowrap align-top">
                         {items.length === 0 ? (
-                          <span className="text-zinc-400">—</span>
+                          <span className="text-slate-400">—</span>
                         ) : (
                           <div className="space-y-1.5">
                             {items.map((i, idx) => {
@@ -710,11 +710,11 @@ export function DispatchList() {
                               return (
                                 <div key={idx} className="min-h-[22px] flex items-center">
                                   {ref ? (
-                                    <span className="inline-flex px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-zinc-100 text-zinc-800 border border-zinc-200">
+                                    <span className="inline-flex px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-blue-50 text-slate-800 border border-blue-100">
                                       {ref}
                                     </span>
                                   ) : (
-                                    <span className="text-zinc-400">—</span>
+                                    <span className="text-slate-400">—</span>
                                   )}
                                 </div>
                               );
@@ -727,9 +727,9 @@ export function DispatchList() {
                           <div className="space-y-1.5">
                             {items.map((i, idx) => (
                               <div key={idx} className="min-h-[22px] flex items-center">
-                                <span className="font-medium text-zinc-900">
+                                <span className="font-medium text-[#08205c]">
                                   {i.productName || i.product_name || "Item"}{" "}
-                                  <span className="text-zinc-500 font-mono">({fmt(itemQty(i))} {itemUnit(i)})</span>
+                                  <span className="text-slate-500 font-mono">({fmt(itemQty(i))} {itemUnit(i)})</span>
                                 </span>
                               </div>
                             ))}
@@ -737,25 +737,25 @@ export function DispatchList() {
                         )}
                       </td>
                       <td className={`px-3 py-3 text-right font-mono font-semibold text-amber-700 whitespace-nowrap align-top ${BORDER}`}>
-                        {fmt(dispatchQty(d))} <span className="text-zinc-400 font-normal text-[11px]">{unit}</span>
+                        {fmt(dispatchQty(d))} <span className="text-slate-400 font-normal text-[11px]">{unit}</span>
                       </td>
-                      <td className={`px-3 py-3 font-mono text-zinc-600 whitespace-nowrap align-top ${BORDER}`}>{formatDate(stockInDate)}</td>
-                      <td className="px-3 py-3 font-mono text-zinc-600 whitespace-nowrap align-top">{formatDate(d.requestedAt || d.createdAt)}</td>
-                      <td className="px-3 py-3 font-mono text-zinc-600 whitespace-nowrap align-top">{formatDate(d.requestedDispatchDate || d.expectedDispatchDate)}</td>
-                      <td className="px-3 py-3 font-mono font-semibold text-zinc-800 whitespace-nowrap align-top">{formatDate(d.dispatchDate || d.dispatchedAt || d.completedAt)}</td>
+                      <td className={`px-3 py-3 font-mono text-slate-600 whitespace-nowrap align-top ${BORDER}`}>{formatDate(stockInDate)}</td>
+                      <td className="px-3 py-3 font-mono text-slate-600 whitespace-nowrap align-top">{formatDate(d.requestedAt || d.createdAt)}</td>
+                      <td className="px-3 py-3 font-mono text-slate-600 whitespace-nowrap align-top">{formatDate(d.requestedDispatchDate || d.expectedDispatchDate)}</td>
+                      <td className="px-3 py-3 font-mono font-semibold text-slate-800 whitespace-nowrap align-top">{formatDate(d.dispatchDate || d.dispatchedAt || d.completedAt)}</td>
                       <td className={`px-3 py-3 whitespace-nowrap align-top ${BORDER}`}><StatusBadge status={d.status} /></td>
                       <td className="px-3 py-3 align-top min-w-[180px] max-w-[260px]" data-testid={`dispatch-reason-${d.id}`}>
                         {reasonInfo ? (
                           <div className="text-xs leading-snug">
                             <span className="block text-[10px] font-semibold text-rose-700">{reasonInfo.label}</span>
-                            <span className="text-zinc-700 whitespace-normal break-words">{reasonInfo.reason}</span>
+                            <span className="text-slate-700 whitespace-normal break-words">{reasonInfo.reason}</span>
                           </div>
                         ) : (
-                          <span className="text-zinc-400">—</span>
+                          <span className="text-slate-400">—</span>
                         )}
                       </td>
                       <td className={`px-3 py-3 text-right align-top ${BORDER}`}>
-                        <Link to={"/warehouse/dispatch/" + d.id} className="inline-flex items-center justify-center rounded-lg bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-zinc-800">
+                        <Link to={"/warehouse/dispatch/" + d.id} className="inline-flex items-center justify-center rounded-lg bg-[#1d4ed8] px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-[#1e40af]">
                           View
                         </Link>
                       </td>
@@ -765,9 +765,9 @@ export function DispatchList() {
               )}
             </tbody>
             {filteredItems.length > 0 && (
-              <tfoot className="border-t-2 border-zinc-300 text-xs font-bold">
-                {paged && qtyTotalRow(`Page total (${pagedItems.length})`, pageQty, "bg-zinc-50 border-b border-zinc-200")}
-                {qtyTotalRow(paged ? `Grand total (${filteredItems.length})` : `Total (${filteredItems.length})`, allQty, "bg-zinc-100")}
+              <tfoot className="border-t-2 border-blue-200 text-xs font-bold">
+                {paged && qtyTotalRow(`Page total (${pagedItems.length})`, pageQty, "bg-blue-50/60 border-b border-blue-100")}
+                {qtyTotalRow(paged ? `Grand total (${filteredItems.length})` : `Total (${filteredItems.length})`, allQty, "bg-blue-50")}
               </tfoot>
             )}
           </table>
@@ -804,7 +804,7 @@ export function DispatchList() {
             className="space-y-4"
           >
             <div>
-              <label className="text-xs font-medium text-zinc-700 block mb-1.5">Rejection reason</label>
+              <label className="text-xs font-medium text-slate-700 block mb-1.5">Rejection reason</label>
               <Input
                 value={bulkRejectReason}
                 onChange={(e) => setBulkRejectReason(e.target.value)}
@@ -847,10 +847,10 @@ export function DispatchList() {
                 : `${bulkResultModal.failed.length} request(s) failed with the issues below:`}
             </DialogDescription>
           </DialogHeader>
-          <div className="max-h-64 overflow-y-auto divide-y divide-zinc-100 border border-rose-200 rounded-md bg-rose-50/40">
+          <div className="max-h-64 overflow-y-auto divide-y divide-blue-50 border border-rose-200 rounded-md bg-rose-50/40">
             {bulkResultModal.failed.map((f) => (
               <div key={f.id} className="px-3.5 py-2.5 text-xs">
-                <div className="font-mono font-semibold text-zinc-950">{f.businessId || f.id}</div>
+                <div className="font-mono font-semibold text-[#08205c]">{f.businessId || f.id}</div>
                 <div className="text-rose-700 mt-0.5">{f.reason}</div>
               </div>
             ))}
@@ -859,7 +859,7 @@ export function DispatchList() {
             <Button
               type="button"
               onClick={() => setBulkResultModal((prev) => ({ ...prev, open: false }))}
-              className="bg-zinc-950 hover:bg-zinc-800 text-white"
+              className="bg-[#1d4ed8] hover:bg-[#1e40af] text-white"
             >
               Close
             </Button>
@@ -933,8 +933,8 @@ export function DispatchDetail() {
   const unitSet = new Set(items.map(itemUnit));
   const totalUnit = unitSet.size === 1 ? Array.from(unitSet)[0] : "";
 
-  if (isLoading) return <div className="p-8 text-zinc-500 text-xs font-medium">Loading dispatch details...</div>;
-  if (!d) return <div className="p-8 text-center text-zinc-500 text-xs">Dispatch request not found.</div>;
+  if (isLoading) return <div className="p-8 text-slate-500 text-xs font-medium">Loading dispatch details...</div>;
+  if (!d) return <div className="p-8 text-center text-slate-500 text-xs">Dispatch request not found.</div>;
 
   const timeline = [
     { label: "Stock in", date: stockInDate },
@@ -953,11 +953,11 @@ export function DispatchDetail() {
             <BackButton fallback="/warehouse/dispatch" label="Back to dispatches" testId="dispatch-detail-back-btn" />
           </div>
           <div className="flex items-center gap-2.5 mt-1">
-            <h1 className="text-2xl font-bold text-zinc-900 tracking-tight">{dispatchId}</h1>
+            <h1 className="text-2xl font-bold text-[#08205c] tracking-tight">{dispatchId}</h1>
             <StatusBadge status={d.status} />
           </div>
-          <p className="text-xs text-zinc-500 mt-0.5">
-            Customer: <span className="font-semibold text-zinc-800">{customerName}</span>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Customer: <span className="font-semibold text-slate-800">{customerName}</span>
           </p>
         </div>
 
@@ -976,7 +976,7 @@ export function DispatchDetail() {
               >
                 Reject
               </Button>
-              <Button type="button" onClick={() => approveMutation.mutate()} disabled={approveMutation.isPending} className="h-9 px-4 text-xs font-semibold bg-zinc-900 text-white hover:bg-zinc-800 gap-1.5">
+              <Button type="button" onClick={() => approveMutation.mutate()} disabled={approveMutation.isPending} className="h-9 px-4 text-xs font-semibold bg-[#1d4ed8] text-white hover:bg-[#1e40af] gap-1.5">
                 {approveMutation.isPending && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 Approve request
               </Button>
@@ -991,7 +991,7 @@ export function DispatchDetail() {
         </div>
       </div>
 
-      <div className="bg-white border border-zinc-200 rounded-xl shadow-sm grid grid-cols-2 lg:grid-cols-4 divide-x divide-zinc-100">
+      <div className="bg-white border border-blue-100 rounded-xl shadow-sm grid grid-cols-2 lg:grid-cols-4 divide-x divide-blue-50">
         <Stat label="Items requested" value={fmt(items.length)} />
         <Stat label="Total quantity" value={fmt(totalQty)} sub={totalUnit || "mixed units"} />
         <Stat
@@ -1025,21 +1025,21 @@ export function DispatchDetail() {
           <Card title="Customer and dispatch info">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4 p-5 text-xs">
               <div>
-                <span className="text-zinc-500 block mb-0.5">Customer name</span>
-                <span className="font-semibold text-zinc-900">{customerName}</span>
+                <span className="text-slate-500 block mb-0.5">Customer name</span>
+                <span className="font-semibold text-[#08205c]">{customerName}</span>
               </div>
               <div>
-                <span className="text-zinc-500 block mb-0.5">Contact</span>
-                <span className="font-medium text-zinc-700">{customerPhone} · {customerEmail}</span>
+                <span className="text-slate-500 block mb-0.5">Contact</span>
+                <span className="font-medium text-slate-700">{customerPhone} · {customerEmail}</span>
               </div>
               <div className="sm:col-span-2">
-                <span className="text-zinc-500 block mb-0.5">Dispatch location</span>
-                <span className="font-medium text-zinc-700">{dispatchLocation}</span>
+                <span className="text-slate-500 block mb-0.5">Dispatch location</span>
+                <span className="font-medium text-slate-700">{dispatchLocation}</span>
               </div>
               {d?.notes && (
-                <div className="sm:col-span-2 pt-3 border-t border-zinc-100">
-                  <span className="text-zinc-500 block mb-0.5">Notes and instructions</span>
-                  <p className="font-medium text-zinc-700 italic">{d.notes}</p>
+                <div className="sm:col-span-2 pt-3 border-t border-blue-50">
+                  <span className="text-slate-500 block mb-0.5">Notes and instructions</span>
+                  <p className="font-medium text-slate-700 italic">{d.notes}</p>
                 </div>
               )}
             </div>
@@ -1049,7 +1049,7 @@ export function DispatchDetail() {
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
-                  <tr className="text-[11px] font-semibold text-zinc-500 border-b border-zinc-100 bg-white">
+                  <tr className="text-[11px] font-semibold text-slate-500 border-b border-blue-50 bg-white">
                     <th className="px-5 py-2.5 w-10">#</th>
                     <th className="px-3 py-2.5">Stock ID</th>
                     <th className="px-3 py-2.5">Product</th>
@@ -1059,25 +1059,25 @@ export function DispatchDetail() {
                     <th className="px-5 py-2.5 text-right">Requested qty</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-zinc-100">
+                <tbody className="divide-y divide-blue-50">
                   {items.length === 0 ? (
-                    <tr><td colSpan={7} className="py-8 text-center text-zinc-400">No items found in this dispatch request.</td></tr>
+                    <tr><td colSpan={7} className="py-8 text-center text-slate-400">No items found in this dispatch request.</td></tr>
                   ) : (
                     items.map((it, idx) => {
                       const unit = itemUnit(it);
                       const stockRef = it.inventory?.businessId || it.stockBusinessId || "—";
                       return (
-                        <tr key={idx} className="hover:bg-zinc-50/60">
-                          <td className="px-5 py-3 text-zinc-400 font-mono text-[11px]">{idx + 1}</td>
-                          <td className="px-3 py-3 font-mono font-semibold text-zinc-800 whitespace-nowrap">{stockRef}</td>
-                          <td className="px-3 py-3 font-semibold text-zinc-900">{it.productName || it.product?.name || it.name || "—"}</td>
-                          <td className="px-3 py-3 font-mono text-zinc-600">{it.batchNumber || it.batch?.batchNumber || it.batchNo || "—"}</td>
-                          <td className="px-3 py-3 font-mono text-zinc-600">{formatDate(it.inDate || it.inventory?.inDate)}</td>
+                        <tr key={idx} className="hover:bg-blue-50/40">
+                          <td className="px-5 py-3 text-slate-400 font-mono text-[11px]">{idx + 1}</td>
+                          <td className="px-3 py-3 font-mono font-semibold text-slate-800 whitespace-nowrap">{stockRef}</td>
+                          <td className="px-3 py-3 font-semibold text-[#08205c]">{it.productName || it.product?.name || it.name || "—"}</td>
+                          <td className="px-3 py-3 font-mono text-slate-600">{it.batchNumber || it.batch?.batchNumber || it.batchNo || "—"}</td>
+                          <td className="px-3 py-3 font-mono text-slate-600">{formatDate(it.inDate || it.inventory?.inDate)}</td>
                           <td className="px-3 py-3">
-                            <span className="inline-flex px-2 py-0.5 rounded text-[11px] font-mono font-semibold bg-zinc-100 text-zinc-700 border border-zinc-200">{unit}</span>
+                            <span className="inline-flex px-2 py-0.5 rounded text-[11px] font-mono font-semibold bg-blue-50 text-slate-700 border border-blue-100">{unit}</span>
                           </td>
-                          <td className="px-5 py-3 font-semibold text-zinc-900 text-right font-mono">
-                            {fmt(itemQty(it))} <span className="text-zinc-400 font-normal text-[11px]">{unit}</span>
+                          <td className="px-5 py-3 font-semibold text-[#08205c] text-right font-mono">
+                            {fmt(itemQty(it))} <span className="text-slate-400 font-normal text-[11px]">{unit}</span>
                           </td>
                         </tr>
                       );
@@ -1086,8 +1086,8 @@ export function DispatchDetail() {
                 </tbody>
                 {items.length > 0 && (
                   <tfoot>
-                    <tr className="bg-zinc-100 border-t-2 border-zinc-300 font-bold text-xs">
-                      <td colSpan={6} className="px-5 py-2.5 text-zinc-900">Total ({items.length})</td>
+                    <tr className="bg-blue-50 border-t-2 border-blue-200 font-bold text-xs">
+                      <td colSpan={6} className="px-5 py-2.5 text-[#08205c]">Total ({items.length})</td>
                       <td className="px-5 py-2.5 text-right font-mono">{fmt(totalQty)} {totalUnit}</td>
                     </tr>
                   </tfoot>
@@ -1106,7 +1106,7 @@ export function DispatchDetail() {
                 invoiceStatus === "PAID" ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-amber-50 text-amber-700 border-amber-200"
               }`}>{invoiceStatus}</span>
             </InfoRow>
-            <InfoRow label="Inventory ref"><span className="font-mono bg-zinc-100 px-2 py-0.5 rounded">{inventoryRef}</span></InfoRow>
+            <InfoRow label="Inventory ref"><span className="font-mono bg-blue-50 px-2 py-0.5 rounded">{inventoryRef}</span></InfoRow>
           </Card>
 
           <Card title="Dispatch timeline">
@@ -1114,12 +1114,12 @@ export function DispatchDetail() {
               {timeline.map((t, i) => (
                 <li key={t.label} className="flex items-start gap-3">
                   <div className="flex flex-col items-center">
-                    <span className={`mt-0.5 w-3 h-3 rounded-full border-2 ${t.date ? "bg-emerald-500 border-emerald-500" : "bg-white border-zinc-300"}`} />
-                    {i < timeline.length - 1 && <span className="w-px flex-1 min-h-[18px] bg-zinc-200 mt-1" />}
+                    <span className={`mt-0.5 w-3 h-3 rounded-full border-2 ${t.date ? "bg-emerald-500 border-emerald-500" : "bg-white border-blue-200"}`} />
+                    {i < timeline.length - 1 && <span className="w-px flex-1 min-h-[18px] bg-blue-100 mt-1" />}
                   </div>
                   <div className="flex-1 flex items-center justify-between gap-3 text-xs -mt-0.5">
-                    <span className={t.date ? "text-zinc-800 font-medium" : "text-zinc-400"}>{t.label}</span>
-                    <span className={`font-mono ${t.date ? "text-zinc-900 font-semibold" : "text-zinc-400"}`}>{formatDate(t.date)}</span>
+                    <span className={t.date ? "text-slate-800 font-medium" : "text-slate-400"}>{t.label}</span>
+                    <span className={`font-mono ${t.date ? "text-[#08205c] font-semibold" : "text-slate-400"}`}>{formatDate(t.date)}</span>
                   </div>
                 </li>
               ))}
@@ -1153,7 +1153,7 @@ export function DispatchDetail() {
             placeholder="e.g. Insufficient stock, damaged items, incorrect batch…"
             value={rejectReason}
             onChange={(e) => setRejectReason(e.target.value)}
-            className="w-full text-sm rounded-lg border border-zinc-200 bg-white p-3 focus:border-rose-500 focus:ring-1 focus:ring-rose-500 outline-none transition resize-none"
+            className="w-full text-sm rounded-lg border border-blue-100 bg-white p-3 focus:border-rose-500 focus:ring-1 focus:ring-rose-500 outline-none transition resize-none"
             autoFocus
           />
         </div>
@@ -1266,37 +1266,37 @@ function CompleteDispatchDialog(props) {
         <div className="rounded-lg bg-rose-50 p-3 text-xs text-rose-700 border border-rose-200 font-medium">{error}</div>
       )}
 
-      <div className="rounded-xl border border-zinc-200 bg-white p-4">
+      <div className="rounded-xl border border-blue-100 bg-white p-4">
         <label className={LABEL}>GST percentage</label>
         <div className="relative w-32">
           <Input type="number" min="0" max="100" value={gstPercentage} onChange={(e) => setGstPercentage(e.target.value)} className="h-10 pr-8 text-sm font-mono bg-white" />
-          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-zinc-400">%</span>
+          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">%</span>
         </div>
       </div>
 
-      <div className="rounded-xl border border-zinc-200 bg-white overflow-hidden">
-        <div className="flex items-center justify-between px-4 py-3 border-b border-zinc-100 bg-zinc-50">
+      <div className="rounded-xl border border-blue-100 bg-white overflow-hidden">
+        <div className="flex items-center justify-between px-4 py-3 border-b border-blue-50 bg-blue-50/60">
           <div>
-            <div className="text-sm font-semibold text-zinc-900">Additional charges</div>
-            <div className="text-xs text-zinc-500">Tick a saved charge or add your own.</div>
+            <div className="text-sm font-semibold text-[#08205c]">Additional charges</div>
+            <div className="text-xs text-slate-500">Tick a saved charge or add your own.</div>
           </div>
           <Button type="button" variant="outline" onClick={addCustomCharge} className="h-8 px-3 text-xs gap-1">
             <Plus className="w-3.5 h-3.5" /> Add custom
           </Button>
         </div>
 
-        <div className="divide-y divide-zinc-100">
+        <div className="divide-y divide-blue-50">
           {chargePresets.map((preset) => {
             const active = selectedPresets.find((c) => c.chargeMasterId === preset.id);
             return (
               <div key={preset.id} className="flex items-center justify-between gap-3 px-4 py-2.5 text-xs">
-                <label className="flex items-center gap-2.5 cursor-pointer font-medium text-zinc-800">
-                  <input type="checkbox" checked={!!active} onChange={() => togglePreset(preset)} className="h-4 w-4 rounded border-zinc-300 text-zinc-900 focus:ring-zinc-900" />
+                <label className="flex items-center gap-2.5 cursor-pointer font-medium text-slate-800">
+                  <input type="checkbox" checked={!!active} onChange={() => togglePreset(preset)} className="h-4 w-4 rounded border-blue-200 text-[#08205c] focus:ring-[#1d4ed8]" />
                   <span>{preset.name}</span>
                 </label>
                 {active && (
                   <div className="relative w-28">
-                    <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400 text-xs">₹</span>
+                    <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs">₹</span>
                     <Input type="number" value={active.amount ?? preset.defaultAmount ?? 0} onChange={(e) => handlePresetAmountChange(preset.id, e.target.value)} className="h-8 pl-6 pr-2 text-right text-xs font-mono bg-white" />
                   </div>
                 )}
@@ -1308,23 +1308,23 @@ function CompleteDispatchDialog(props) {
             <div key={charge.id} className="flex items-center gap-2 px-4 py-2.5">
               <Input type="text" placeholder="Charge name" value={charge.name} onChange={(e) => updateCustomCharge(charge.id, "name", e.target.value)} className="h-8 flex-1 text-xs bg-white" />
               <div className="relative w-28">
-                <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400 text-xs">₹</span>
+                <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs">₹</span>
                 <Input type="number" placeholder="Amount" value={charge.amount || ""} onChange={(e) => updateCustomCharge(charge.id, "amount", e.target.value)} className="h-8 pl-6 pr-2 text-right text-xs font-mono bg-white" />
               </div>
-              <button type="button" onClick={() => removeCustomCharge(charge.id)} className="rounded-lg p-1.5 text-zinc-400 hover:bg-rose-50 hover:text-rose-600 transition" aria-label="Remove charge">
+              <button type="button" onClick={() => removeCustomCharge(charge.id)} className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 transition" aria-label="Remove charge">
                 <Trash2 className="w-4 h-4" />
               </button>
             </div>
           ))}
 
           {chargePresets.length === 0 && customCharges.length === 0 && (
-            <div className="px-4 py-6 text-center text-xs text-zinc-400">No additional charges. Use "Add custom" if you need one.</div>
+            <div className="px-4 py-6 text-center text-xs text-slate-400">No additional charges. Use "Add custom" if you need one.</div>
           )}
         </div>
 
-        <div className="flex items-center justify-between px-4 py-3 border-t border-zinc-200 bg-zinc-100 text-xs font-bold">
-          <span className="text-zinc-700">Total additional charges</span>
-          <span className="font-mono text-zinc-900">₹{totalAdditional.toLocaleString("en-IN")}</span>
+        <div className="flex items-center justify-between px-4 py-3 border-t border-blue-100 bg-blue-50 text-xs font-bold">
+          <span className="text-slate-700">Total additional charges</span>
+          <span className="font-mono text-[#08205c]">₹{totalAdditional.toLocaleString("en-IN")}</span>
         </div>
       </div>
     </ModalShell>

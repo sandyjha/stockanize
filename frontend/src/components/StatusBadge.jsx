@@ -7,10 +7,10 @@ const CLASSES = {
   CANCELLED: 'bg-red-50 text-red-800 border-red-200',
   COMPLETED: 'bg-emerald-50 text-emerald-800 border-emerald-200',
   PAID: 'bg-emerald-50 text-emerald-800 border-emerald-200',
-  UNPAID: 'bg-zinc-100 text-zinc-800 border-zinc-200',
+  UNPAID: 'bg-blue-50 text-blue-800 border-blue-200',
   ACTIVE: 'bg-emerald-50 text-emerald-800 border-emerald-200',
-  DISABLED: 'bg-zinc-100 text-zinc-600 border-zinc-200',
-  DEFAULT: 'bg-zinc-100 text-zinc-800 border-zinc-200',
+  DISABLED: 'bg-slate-100 text-slate-600 border-slate-200',
+  DEFAULT: 'bg-slate-100 text-slate-700 border-slate-200',
 };
 
 export default function StatusBadge({ status, className = '', testId }) {

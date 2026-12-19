@@ -47,18 +47,18 @@ function Pagination({ page, pageCount, total, pageSize, shown, onPage, onPageSiz
   const from = shown === 0 ? 0 : (page - 1) * pageSize + 1;
   const to = (page - 1) * pageSize + shown;
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-zinc-200 bg-zinc-50/70 text-xs text-zinc-600">
+    <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-blue-100 bg-blue-50/50 text-xs text-slate-600">
       <div className="flex flex-wrap items-center gap-4">
         <span>
           {total != null ? (
             <>
-              Showing <strong className="text-zinc-900">{from}–{to}</strong> of{' '}
-              <strong className="text-zinc-900">{fmt(total)}</strong>
+              Showing <strong className="text-[#08205c]">{from}–{to}</strong> of{' '}
+              <strong className="text-[#08205c]">{fmt(total)}</strong>
             </>
           ) : (
             <>
-              Page <strong className="text-zinc-900">{page}</strong> of{' '}
-              <strong className="text-zinc-900">{pageCount}</strong>
+              Page <strong className="text-[#08205c]">{page}</strong> of{' '}
+              <strong className="text-[#08205c]">{pageCount}</strong>
             </>
           )}
         </span>
@@ -92,7 +92,7 @@ function Pagination({ page, pageCount, total, pageSize, shown, onPage, onPageSiz
         </Button>
         {pageList(page, pageCount).map((p, i) =>
           p === '…' ? (
-            <span key={`gap-${i}`} className="px-1.5 text-zinc-400">
+            <span key={`gap-${i}`} className="px-1.5 text-slate-400">
               …
             </span>
           ) : (
@@ -103,8 +103,8 @@ function Pagination({ page, pageCount, total, pageSize, shown, onPage, onPageSiz
               aria-current={p === page ? 'page' : undefined}
               className={`h-8 min-w-8 px-2 rounded-md border text-xs font-semibold ${
                 p === page
-                  ? 'bg-zinc-950 text-white border-zinc-950'
-                  : 'bg-white border-zinc-200 text-zinc-700 hover:bg-zinc-100'
+                  ? 'bg-[#1d4ed8] text-white border-[#1d4ed8]'
+                  : 'bg-white border-blue-100 text-slate-700 hover:bg-blue-50'
               }`}
             >
               {p}
@@ -222,7 +222,7 @@ export default function CustomersPage() {
             <Button variant="outline" onClick={() => setImportOpen(true)} className="h-10" data-testid="cust-import-btn">
               <Upload className="w-4 h-4 mr-1.5" /> Bulk Import
             </Button>
-            <Button onClick={() => { setEditing(null); setFormOpen(true); }} className="bg-zinc-950 hover:bg-zinc-800 text-white h-10" data-testid="cust-create-button">
+            <Button onClick={() => { setEditing(null); setFormOpen(true); }} className="bg-[#1d4ed8] hover:bg-[#1e40af] text-white h-10" data-testid="cust-create-button">
               <Plus className="w-4 h-4 mr-1.5" /> New customer
             </Button>
           </div>
@@ -236,13 +236,13 @@ export default function CustomersPage() {
         testIdPrefix="cust"
       />
 
-      <div className="bg-white border border-zinc-200 rounded-lg overflow-hidden">
+      <div className="bg-white border border-blue-100 rounded-lg overflow-hidden">
         {q.isLoading ? <TableSkeleton cols={7} /> : items.length === 0 ? (
           <EmptyState icon={Users} title="No customers yet" description="Add a customer to start managing their inventory & billing." />
         ) : (
           <table className="w-full text-sm" data-testid="customers-table">
             <thead>
-              <tr className="bg-zinc-50 text-zinc-500 text-[11px] uppercase tracking-wider">
+              <tr className="bg-blue-50/60 text-slate-500 text-[11px] uppercase tracking-wider">
                 <th className="text-left px-4 py-3">Business</th>
                 <th className="text-left px-4 py-3">Contact</th>
                 <th className="text-left px-4 py-3">Email</th>
@@ -254,28 +254,28 @@ export default function CustomersPage() {
                 <th></th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-100">
+            <tbody className="divide-y divide-blue-50">
               {items.map((c) => {
                 const availStock = Number(c.totalAvailableStock ?? 0);
                 return (
-                  <tr key={c.id} className="hover:bg-zinc-50" data-testid={`cust-row-${c.id}`}>
+                  <tr key={c.id} className="hover:bg-blue-50/50" data-testid={`cust-row-${c.id}`}>
                     <td className="px-4 py-3">
-                      <div className="font-medium text-zinc-950">{c.businessName}</div>
-                      {c.businessCategory && <div className="text-xs text-zinc-500">{c.businessCategory}</div>}
+                      <div className="font-medium text-[#08205c]">{c.businessName}</div>
+                      {c.businessCategory && <div className="text-xs text-slate-500">{c.businessCategory}</div>}
                     </td>
-                    <td className="px-4 py-3 text-zinc-700">{c.contactPerson}</td>
-                    <td className="px-4 py-3 font-mono text-xs text-zinc-700">{c.businessEmail}</td>
+                    <td className="px-4 py-3 text-slate-700">{c.contactPerson}</td>
+                    <td className="px-4 py-3 font-mono text-xs text-slate-700">{c.businessEmail}</td>
                     <td className="px-4 py-3 font-mono text-xs">{c.businessPhone}</td>
                     <td className="px-4 py-3 text-right">
                       <div className="inline-flex items-center justify-end gap-2">
-                        <span className="font-mono font-medium text-zinc-900">
+                        <span className="font-mono font-medium text-[#08205c]">
                           {availStock}
                         </span>
                         <button
                           type="button"
                           onClick={() => setViewStockFor(c)}
                           title="View available stock details"
-                          className="p-1.5 rounded-md text-zinc-500 hover:text-zinc-950 hover:bg-zinc-100 transition-colors"
+                          className="p-1.5 rounded-md text-slate-500 hover:text-[#1d4ed8] hover:bg-blue-50 transition-colors"
                           data-testid={`cust-view-stock-btn-${c.id}`}
                         >
                           <Eye className="w-4 h-4" />
@@ -284,7 +284,7 @@ export default function CustomersPage() {
                     </td>
                     <td className="px-4 py-3 text-right font-mono">{formatCurrency(c.perCartonPerDayRate)}</td>
                     <td className="px-4 py-3"><StatusBadge status={c.status} /></td>
-                    <td className="px-4 py-3 font-mono text-xs text-zinc-500">{formatDate(c.createdAt)}</td>
+                    <td className="px-4 py-3 font-mono text-xs text-slate-500">{formatDate(c.createdAt)}</td>
                     <td className="px-4 py-3 text-right">
                       <div className="flex items-center justify-end gap-1">
                         <button
@@ -296,7 +296,7 @@ export default function CustomersPage() {
                           <Plus className="w-3.5 h-3.5" /> Add stock
                         </button>
                         <DropdownMenu>
-                          <DropdownMenuTrigger asChild><button className="p-1.5 hover:bg-zinc-100 rounded" data-testid={`cust-actions-${c.id}`}><MoreVertical className="w-4 h-4 text-zinc-500" /></button></DropdownMenuTrigger>
+                          <DropdownMenuTrigger asChild><button className="p-1.5 hover:bg-blue-50 rounded" data-testid={`cust-actions-${c.id}`}><MoreVertical className="w-4 h-4 text-slate-500" /></button></DropdownMenuTrigger>
                           <DropdownMenuContent align="end" className="w-52">
                             <DropdownMenuItem onClick={() => setViewStockFor(c)} data-testid={`cust-view-stock-${c.id}`}><Eye className="w-4 h-4 mr-2 text-blue-600" /> View available stock</DropdownMenuItem>
                             <DropdownMenuItem onClick={() => setAddStockFor(c)} data-testid={`cust-add-stock-${c.id}`}><Boxes className="w-4 h-4 mr-2 text-emerald-700" /> Add stock</DropdownMenuItem>
@@ -453,18 +453,18 @@ function CustomerStockDetailDialog({ customer, onClose, onAddStock }) {
 
   return (
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="max-w-4xl max-h-[88vh] flex flex-col p-0 overflow-hidden border-zinc-200 shadow-2xl rounded-2xl" data-testid="cust-stock-detail-dialog">
+      <DialogContent className="max-w-4xl max-h-[88vh] flex flex-col p-0 overflow-hidden border-blue-100 shadow-2xl rounded-2xl" data-testid="cust-stock-detail-dialog">
         {/* Header */}
-        <div className="bg-zinc-950 text-white px-6 py-5 flex items-center justify-between">
+        <div className="bg-gradient-to-r from-[#08205c] to-[#1d4ed8] text-white px-6 py-5 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-xl bg-white/10 flex items-center justify-center border border-white/15">
-              <Package className="w-5 h-5 text-blue-300" />
+            <div className="h-10 w-10 rounded-xl bg-white/15 flex items-center justify-center border border-white/20">
+              <Package className="w-5 h-5 text-white" />
             </div>
             <div>
               <DialogTitle className="text-lg font-semibold text-white">
                 Available Stock — {customer?.businessName}
               </DialogTitle>
-              <DialogDescription className="text-xs text-zinc-400 mt-0.5">
+              <DialogDescription className="text-xs text-blue-100 mt-0.5">
                 Rate: {formatCurrency(customer?.perCartonPerDayRate)} / carton / week • {availableItems.length} active batches • {totalAvailableCartons} total cartons
               </DialogDescription>
             </div>
@@ -481,9 +481,9 @@ function CustomerStockDetailDialog({ customer, onClose, onAddStock }) {
         </div>
 
         {/* Search Bar */}
-        <div className="px-6 py-3 border-b border-zinc-200 bg-zinc-50/70 flex items-center justify-between gap-4">
+        <div className="px-6 py-3 border-b border-blue-100 bg-blue-50/50 flex items-center justify-between gap-4">
           <div className="relative flex-1 max-w-sm">
-            <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <Input
               value={stockSearch}
               onChange={(e) => setStockSearch(e.target.value)}
@@ -491,8 +491,8 @@ function CustomerStockDetailDialog({ customer, onClose, onAddStock }) {
               className="pl-9 h-9 bg-white text-sm"
             />
           </div>
-          <div className="text-xs text-zinc-500 font-mono">
-            Showing <span className="font-semibold text-zinc-900">{filteredItems.length}</span> of {availableItems.length} batches
+          <div className="text-xs text-slate-500 font-mono">
+            Showing <span className="font-semibold text-[#08205c]">{filteredItems.length}</span> of {availableItems.length} batches
           </div>
         </div>
 
@@ -516,8 +516,8 @@ function CustomerStockDetailDialog({ customer, onClose, onAddStock }) {
             </div>
           ) : (
             <table className="w-full text-sm">
-              <thead className="sticky top-0 bg-zinc-50 border-b border-zinc-200 z-10">
-                <tr className="text-zinc-500 text-[11px] uppercase tracking-wider">
+              <thead className="sticky top-0 bg-blue-50/60 border-b border-blue-100 z-10">
+                <tr className="text-slate-500 text-[11px] uppercase tracking-wider">
                   <th className="text-left px-4 py-3">Stock ID</th>
                   <th className="text-left px-4 py-3">Product & Company</th>
                   <th className="text-left px-4 py-3">Batch No.</th>
@@ -526,25 +526,25 @@ function CustomerStockDetailDialog({ customer, onClose, onAddStock }) {
                   <th className="text-right px-4 py-3">Available</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-100">
+              <tbody className="divide-y divide-blue-50">
                 {filteredItems.map((it) => (
-                  <tr key={it.id} className="hover:bg-zinc-50/80">
+                  <tr key={it.id} className="hover:bg-blue-50/40">
                     <td className="px-4 py-3 font-mono text-xs font-semibold text-amber-700">
                       {it.businessId || '—'}
                     </td>
                     <td className="px-4 py-3">
-                      <div className="font-medium text-zinc-900">{it.productName}</div>
+                      <div className="font-medium text-[#08205c]">{it.productName}</div>
                       {it.companyName && (
-                        <div className="text-xs text-zinc-500">{it.companyName}</div>
+                        <div className="text-xs text-slate-500">{it.companyName}</div>
                       )}
                     </td>
-                    <td className="px-4 py-3 font-mono text-xs text-zinc-700">
+                    <td className="px-4 py-3 font-mono text-xs text-slate-700">
                       {it.batchNumber || '—'}
                     </td>
-                    <td className="px-4 py-3 font-mono text-xs text-zinc-500">
+                    <td className="px-4 py-3 font-mono text-xs text-slate-500">
                       {it.inDate ? formatDate(it.inDate) : '—'}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono text-xs text-zinc-500">
+                    <td className="px-4 py-3 text-right font-mono text-xs text-slate-500">
                       {it.cartonQuantity} Ctns
                     </td>
                     <td className="px-4 py-3 text-right">
@@ -560,10 +560,10 @@ function CustomerStockDetailDialog({ customer, onClose, onAddStock }) {
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-3.5 border-t border-zinc-200 bg-zinc-50 flex items-center justify-between">
-          <div className="text-xs text-zinc-600">
+        <div className="px-6 py-3.5 border-t border-blue-100 bg-blue-50/60 flex items-center justify-between">
+          <div className="text-xs text-slate-600">
             Total Available Quantity:{' '}
-            <span className="font-mono font-bold text-zinc-950">{totalAvailableCartons} Cartons</span>
+            <span className="font-mono font-bold text-[#08205c]">{totalAvailableCartons} Cartons</span>
           </div>
           <Button type="button" variant="outline" onClick={onClose}>
             Close
@@ -628,7 +628,7 @@ function CustomerFormDialog({ open, onOpenChange, initial, onSaved }) {
       <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto" data-testid="customer-form-dialog">
         <DialogHeader>
           <DialogTitle className="font-display text-2xl">{isEdit ? 'Edit customer' : 'New customer'}</DialogTitle>
-          <DialogDescription className="text-zinc-500">Business details, contact & GST info, and per-carton-per-week billing rate.</DialogDescription>
+          <DialogDescription className="text-slate-500">Business details, contact & GST info, and per-carton-per-week billing rate.</DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="space-y-5">
           <SectionHeading>Business</SectionHeading>
@@ -645,7 +645,7 @@ function CustomerFormDialog({ open, onOpenChange, initial, onSaved }) {
                 data-testid="cust-form-email"
               />
               {isEdit && (
-                <p className="text-[11px] text-zinc-500">
+                <p className="text-[11px] text-slate-500">
                   {initial?.hasLoggedIn
                     ? 'Email is locked because the customer has already logged in.'
                     : 'Editable until the customer logs in for the first time. Changing it resends credentials.'}
@@ -655,11 +655,11 @@ function CustomerFormDialog({ open, onOpenChange, initial, onSaved }) {
             <Fld label="Business phone*" err={errors.businessPhone}><Input value={form.businessPhone} onChange={(e) => update({ businessPhone: e.target.value })} required data-testid="cust-form-phone" /></Fld>
             <Fld label="Category">
               <Select value={form.businessCategory || 'none'} onValueChange={(val) => update({ businessCategory: val === 'none' ? '' : val })}>
-                <SelectTrigger className="h-9 text-xs border-zinc-200" data-testid="cust-form-category">
+                <SelectTrigger className="h-9 text-xs border-blue-100" data-testid="cust-form-category">
                   <SelectValue placeholder={categoriesQ.isLoading ? 'Loading...' : 'Select a category...'} />
                 </SelectTrigger>
                 <SelectContent className="max-h-60">
-                  <SelectItem value="none" className="text-zinc-400">None / Clear</SelectItem>
+                  <SelectItem value="none" className="text-slate-400">None / Clear</SelectItem>
                   {categoryList.map((c) => (
                     <SelectItem key={c.id} value={c.name}>{c.name}</SelectItem>
                   ))}
@@ -668,7 +668,7 @@ function CustomerFormDialog({ open, onOpenChange, initial, onSaved }) {
             </Fld>
             <Fld label="Rate / carton / week*" err={errors.perCartonPerDayRate}>
               <div className="relative">
-                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500 font-mono">₹</span>
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 font-mono">₹</span>
                 <Input type="number" step="0.01" min="0" value={form.perCartonPerDayRate} onChange={(e) => update({ perCartonPerDayRate: e.target.value })} required className="pl-7 font-mono" data-testid="cust-form-rate" />
               </div>
             </Fld>
@@ -685,9 +685,9 @@ function CustomerFormDialog({ open, onOpenChange, initial, onSaved }) {
             <Fld label="Pincode"><Input value={form.pincode || ''} onChange={(e) => update({ pincode: e.target.value })} className="font-mono" /></Fld>
           </div>
 
-          <DialogFooter className="border-t border-zinc-200 pt-4">
+          <DialogFooter className="border-t border-blue-100 pt-4">
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} data-testid="cust-form-cancel">Cancel</Button>
-            <Button type="submit" disabled={loading} className="bg-zinc-950 hover:bg-zinc-800 text-white" data-testid="cust-form-submit">
+            <Button type="submit" disabled={loading} className="bg-[#1d4ed8] hover:bg-[#1e40af] text-white" data-testid="cust-form-submit">
               {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : isEdit ? 'Save changes' : 'Create customer'}
             </Button>
           </DialogFooter>
@@ -697,11 +697,11 @@ function CustomerFormDialog({ open, onOpenChange, initial, onSaved }) {
   );
 }
 
-const SectionHeading = ({ children }) => <div className="text-xs uppercase tracking-widest text-zinc-500 font-mono">{children}</div>;
+const SectionHeading = ({ children }) => <div className="text-xs uppercase tracking-widest text-slate-500 font-mono">{children}</div>;
 function Fld({ label, err, children }) {
   return (
     <div className="space-y-1.5">
-      <Label className="text-xs text-zinc-600">{label}</Label>
+      <Label className="text-xs text-slate-600">{label}</Label>
       {children}
       {err && <div className="text-xs text-red-600">{err}</div>}
     </div>

@@ -306,10 +306,10 @@ export default function DashboardLayout() {
                   )}
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-96 p-0 bg-white overflow-hidden">
-                  <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-zinc-100 bg-zinc-50/70">
+                  <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-blue-100 bg-blue-50/60">
                     <div>
-                      <div className="text-xs font-semibold text-zinc-950">Customer activity</div>
-                      <div className="text-[11px] text-zinc-500">
+                      <div className="text-xs font-semibold text-[#08205c]">Customer activity</div>
+                      <div className="text-[11px] text-slate-500">
                         {unreadCount > 0 ? `${unreadCount} unread notification(s)` : 'All caught up'}
                       </div>
                     </div>
@@ -323,7 +323,7 @@ export default function DashboardLayout() {
                         title={soundEnabled ? 'Mute notification sound' : 'Unmute notification sound'}
                         className={`inline-flex items-center gap-1 px-2 py-1 rounded border text-[11px] font-medium transition-colors ${
                           soundEnabled
-                            ? 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100'
+                            ? 'border-blue-200 bg-white text-[#08205c] hover:bg-blue-50'
                             : 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'
                         }`}
                         data-testid="toggle-notification-sound"
@@ -339,7 +339,7 @@ export default function DashboardLayout() {
                             markReadMutation.mutate(undefined);
                           }}
                           disabled={markReadMutation.isPending}
-                          className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-700 hover:text-zinc-950 disabled:opacity-50"
+                          className="inline-flex items-center gap-1 text-[11px] font-medium text-[#1d4ed8] hover:underline disabled:opacity-50"
                           data-testid="mark-all-notifications-read"
                         >
                           <CheckCheck className="w-3.5 h-3.5" />
@@ -348,9 +348,9 @@ export default function DashboardLayout() {
                       )}
                     </div>
                   </div>
-                  <div className="max-h-80 overflow-y-auto divide-y divide-zinc-100" data-testid="warehouse-notifications-list">
+                  <div className="max-h-80 overflow-y-auto divide-y divide-blue-50" data-testid="warehouse-notifications-list">
                     {notifications.length === 0 ? (
-                      <div className="px-4 py-8 text-center text-xs text-zinc-500">
+                      <div className="px-4 py-8 text-center text-xs text-slate-500">
                         No customer activity notifications yet.
                       </div>
                     ) : (
@@ -358,20 +358,20 @@ export default function DashboardLayout() {
                         <DropdownMenuItem
                           key={n.id}
                           onClick={() => handleNotificationClick(n)}
-                          className={`flex flex-col items-start gap-1 px-4 py-3 cursor-pointer rounded-none focus:bg-zinc-50 ${
+                          className={`flex flex-col items-start gap-1 px-4 py-3 cursor-pointer rounded-none focus:bg-blue-50/60 ${
                             n.isRead ? 'bg-white' : 'bg-amber-50/40'
                           }`}
                         >
                           <div className="w-full flex items-center justify-between gap-2">
-                            <span className="text-xs font-semibold text-zinc-950 flex items-center gap-1.5">
+                            <span className="text-xs font-semibold text-[#08205c] flex items-center gap-1.5">
                               {!n.isRead && <span className="w-1.5 h-1.5 rounded-full bg-rose-600 shrink-0" />}
                               {n.title}
                             </span>
-                            <span className="text-[10px] font-mono text-zinc-400 shrink-0">
+                            <span className="text-[10px] font-mono text-slate-400 shrink-0">
                               {formatRelative(n.createdAt)}
                             </span>
                           </div>
-                          <p className="text-xs text-zinc-600 leading-snug line-clamp-2">{n.body}</p>
+                          <p className="text-xs text-slate-600 leading-snug line-clamp-2">{n.body}</p>
                         </DropdownMenuItem>
                       ))
                     )}
@@ -381,7 +381,7 @@ export default function DashboardLayout() {
             )}
 
             <DropdownMenu>
-              <DropdownMenuTrigger className="flex items-center gap-2.5 px-2 py-1.5 rounded-md hover:bg-zinc-50 transition-colors" data-testid="user-menu-trigger">
+              <DropdownMenuTrigger className="flex items-center gap-2.5 px-2 py-1.5 rounded-md hover:bg-blue-50/60 transition-colors" data-testid="user-menu-trigger">
                 <div
                   className={`w-8 h-8 rounded-full text-white grid place-items-center text-xs font-bold font-display ${
                     user?.role === 'SUPER_ADMIN' ? 'bg-[#08205c]' : 'bg-[#1d4ed8]'
@@ -390,13 +390,13 @@ export default function DashboardLayout() {
                   {(user?.fullName || user?.email || '?').slice(0, 1).toUpperCase()}
                 </div>
                 <div className="text-left hidden md:block">
-                  <div className="text-sm font-medium leading-none text-zinc-950">{user?.fullName || 'User'}</div>
-                  <div className="text-[11px] text-zinc-500 font-mono mt-0.5">{user?.email}</div>
+                  <div className="text-sm font-medium leading-none text-[#08205c]">{user?.fullName || 'User'}</div>
+                  <div className="text-[11px] text-slate-500 font-mono mt-0.5">{user?.email}</div>
                 </div>
-                <ChevronDown className="w-3.5 h-3.5 text-zinc-400" />
+                <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-56">
-                <DropdownMenuLabel className="text-xs text-zinc-500 uppercase tracking-wider font-mono">
+                <DropdownMenuLabel className="text-xs text-blue-700/80 uppercase tracking-wider font-mono">
                   {user?.role === 'SUPER_ADMIN' ? 'Super Admin' : 'Warehouse Admin'}
                 </DropdownMenuLabel>
                 <DropdownMenuItem onClick={() => navigate(user?.role === 'SUPER_ADMIN' ? '/admin/profile' : '/warehouse/profile')} data-testid="user-menu-profile">

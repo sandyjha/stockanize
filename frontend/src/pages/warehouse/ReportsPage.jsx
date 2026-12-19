@@ -296,28 +296,28 @@ const TONES = {
 function StageCard({ title, tone, count, qty, received, note }) {
   const t = TONES[tone];
   return (
-    <div className="bg-white border border-zinc-200 rounded-xl shadow-sm overflow-hidden flex flex-col">
+    <div className="bg-white border border-blue-100 rounded-xl shadow-sm overflow-hidden flex flex-col">
       <div className="flex items-center gap-2 px-4 pt-3.5">
         <span className={`w-2 h-2 rounded-full ${t.dot}`} />
-        <span className="text-xs font-semibold text-zinc-800">{title}</span>
+        <span className="text-xs font-semibold text-slate-800">{title}</span>
       </div>
-      <div className="grid grid-cols-2 divide-x divide-zinc-100 py-3">
+      <div className="grid grid-cols-2 divide-x divide-blue-50 py-3">
         <div className="px-4">
-          <div className="text-[11px] text-zinc-500">Requests</div>
+          <div className="text-[11px] text-slate-500">Requests</div>
           <div className={`text-2xl font-bold font-mono tabular-nums ${t.text}`}>{fmt(count)}</div>
         </div>
         <div className="px-4">
-          <div className="text-[11px] text-zinc-500">Quantity</div>
-          <div className="text-2xl font-bold font-mono tabular-nums text-zinc-950">{fmt(qty)}</div>
+          <div className="text-[11px] text-slate-500">Quantity</div>
+          <div className="text-2xl font-bold font-mono tabular-nums text-[#08205c]">{fmt(qty)}</div>
         </div>
       </div>
       <div className="mt-auto px-4 pb-3.5 space-y-1.5">
-        <div className="h-1.5 rounded-full bg-zinc-100 overflow-hidden">
+        <div className="h-1.5 rounded-full bg-blue-50 overflow-hidden">
           <div className={`h-full ${t.bar}`} style={{ width: `${pct(qty, received)}%` }} />
         </div>
-        <div className="flex justify-between text-[11px] text-zinc-500">
+        <div className="flex justify-between text-[11px] text-slate-500">
           <span>{pct(qty, received)}% of received</span>
-          {note && <span className="font-medium text-zinc-600">{note}</span>}
+          {note && <span className="font-medium text-slate-600">{note}</span>}
         </div>
       </div>
     </div>
@@ -327,9 +327,9 @@ function StageCard({ title, tone, count, qty, received, note }) {
 function BaseStat({ label, value, sub }) {
   return (
     <div className="px-4 py-3">
-      <div className="text-[11px] text-zinc-500">{label}</div>
-      <div className="text-xl font-bold font-mono tabular-nums text-zinc-950">{value}</div>
-      {sub && <div className="text-[11px] text-zinc-500 mt-0.5">{sub}</div>}
+      <div className="text-[11px] text-slate-500">{label}</div>
+      <div className="text-xl font-bold font-mono tabular-nums text-[#08205c]">{value}</div>
+      {sub && <div className="text-[11px] text-slate-500 mt-0.5">{sub}</div>}
     </div>
   );
 }
@@ -339,7 +339,7 @@ function MetricsSection({ tally: t, reportType, isClientDetail = false, onOpenTa
   return (
     <section className="space-y-3" aria-label="Summary">
       <div className="flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-zinc-900">Summary</h2>
+        <h2 className="text-sm font-semibold text-[#08205c]">Summary</h2>
         {reportType !== "PAYMENT" && (
           <button type="button" onClick={onOpenTally} className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 hover:underline">
             <Info className="w-3.5 h-3.5" />
@@ -348,7 +348,7 @@ function MetricsSection({ tally: t, reportType, isClientDetail = false, onOpenTa
         )}
       </div>
 
-      <div className="bg-white border border-zinc-200 rounded-xl shadow-sm grid grid-cols-2 sm:grid-cols-4 divide-x divide-zinc-100">
+      <div className="bg-white border border-blue-100 rounded-xl shadow-sm grid grid-cols-2 sm:grid-cols-4 divide-x divide-blue-50">
         {baseStatDefs(t, reportType, isClientDetail).map((s) => (
           <BaseStat key={s.label} label={s.label} value={s.value} sub={s.sub} />
         ))}
@@ -368,17 +368,17 @@ function MetricsSection({ tally: t, reportType, isClientDetail = false, onOpenTa
 
 /* ================= grouped-column tables ================= */
 
-const BORDER = "border-l border-zinc-200";
-const TH = "px-3 py-2.5 text-[11px] font-semibold text-zinc-500 whitespace-nowrap";
+const BORDER = "border-l border-blue-100";
+const TH = "px-3 py-2.5 text-[11px] font-semibold text-slate-500 whitespace-nowrap";
 const ALIGN = { right: "text-right", center: "text-center" };
-const STICKY_TH = "sticky right-0 z-10 bg-zinc-50 border-l border-zinc-200";
-const STICKY_TD = "sticky right-0 z-10 bg-white group-hover:bg-zinc-50 border-l border-zinc-200";
-const STICKY_TOT = "sticky right-0 z-10 bg-zinc-100 border-l border-zinc-200";
+const STICKY_TH = "sticky right-0 z-10 bg-blue-50/60 border-l border-blue-100";
+const STICKY_TD = "sticky right-0 z-10 bg-white group-hover:bg-blue-50/50 border-l border-blue-100";
+const STICKY_TOT = "sticky right-0 z-10 bg-blue-50 border-l border-blue-100";
 
 function Qty({ value, unit, className = "" }) {
   return (
     <span className={`font-mono tabular-nums ${className}`}>
-      {fmt(value)} <span className="text-[10px] text-zinc-400 font-normal">{unit}</span>
+      {fmt(value)} <span className="text-[10px] text-slate-400 font-normal">{unit}</span>
     </span>
   );
 }
@@ -397,7 +397,7 @@ function GroupedTable({ groups: allGroups, rows, totalRows, getKey }) {
               key={`${g.label}-${c.h}-${ci}`}
               className={`px-3 py-2.5 whitespace-nowrap font-bold ${ALIGN[c.align] || ""} ${gi && ci === 0 ? BORDER : ""} ${
                 c.sticky ? STICKY_TOT : ""
-              } ${isLabel ? "text-zinc-900" : g.tone || "text-zinc-900"}`}
+              } ${isLabel ? "text-[#08205c]" : g.tone || "text-[#08205c]"}`}
             >
               {isLabel ? label : <span className="font-mono tabular-nums">{totalText(c, data)}</span>}
             </td>
@@ -410,10 +410,10 @@ function GroupedTable({ groups: allGroups, rows, totalRows, getKey }) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-left text-xs">
-        <thead className="bg-zinc-50 border-b border-zinc-200">
-          <tr className="border-b border-zinc-200">
+        <thead className="bg-blue-50/60 border-b border-blue-100">
+          <tr className="border-b border-blue-100">
             {groups.map((g, gi) => (
-              <th key={g.label} colSpan={g.cols.length} className={`px-3 py-2 text-center text-xs font-bold ${gi ? BORDER : ""} ${g.tone || "text-zinc-800"}`}>
+              <th key={g.label} colSpan={g.cols.length} className={`px-3 py-2 text-center text-xs font-bold ${gi ? BORDER : ""} ${g.tone || "text-slate-800"}`}>
                 {g.label}
               </th>
             ))}
@@ -431,9 +431,9 @@ function GroupedTable({ groups: allGroups, rows, totalRows, getKey }) {
             )}
           </tr>
         </thead>
-        <tbody className="divide-y divide-zinc-100">
+        <tbody className="divide-y divide-blue-50">
           {rows.map((r) => (
-            <tr key={getKey(r)} className="group hover:bg-zinc-50/80">
+            <tr key={getKey(r)} className="group hover:bg-blue-50/40">
               {groups.flatMap((g, gi) =>
                 g.cols.map((c, ci) => (
                   <td
@@ -447,9 +447,9 @@ function GroupedTable({ groups: allGroups, rows, totalRows, getKey }) {
             </tr>
           ))}
         </tbody>
-        <tfoot className="border-t-2 border-zinc-300">
-          {paged && totalRow(`Page total (${rows.length})`, rows, "bg-zinc-50 border-b border-zinc-200")}
-          {totalRow(paged ? `Grand total (${totalRows.length})` : `Total (${totalRows.length})`, totalRows, "bg-zinc-100")}
+        <tfoot className="border-t-2 border-blue-200">
+          {paged && totalRow(`Page total (${rows.length})`, rows, "bg-blue-50/60 border-b border-blue-100")}
+          {totalRow(paged ? `Grand total (${totalRows.length})` : `Total (${totalRows.length})`, totalRows, "bg-blue-50")}
         </tfoot>
       </table>
     </div>
@@ -473,10 +473,10 @@ function Pagination({ page, pageCount, total, pageSize, onPage, onPageSize }) {
   const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const to = Math.min(total, page * pageSize);
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-zinc-200 bg-zinc-50/70 text-xs text-zinc-600">
+    <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-blue-100 bg-blue-50/50 text-xs text-slate-600">
       <div className="flex flex-wrap items-center gap-4">
         <span>
-          Showing <strong className="text-zinc-900">{from}–{to}</strong> of <strong className="text-zinc-900">{total}</strong>
+          Showing <strong className="text-[#08205c]">{from}–{to}</strong> of <strong className="text-[#08205c]">{total}</strong>
         </span>
         <div className="flex items-center gap-2">
           <span>Rows per page</span>
@@ -497,7 +497,7 @@ function Pagination({ page, pageCount, total, pageSize, onPage, onPageSize }) {
         </Button>
         {pageList(page, pageCount).map((p, i) =>
           p === "…" ? (
-            <span key={`gap-${i}`} className="px-1.5 text-zinc-400">…</span>
+            <span key={`gap-${i}`} className="px-1.5 text-slate-400">…</span>
           ) : (
             <button
               key={p}
@@ -505,7 +505,7 @@ function Pagination({ page, pageCount, total, pageSize, onPage, onPageSize }) {
               onClick={() => onPage(p)}
               aria-current={p === page ? "page" : undefined}
               className={`h-8 min-w-8 px-2 rounded-md border text-xs font-semibold ${
-                p === page ? "bg-zinc-950 text-white border-zinc-950" : "bg-white border-zinc-200 text-zinc-700 hover:bg-zinc-100"
+                p === page ? "bg-[#1d4ed8] text-white border-[#1d4ed8]" : "bg-white border-blue-100 text-slate-700 hover:bg-blue-50"
               }`}
             >
               {p}
@@ -534,7 +534,7 @@ const qtyCol = (h, key, tone) => ({
   csv: (r) => r[key],
   total: (rows) => sum(rows, (r) => r[key]),
 });
-const moneyCol = (h, key, tone = "text-zinc-900 font-semibold") => ({
+const moneyCol = (h, key, tone = "text-[#08205c] font-semibold") => ({
   h, align: "right", money: true,
   cell: (r) => <span className={`font-mono tabular-nums ${tone}`}>{fmtMoney(r[key])}</span>,
   text: (r) => fmtMoney(r[key]),
@@ -570,14 +570,14 @@ const stockGroups = (onView) => [
         ),
         text: (r) => r.stockBusinessId,
       },
-      textCol("Batch", (r) => r.batchNumber, "font-mono text-zinc-700"),
-      textCol("Client", (r) => r.customerName, "font-medium text-zinc-900"),
+      textCol("Batch", (r) => r.batchNumber, "font-mono text-slate-700"),
+      textCol("Client", (r) => r.customerName, "font-medium text-[#08205c]"),
       {
         h: "Product",
         cell: (r) => (
           <>
-            <div className="font-semibold text-zinc-900">{r.productName}</div>
-            <div className="text-[11px] text-zinc-500">{r.companyName}</div>
+            <div className="font-semibold text-[#08205c]">{r.productName}</div>
+            <div className="text-[11px] text-slate-500">{r.companyName}</div>
             {r.approvalStatus === "REJECTED" && r.rejectionReason && (
               <div className="text-[10px] text-rose-700 mt-0.5 max-w-[220px] whitespace-normal break-words">
                 Rejected: {r.rejectionReason}
@@ -590,7 +590,7 @@ const stockGroups = (onView) => [
       unitCol,
     ],
   },
-  { label: "Received", cols: [qtyCol("Qty", "totalReceivedQty", "text-zinc-900 font-semibold")] },
+  { label: "Received", cols: [qtyCol("Qty", "totalReceivedQty", "text-[#08205c] font-semibold")] },
   { label: "Requested", tone: "text-amber-700", pdfColor: "#b45309", cols: [countCol("Count", "requestCount", "text-amber-700"), qtyCol("Qty", "totalRequestedQty", "text-amber-700")] },
   { label: "Approved", tone: "text-sky-700", pdfColor: "#0369a1", cols: [countCol("Count", "approvedCount", "text-sky-700"), qtyCol("Qty", "approvedQty", "text-sky-700")] },
   { label: "Dispatched", tone: "text-indigo-700", pdfColor: "#4338ca", cols: [countCol("Count", "dispatchCount", "text-indigo-700"), qtyCol("Qty", "dispatchedQty", "text-indigo-700")] },
@@ -599,8 +599,8 @@ const stockGroups = (onView) => [
   {
     label: "Closing",
     cols: [
-      dateCol("Created", "createdDate", "font-mono text-zinc-600"),
-      dateCol("Final dispatch", "finalDispatchDate", "font-mono text-zinc-700"),
+      dateCol("Created", "createdDate", "font-mono text-slate-600"),
+      dateCol("Final dispatch", "finalDispatchDate", "font-mono text-slate-700"),
       textCol("Invoice", (r) => r.billingInvoices, "font-mono text-[11px] text-emerald-700 font-semibold"),
     ],
   },
@@ -610,7 +610,7 @@ const dispatchGroups = (countByStock) => [
   {
     label: "Dispatch",
     cols: [
-      textCol("Dispatch ID", (r) => r.dispatchBusinessId, "font-mono font-bold text-zinc-900"),
+      textCol("Dispatch ID", (r) => r.dispatchBusinessId, "font-mono font-bold text-[#08205c]"),
       textCol("Dispatch inv.", (r) => r.dispatchInvoiceNumber, "font-mono font-semibold text-indigo-700"),
       textCol("Billing inv.", (r) => r.billingInvoiceNumber, "font-mono font-semibold text-emerald-700"),
     ],
@@ -621,7 +621,7 @@ const dispatchGroups = (countByStock) => [
       textCol("Stock ID", (r) => r.stockBusinessId, "font-mono font-semibold text-blue-600"),
       {
         h: "Requests on stock", align: "center",
-        cell: (r) => <span className="font-mono font-bold text-zinc-800">{countByStock.get(r.stockBusinessId) || 1}</span>,
+        cell: (r) => <span className="font-mono font-bold text-slate-800">{countByStock.get(r.stockBusinessId) || 1}</span>,
         text: (r) => String(countByStock.get(r.stockBusinessId) || 1),
         csv: (r) => countByStock.get(r.stockBusinessId) || 1,
       },
@@ -629,8 +629,8 @@ const dispatchGroups = (countByStock) => [
         h: "Client and product",
         cell: (r) => (
           <>
-            <div className="font-semibold text-zinc-900">{r.customerName}</div>
-            <div className="text-[11px] text-zinc-500">{r.productName}, {r.companyName} (batch {r.batchNumber})</div>
+            <div className="font-semibold text-[#08205c]">{r.customerName}</div>
+            <div className="text-[11px] text-slate-500">{r.productName}, {r.companyName} (batch {r.batchNumber})</div>
           </>
         ),
         text: (r) => `${r.customerName} — ${r.productName} (${r.companyName}), batch ${r.batchNumber}`,
@@ -661,10 +661,10 @@ const dispatchGroups = (countByStock) => [
   {
     label: "Timeline",
     cols: [
-      dateCol("Requested", "requestedDate", "font-mono text-zinc-600"),
-      dateCol("Expected", "expectedDate", "font-mono text-zinc-600"),
-      dateCol("Approved", "approvedDate", "font-mono text-zinc-600"),
-      dateCol("Dispatched", "dispatchedDate", "font-mono font-semibold text-zinc-800"),
+      dateCol("Requested", "requestedDate", "font-mono text-slate-600"),
+      dateCol("Expected", "expectedDate", "font-mono text-slate-600"),
+      dateCol("Approved", "approvedDate", "font-mono text-slate-600"),
+      dateCol("Dispatched", "dispatchedDate", "font-mono font-semibold text-slate-800"),
     ],
   },
   {
@@ -673,7 +673,7 @@ const dispatchGroups = (countByStock) => [
       {
         h: "Status", badge: true,
         cell: (r) => (
-          <span className={`inline-block px-2 py-0.5 rounded-full border text-[11px] font-semibold ${STATUS_STYLES[r.status] || "bg-zinc-50 text-zinc-700 border-zinc-200"}`}>
+          <span className={`inline-block px-2 py-0.5 rounded-full border text-[11px] font-semibold ${STATUS_STYLES[r.status] || "bg-blue-50/60 text-slate-700 border-blue-100"}`}>
             {r.status}
           </span>
         ),
@@ -687,18 +687,18 @@ const dispatchGroups = (countByStock) => [
               {r.reason}
             </span>
           ) : (
-            <span className="text-zinc-400">—</span>
+            <span className="text-slate-400">—</span>
           ),
         text: (r) => r.reason || "—",
       },
-      dateCol("Paid date", "paidAt", "font-mono text-zinc-600"),
+      dateCol("Paid date", "paidAt", "font-mono text-slate-600"),
       textCol(
         "Payment mode",
         (r) =>
           r.status === "PAID"
             ? `${r.paymentMethod || "—"}${r.paymentReference ? ` (${r.paymentReference})` : ""}`
             : "—",
-        "font-mono text-[11px] text-zinc-700"
+        "font-mono text-[11px] text-slate-700"
       ),
     ],
   },
@@ -709,14 +709,14 @@ const clientPaymentGroups = (onOpenDetail) => [
   {
     label: "Client",
     cols: [
-      textCol("Client name", (r) => r.customerName, "font-semibold text-zinc-950"),
-      countCol("Invoices", "invoiceCount", "text-zinc-800"),
+      textCol("Client name", (r) => r.customerName, "font-semibold text-[#08205c]"),
+      countCol("Invoices", "invoiceCount", "text-slate-800"),
     ],
   },
   {
     label: "Collection & payment",
     cols: [
-      moneyCol("Total amount", "grandTotal", "text-zinc-950 font-bold"),
+      moneyCol("Total amount", "grandTotal", "text-[#08205c] font-bold"),
       moneyCol("Paid amount", "paidAmount", "text-emerald-700 font-semibold"),
       moneyCol("Unpaid amount", "unpaidAmount", "text-amber-700 font-semibold"),
     ],
@@ -724,19 +724,19 @@ const clientPaymentGroups = (onOpenDetail) => [
   {
     label: "Charges & tax",
     cols: [
-      moneyCol("Charges amt", "chargesTotal", "text-zinc-700 font-medium"),
+      moneyCol("Charges amt", "chargesTotal", "text-slate-700 font-medium"),
       moneyCol("GST amt", "gstTotal", "text-indigo-700 font-semibold"),
     ],
   },
   {
     label: "Status & report",
     cols: [
-      dateCol("Last paid", "lastPaidAt", "font-mono text-zinc-600"),
-      textCol("Modes", (r) => r.paymentModesText || "—", "font-mono text-[11px] text-zinc-700"),
+      dateCol("Last paid", "lastPaidAt", "font-mono text-slate-600"),
+      textCol("Modes", (r) => r.paymentModesText || "—", "font-mono text-[11px] text-slate-700"),
       {
         h: "Status", badge: true,
         cell: (r) => (
-          <span className={`inline-block px-2 py-0.5 rounded-full border text-[11px] font-semibold ${STATUS_STYLES[r.status] || "bg-zinc-50 text-zinc-700 border-zinc-200"}`}>
+          <span className={`inline-block px-2 py-0.5 rounded-full border text-[11px] font-semibold ${STATUS_STYLES[r.status] || "bg-blue-50/60 text-slate-700 border-blue-100"}`}>
             {r.status}
           </span>
         ),
@@ -750,7 +750,7 @@ const clientPaymentGroups = (onOpenDetail) => [
             variant="outline"
             size="sm"
             onClick={() => onOpenDetail(r.customerKey)}
-            className="h-7 px-2.5 text-[11px] font-semibold gap-1 border-zinc-300 bg-white hover:bg-zinc-950 hover:text-white transition"
+            className="h-7 px-2.5 text-[11px] font-semibold gap-1 border-blue-200 bg-white hover:bg-[#1d4ed8] hover:text-white transition"
           >
             <span>Detail Report</span>
             <ChevronRight className="w-3 h-3" />
@@ -767,8 +767,8 @@ const clientInvoiceDetailGroups = [
   {
     label: "Invoice & stock refs",
     cols: [
-      textCol("Invoice #", (r) => r.invoiceNumber, "font-mono font-bold text-zinc-900"),
-      dateCol("Bill date", "reportDate", "font-mono text-zinc-600"),
+      textCol("Invoice #", (r) => r.invoiceNumber, "font-mono font-bold text-[#08205c]"),
+      dateCol("Bill date", "reportDate", "font-mono text-slate-600"),
       textCol("Stock IDs", (r) => r.stockIdsText, "font-mono text-[11px] text-amber-800"),
       countCol("Dispatches", "dispatchCount", "text-indigo-700"),
     ],
@@ -781,25 +781,25 @@ const clientInvoiceDetailGroups = [
         html: true,
         cell: (r) =>
           !r.dispatchesList || r.dispatchesList.length === 0 ? (
-            <span className="text-zinc-400">—</span>
+            <span className="text-slate-400">—</span>
           ) : (
-            <div className="border border-zinc-200 rounded overflow-hidden bg-white min-w-[260px]">
+            <div className="border border-blue-100 rounded overflow-hidden bg-white min-w-[260px]">
               <table className="w-full text-[11px] font-mono border-collapse">
                 <thead>
-                  <tr className="bg-zinc-100 text-[10px] text-zinc-600 border-b border-zinc-200">
+                  <tr className="bg-blue-50 text-[10px] text-slate-600 border-b border-blue-100">
                     <th className="px-2 py-1 text-left font-semibold">Dispatch</th>
                     <th className="px-2 py-1 text-left font-semibold">Inv #</th>
                     <th className="px-2 py-1 text-center font-semibold">Weeks</th>
                     <th className="px-2 py-1 text-right font-semibold">Rate/w</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-zinc-100">
+                <tbody className="divide-y divide-blue-50">
                   {r.dispatchesList.map((d, idx) => (
                     <tr key={`${d.dispatchId}-${idx}`}>
                       <td className="px-2 py-1 font-semibold text-sky-900">{d.dispatchId}</td>
                       <td className="px-2 py-1 text-indigo-800">{d.dispatchInvoiceNumber || "—"}</td>
-                      <td className="px-2 py-1 text-center text-zinc-800">{d.weeks}w</td>
-                      <td className="px-2 py-1 text-right text-zinc-900">{fmtMoney(d.rate)}</td>
+                      <td className="px-2 py-1 text-center text-slate-800">{d.weeks}w</td>
+                      <td className="px-2 py-1 text-right text-[#08205c]">{fmtMoney(d.rate)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -827,16 +827,16 @@ const clientInvoiceDetailGroups = [
   {
     label: "Duration (inDate → dispatchDate)",
     cols: [
-      dateCol("Start (inDate)", "startInDate", "font-mono text-zinc-600"),
-      dateCol("Last dispatch", "lastDispatchDate", "font-mono font-semibold text-zinc-800"),
+      dateCol("Start (inDate)", "startInDate", "font-mono text-slate-600"),
+      dateCol("Last dispatch", "lastDispatchDate", "font-mono font-semibold text-slate-800"),
     ],
   },
   {
     label: "Amount breakdown",
     cols: [
-      moneyCol("Storage amt", "storageSubtotal", "text-zinc-700 font-medium"),
+      moneyCol("Storage amt", "storageSubtotal", "text-slate-700 font-medium"),
       moneyCol("Charges amt", "chargesAmount", "text-amber-700 font-semibold"),
-      moneyCol("Net total", "netTotal", "text-zinc-900 font-bold"),
+      moneyCol("Net total", "netTotal", "text-[#08205c] font-bold"),
       moneyCol("GST amt", "gstAmount", "text-indigo-700 font-semibold"),
       moneyCol("Grand total", "grandTotal", "text-emerald-700 font-bold"),
     ],
@@ -847,7 +847,7 @@ const clientInvoiceDetailGroups = [
       {
         h: "Status", badge: true,
         cell: (r) => (
-          <span className={`inline-block px-2 py-0.5 rounded-full border text-[11px] font-semibold ${STATUS_STYLES[r.status] || "bg-zinc-50 text-zinc-700 border-zinc-200"}`}>
+          <span className={`inline-block px-2 py-0.5 rounded-full border text-[11px] font-semibold ${STATUS_STYLES[r.status] || "bg-blue-50/60 text-slate-700 border-blue-100"}`}>
             {r.status}
           </span>
         ),
@@ -861,18 +861,18 @@ const clientInvoiceDetailGroups = [
               {r.reason}
             </span>
           ) : (
-            <span className="text-zinc-400">—</span>
+            <span className="text-slate-400">—</span>
           ),
         text: (r) => r.reason || "—",
       },
-      dateCol("Paid date", "paidAt", "font-mono text-zinc-600"),
+      dateCol("Paid date", "paidAt", "font-mono text-slate-600"),
       textCol(
         "Payment mode",
         (r) =>
           r.status === "PAID"
             ? `${r.paymentMethod || "—"}${r.paymentReference ? ` (${r.paymentReference})` : ""}`
             : "—",
-        "font-mono text-[11px] text-zinc-700"
+        "font-mono text-[11px] text-slate-700"
       ),
     ],
   },
@@ -882,15 +882,15 @@ const clientInvoiceDetailGroups = [
 
 const DOT = {
   indigo: "bg-indigo-500", sky: "bg-sky-500", amber: "bg-amber-500",
-  rose: "bg-rose-500", emerald: "bg-emerald-500", zinc: "bg-zinc-400",
+  rose: "bg-rose-500", emerald: "bg-emerald-500", slate: "bg-slate-400",
 };
 
 function TallySection({ title, hint, children }) {
   return (
-    <section className="rounded-xl border border-zinc-200 bg-white overflow-hidden shadow-sm">
-      <div className="px-4 py-3 border-b border-zinc-200 bg-zinc-50">
-        <h3 className="text-sm font-semibold text-zinc-900">{title}</h3>
-        {hint && <p className="text-xs text-zinc-500 mt-0.5">{hint}</p>}
+    <section className="rounded-xl border border-blue-100 bg-white overflow-hidden shadow-sm">
+      <div className="px-4 py-3 border-b border-blue-100 bg-blue-50/60">
+        <h3 className="text-sm font-semibold text-[#08205c]">{title}</h3>
+        {hint && <p className="text-xs text-slate-500 mt-0.5">{hint}</p>}
       </div>
       {children}
     </section>
@@ -901,7 +901,7 @@ function GridRow({ cols, head, className = "", children }) {
   return (
     <div
       className={`grid ${cols} items-center gap-3 px-4 ${
-        head ? "py-2 text-[11px] font-semibold text-zinc-500 border-b border-zinc-100" : "py-2.5 text-xs border-b border-zinc-100 last:border-b-0"
+        head ? "py-2 text-[11px] font-semibold text-slate-500 border-b border-blue-50" : "py-2.5 text-xs border-b border-blue-50 last:border-b-0"
       } ${className}`}
     >
       {children}
@@ -916,10 +916,10 @@ const NumCell = ({ children, className = "" }) => (
 function RowLabel({ dot, title, sub }) {
   return (
     <div className="flex items-start gap-2.5 min-w-0">
-      <span className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${DOT[dot] || DOT.zinc}`} />
+      <span className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${DOT[dot] || DOT.slate}`} />
       <div className="min-w-0">
-        <div className="font-medium text-zinc-900">{title}</div>
-        {sub && <div className="text-[11px] text-zinc-500 font-mono">{sub}</div>}
+        <div className="font-medium text-[#08205c]">{title}</div>
+        {sub && <div className="text-[11px] text-slate-500 font-mono">{sub}</div>}
       </div>
     </div>
   );
@@ -927,15 +927,15 @@ function RowLabel({ dot, title, sub }) {
 
 function Chip({ icon: Icon, label, children }) {
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 bg-zinc-50 px-2.5 py-1 text-[11px] text-zinc-600">
-      {Icon && <Icon className="w-3 h-3 text-zinc-400" />}
+    <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-100 bg-blue-50/60 px-2.5 py-1 text-[11px] text-slate-600">
+      {Icon && <Icon className="w-3 h-3 text-slate-400" />}
       <span>{label}</span>
-      <strong className="font-semibold text-zinc-900">{children}</strong>
+      <strong className="font-semibold text-[#08205c]">{children}</strong>
     </span>
   );
 }
 
-const LBL = "block text-[11px] font-semibold text-zinc-500 uppercase tracking-wider mb-1";
+const LBL = "block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1";
 
 /* ============================== page ============================== */
 
@@ -1709,7 +1709,7 @@ export function ReportsPage() {
   const STK_COLS = "grid-cols-[minmax(0,1fr)_104px_56px]";
   const tabClass = (active) =>
     `inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition ${
-      active ? "bg-zinc-950 text-white shadow-sm" : "text-zinc-600 hover:text-zinc-950"
+      active ? "bg-[#1d4ed8] text-white shadow-sm" : "text-slate-600 hover:text-[#1d4ed8]"
     }`;
 
   return (
@@ -1721,7 +1721,7 @@ export function ReportsPage() {
               type="button"
               size="sm"
               onClick={() => { setDetailClientKey(null); setStatusFilter("ALL"); }}
-              className="h-8 px-3.5 text-xs font-semibold gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm ring-1 ring-indigo-700/20"
+              className="h-8 px-3.5 text-xs font-semibold gap-1.5 bg-[#1d4ed8] hover:bg-[#1e40af] text-white shadow-sm ring-1 ring-blue-700/20"
               data-testid="reports-detail-back-btn"
             >
               <ArrowLeft className="w-3.5 h-3.5" strokeWidth={2.25} />
@@ -1746,30 +1746,30 @@ export function ReportsPage() {
           {reportType !== "PAYMENT" && (
             <Button
               type="button" variant="outline" size="icon" onClick={() => setTallyInfoOpen(true)}
-              className="h-9 w-9 border-zinc-300 text-zinc-700 hover:bg-zinc-100"
+              className="h-9 w-9 border-blue-200 text-slate-700 hover:bg-blue-50"
               title="Live Tally & Reconciliation" aria-label="Live Tally & Reconciliation"
             >
               <Info className="w-4 h-4 text-blue-600" />
             </Button>
           )}
-          <Button type="button" variant="outline" onClick={handleDownloadPdf} className="h-9 px-3.5 text-xs font-semibold gap-1.5 border-zinc-300">
+          <Button type="button" variant="outline" onClick={handleDownloadPdf} className="h-9 px-3.5 text-xs font-semibold gap-1.5 border-blue-200">
             <FileText className="w-4 h-4 text-rose-600" />
             <span>Download PDF</span>
           </Button>
-          <Button type="button" onClick={handleDownloadCsv} className="h-9 px-4 text-xs font-semibold gap-1.5 bg-zinc-950 text-white hover:bg-zinc-800">
+          <Button type="button" onClick={handleDownloadCsv} className="h-9 px-4 text-xs font-semibold gap-1.5 bg-[#1d4ed8] text-white hover:bg-[#1e40af]">
             <FileSpreadsheet className="w-4 h-4 text-emerald-400" />
             <span>Download CSV</span>
             <Download className="w-3.5 h-3.5 ml-0.5" />
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button type="button" variant="outline" className="h-9 px-3.5 text-xs font-semibold gap-1.5 border-zinc-300 bg-white" data-testid="reports-more-exports">
-                <Download className="w-3.5 h-3.5 text-zinc-700" />
+              <Button type="button" variant="outline" className="h-9 px-3.5 text-xs font-semibold gap-1.5 border-blue-200 bg-white" data-testid="reports-more-exports">
+                <Download className="w-3.5 h-3.5 text-slate-700" />
                 <span>Exports (Stock / Customer / Master)</span>
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-60 bg-white">
-              <DropdownMenuLabel className="text-[11px] uppercase text-zinc-500">Stock &amp; Customer Reports</DropdownMenuLabel>
+              <DropdownMenuLabel className="text-[11px] uppercase text-slate-500">Stock &amp; Customer Reports</DropdownMenuLabel>
               <DropdownMenuItem
                 onClick={() =>
                   downloadAuthenticatedFile("/inventory/export", { format: "xlsx", customerId: customerId || undefined }, "stock-report.xlsx")
@@ -1798,7 +1798,7 @@ export function ReportsPage() {
                 Customer Report (Excel .xlsx)
               </DropdownMenuItem>
               <DropdownMenuSeparator />
-              <DropdownMenuLabel className="text-[11px] uppercase text-zinc-500">Master Data</DropdownMenuLabel>
+              <DropdownMenuLabel className="text-[11px] uppercase text-slate-500">Master Data</DropdownMenuLabel>
               <DropdownMenuItem
                 onClick={() =>
                   downloadAuthenticatedFile("/products/export", { format: "xlsx" }, "product-master.xlsx")
@@ -1842,7 +1842,7 @@ export function ReportsPage() {
 
       {!isClientDetailMode && (
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="inline-flex items-center gap-1 bg-zinc-100 p-1 rounded-xl border border-zinc-200">
+          <div className="inline-flex items-center gap-1 bg-blue-50 p-1 rounded-xl border border-blue-100">
             <button
               type="button"
               onClick={() => { setReportType("STOCK"); setDetailClientKey(null); setSelectedStockId(""); setStatusFilter("ALL"); }}
@@ -1869,13 +1869,13 @@ export function ReportsPage() {
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-600 bg-white px-3 py-1.5 rounded-lg border border-zinc-200">
-            <Users className="w-3.5 h-3.5 text-zinc-400" />
+          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 bg-white px-3 py-1.5 rounded-lg border border-blue-100">
+            <Users className="w-3.5 h-3.5 text-slate-400" />
             <span>Client:</span>
-            <span className="font-bold text-zinc-900">{selectedCustomerName}</span>
+            <span className="font-bold text-[#08205c]">{selectedCustomerName}</span>
             {selectedStockId && reportType === "DISPATCH" && (
               <>
-                <span className="text-zinc-300">|</span>
+                <span className="text-blue-200">|</span>
                 <Layers className="w-3.5 h-3.5 text-blue-600" />
                 <span className="font-mono font-bold text-blue-700">{selectedStockId}</span>
               </>
@@ -1884,7 +1884,7 @@ export function ReportsPage() {
         </div>
       )}
 
-      <div className="bg-white border border-zinc-200 rounded-xl p-4 shadow-sm space-y-4">
+      <div className="bg-white border border-blue-100 rounded-xl p-4 shadow-sm space-y-4">
         <DatePeriodFilterBar
           selectedPeriod={selectedPeriod}
           selectedYear={selectedYear}
@@ -1901,7 +1901,7 @@ export function ReportsPage() {
           }}
         />
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 pt-2 border-t border-zinc-100">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 pt-2 border-t border-blue-50">
           {!isClientDetailMode && (
             <div>
               <label className={LBL}>Client / Customer</label>
@@ -1999,22 +1999,22 @@ export function ReportsPage() {
 
       {reportType === "PAYMENT" && isClientDetailMode ? (
         <div className="space-y-4">
-          <div className="bg-white border border-zinc-200 rounded-xl px-4 py-3 shadow-sm flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="font-bold text-zinc-900 flex items-center gap-2">
-              <Receipt className="w-4 h-4 text-zinc-600" />
+          <div className="bg-white border border-blue-100 rounded-xl px-4 py-3 shadow-sm flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="font-bold text-[#08205c] flex items-center gap-2">
+              <Receipt className="w-4 h-4 text-slate-600" />
               <span>Invoice-Wise Detail — {selectedCustomerName}</span>
             </div>
-            <div className="font-mono text-[11px] text-zinc-500">
+            <div className="font-mono text-[11px] text-slate-500">
               {activeRows.length} {activeRows.length === 1 ? "invoice" : "invoices"} • {activePeriodLabel}
             </div>
           </div>
 
           {isLoading ? (
-            <div className="bg-white border border-zinc-200 rounded-xl py-12 text-center text-xs text-zinc-500">
+            <div className="bg-white border border-blue-100 rounded-xl py-12 text-center text-xs text-slate-500">
               Loading client invoice details...
             </div>
           ) : activeRows.length === 0 ? (
-            <div className="bg-white border border-zinc-200 rounded-xl py-14 text-center text-xs text-zinc-500">
+            <div className="bg-white border border-blue-100 rounded-xl py-14 text-center text-xs text-slate-500">
               No invoices found for this client in the selected duration.
             </div>
           ) : (
@@ -2023,18 +2023,18 @@ export function ReportsPage() {
                 const halfGst = (inv.gstPercent / 2).toFixed(1);
                 const halfGstAmt = +(inv.gstAmount / 2).toFixed(2);
                 return (
-                  <div key={inv.id} className="bg-white border border-zinc-300 rounded-xl shadow-sm overflow-hidden text-xs">
-                    <div className="px-4 py-3 bg-zinc-50 border-b border-zinc-200 flex flex-wrap items-center justify-between gap-3">
+                  <div key={inv.id} className="bg-white border border-blue-200 rounded-xl shadow-sm overflow-hidden text-xs">
+                    <div className="px-4 py-3 bg-blue-50/60 border-b border-blue-100 flex flex-wrap items-center justify-between gap-3">
                       <div className="flex flex-wrap items-center gap-3">
-                        <span className="font-mono text-sm font-bold text-zinc-950">{inv.invoiceNumber}</span>
-                        <span className={`inline-block px-2 py-0.5 rounded-full border text-[11px] font-semibold ${STATUS_STYLES[inv.status] || "bg-zinc-100 text-zinc-700 border-zinc-200"}`}>
+                        <span className="font-mono text-sm font-bold text-[#08205c]">{inv.invoiceNumber}</span>
+                        <span className={`inline-block px-2 py-0.5 rounded-full border text-[11px] font-semibold ${STATUS_STYLES[inv.status] || "bg-blue-50 text-slate-700 border-blue-100"}`}>
                           {inv.status}
                         </span>
-                        <span className="text-[11px] text-zinc-500 font-mono">
-                          Bill Date: <strong className="text-zinc-800">{formatDate(inv.reportDate)}</strong>
+                        <span className="text-[11px] text-slate-500 font-mono">
+                          Bill Date: <strong className="text-slate-800">{formatDate(inv.reportDate)}</strong>
                         </span>
-                        <span className="text-[11px] text-zinc-500 font-mono">
-                          Duration: <strong className="text-zinc-800">{formatDate(inv.startInDate)}</strong> → <strong className="text-zinc-800">{formatDate(inv.lastDispatchDate)}</strong>
+                        <span className="text-[11px] text-slate-500 font-mono">
+                          Duration: <strong className="text-slate-800">{formatDate(inv.startInDate)}</strong> → <strong className="text-slate-800">{formatDate(inv.lastDispatchDate)}</strong>
                         </span>
                         {inv.status === "PAID" && (
                           <span className="inline-flex flex-wrap items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-[11px] font-mono text-emerald-900">
@@ -2061,14 +2061,14 @@ export function ReportsPage() {
                       </div>
                     </div>
 
-                    <div className="px-4 py-3 border-b border-zinc-200 bg-white grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div className="px-4 py-3 border-b border-blue-100 bg-white grid grid-cols-1 md:grid-cols-2 gap-3">
                       <div>
-                        <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 mb-1.5">
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
                           Stocks in Invoice ({inv.stockIds.length})
                         </div>
                         <div className="flex flex-wrap gap-1.5">
                           {inv.stockIds.length === 0 ? (
-                            <span className="text-zinc-400 text-[11px]">—</span>
+                            <span className="text-slate-400 text-[11px]">—</span>
                           ) : (
                             inv.stockIds.map((sid) => (
                               <span
@@ -2083,29 +2083,29 @@ export function ReportsPage() {
                       </div>
 
                       <div>
-                        <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 mb-1.5">
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
                           Dispatch (Inv #) (Weeks) @ Rate/w ({inv.dispatchCount})
                         </div>
-                        <div className="border border-zinc-200 rounded overflow-x-auto bg-white">
+                        <div className="border border-blue-100 rounded overflow-x-auto bg-white">
                           {inv.dispatchesList.length === 0 ? (
-                            <div className="px-3 py-2 text-zinc-400 text-[11px]">—</div>
+                            <div className="px-3 py-2 text-slate-400 text-[11px]">—</div>
                           ) : (
                             <table className="w-full text-[11px] font-mono border-collapse">
                               <thead>
-                                <tr className="bg-zinc-50 text-[10px] text-zinc-500 border-b border-zinc-200">
+                                <tr className="bg-blue-50/60 text-[10px] text-slate-500 border-b border-blue-100">
                                   <th className="px-2.5 py-1.5 text-left font-semibold">Dispatch</th>
                                   <th className="px-2.5 py-1.5 text-left font-semibold">Inv #</th>
                                   <th className="px-2.5 py-1.5 text-center font-semibold">Weeks</th>
                                   <th className="px-2.5 py-1.5 text-right font-semibold">Rate/w</th>
                                 </tr>
                               </thead>
-                              <tbody className="divide-y divide-zinc-100">
+                              <tbody className="divide-y divide-blue-50">
                                 {inv.dispatchesList.map((d, i) => (
                                   <tr key={`${d.dispatchId}-${i}`}>
                                     <td className="px-2.5 py-1.5 font-semibold text-sky-900">{d.dispatchId}</td>
                                     <td className="px-2.5 py-1.5 text-indigo-800">{d.dispatchInvoiceNumber || "—"}</td>
-                                    <td className="px-2.5 py-1.5 text-center text-zinc-800">{d.weeks}w</td>
-                                    <td className="px-2.5 py-1.5 text-right text-zinc-900">{fmtMoney(d.rate)}</td>
+                                    <td className="px-2.5 py-1.5 text-center text-slate-800">{d.weeks}w</td>
+                                    <td className="px-2.5 py-1.5 text-right text-[#08205c]">{fmtMoney(d.rate)}</td>
                                   </tr>
                                 ))}
                               </tbody>
@@ -2118,56 +2118,56 @@ export function ReportsPage() {
                     <div className="overflow-x-auto">
                       <table className="w-full text-left border-collapse">
                         <thead>
-                          <tr className="bg-[#fde047] text-zinc-950 border-b border-zinc-300 text-[11px] font-bold">
-                            <th className="p-2 border-r border-zinc-300">Product Name</th>
-                            <th className="p-2 border-r border-zinc-300">Stock ID</th>
-                            <th className="p-2 border-r border-zinc-300">Dispatch ID</th>
-                            <th className="p-2 border-r border-zinc-300">Dispatch Inv #</th>
-                            <th className="p-2 border-r border-zinc-300 text-center">Qty / Unit</th>
-                            <th className="p-2 border-r border-zinc-300">Batch No</th>
-                            <th className="p-2 border-r border-zinc-300 text-center">In Date</th>
-                            <th className="p-2 border-r border-zinc-300 text-center">Out Date</th>
-                            <th className="p-2 border-r border-zinc-300 text-center">No of Week</th>
-                            <th className="p-2 border-r border-zinc-300 text-right">Rate / Week</th>
+                          <tr className="bg-[#fde047] text-[#08205c] border-b border-blue-200 text-[11px] font-bold">
+                            <th className="p-2 border-r border-blue-200">Product Name</th>
+                            <th className="p-2 border-r border-blue-200">Stock ID</th>
+                            <th className="p-2 border-r border-blue-200">Dispatch ID</th>
+                            <th className="p-2 border-r border-blue-200">Dispatch Inv #</th>
+                            <th className="p-2 border-r border-blue-200 text-center">Qty / Unit</th>
+                            <th className="p-2 border-r border-blue-200">Batch No</th>
+                            <th className="p-2 border-r border-blue-200 text-center">In Date</th>
+                            <th className="p-2 border-r border-blue-200 text-center">Out Date</th>
+                            <th className="p-2 border-r border-blue-200 text-center">No of Week</th>
+                            <th className="p-2 border-r border-blue-200 text-right">Rate / Week</th>
                             <th className="p-2 text-right">Amount (INR)</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-zinc-200">
+                        <tbody className="divide-y divide-blue-100">
                           {inv.items.map((it) => (
-                            <tr key={it.key} className="hover:bg-zinc-50/60">
-                              <td className="p-2 border-r border-zinc-200 font-medium text-zinc-900">{it.productName}</td>
-                              <td className="p-2 border-r border-zinc-200 font-mono text-[11px]">{it.stockBusinessId}</td>
-                              <td className="p-2 border-r border-zinc-200 font-mono text-[11px] font-semibold text-sky-800">{it.dispatchBusinessId}</td>
-                              <td className="p-2 border-r border-zinc-200 font-mono text-[11px]">
+                            <tr key={it.key} className="hover:bg-blue-50/40">
+                              <td className="p-2 border-r border-blue-100 font-medium text-[#08205c]">{it.productName}</td>
+                              <td className="p-2 border-r border-blue-100 font-mono text-[11px]">{it.stockBusinessId}</td>
+                              <td className="p-2 border-r border-blue-100 font-mono text-[11px] font-semibold text-sky-800">{it.dispatchBusinessId}</td>
+                              <td className="p-2 border-r border-blue-100 font-mono text-[11px]">
                                 {it.dispatchInvoiceNumber ? (
                                   <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 font-semibold">
                                     {it.dispatchInvoiceNumber}
                                   </span>
                                 ) : (
-                                  <span className="text-zinc-400">—</span>
+                                  <span className="text-slate-400">—</span>
                                 )}
                               </td>
-                              <td className="p-2 border-r border-zinc-200 text-center font-mono font-semibold whitespace-nowrap">
-                                {fmt(it.quantity)} <span className="text-zinc-500 font-normal text-[10px]">{it.unit}</span>
+                              <td className="p-2 border-r border-blue-100 text-center font-mono font-semibold whitespace-nowrap">
+                                {fmt(it.quantity)} <span className="text-slate-500 font-normal text-[10px]">{it.unit}</span>
                               </td>
-                              <td className="p-2 border-r border-zinc-200 font-mono text-[11px]">{it.batchNumber}</td>
-                              <td className="p-2 border-r border-zinc-200 text-center font-mono text-[11px]">{formatDate(it.inDate)}</td>
-                              <td className="p-2 border-r border-zinc-200 text-center font-mono text-[11px]">{formatDate(it.dispatchDate)}</td>
-                              <td className="p-2 border-r border-zinc-200 text-center font-mono">{it.billableWeeks}</td>
-                              <td className="p-2 border-r border-zinc-200 text-right font-mono">{fmtMoney(it.rate)}</td>
+                              <td className="p-2 border-r border-blue-100 font-mono text-[11px]">{it.batchNumber}</td>
+                              <td className="p-2 border-r border-blue-100 text-center font-mono text-[11px]">{formatDate(it.inDate)}</td>
+                              <td className="p-2 border-r border-blue-100 text-center font-mono text-[11px]">{formatDate(it.dispatchDate)}</td>
+                              <td className="p-2 border-r border-blue-100 text-center font-mono">{it.billableWeeks}</td>
+                              <td className="p-2 border-r border-blue-100 text-right font-mono">{fmtMoney(it.rate)}</td>
                               <td className="p-2 text-right font-mono font-semibold">{fmtMoney(it.subtotal)}</td>
                             </tr>
                           ))}
 
-                          <tr className="font-bold border-t border-zinc-300 bg-zinc-50">
-                            <td colSpan={10} className="p-2 border-r border-zinc-200">Storage Subtotal</td>
+                          <tr className="font-bold border-t border-blue-200 bg-blue-50/60">
+                            <td colSpan={10} className="p-2 border-r border-blue-100">Storage Subtotal</td>
                             <td className="p-2 text-right font-mono">{fmtMoney(inv.storageSubtotal)}</td>
                           </tr>
 
                           {(inv.additionalCharges || []).map((c, cIdx) => (
-                            <tr key={c.id || `ch-${cIdx}`} className="text-zinc-700">
-                              <td colSpan={10} className="p-2 border-r border-zinc-200 pl-4">
-                                <span className="font-medium text-zinc-900">
+                            <tr key={c.id || `ch-${cIdx}`} className="text-slate-700">
+                              <td colSpan={10} className="p-2 border-r border-blue-100 pl-4">
+                                <span className="font-medium text-[#08205c]">
                                   {(c.name || "Additional Charge").replace(/charege/i, "Charge").trim()}
                                 </span>
                               </td>
@@ -2175,18 +2175,18 @@ export function ReportsPage() {
                             </tr>
                           ))}
 
-                          <tr className="font-bold border-t border-zinc-300">
-                            <td colSpan={10} className="p-2 border-r border-zinc-200">Net Total (Pre-tax Subtotal)</td>
+                          <tr className="font-bold border-t border-blue-200">
+                            <td colSpan={10} className="p-2 border-r border-blue-100">Net Total (Pre-tax Subtotal)</td>
                             <td className="p-2 text-right font-mono">{fmtMoney(inv.netTotal)}</td>
                           </tr>
 
                           <tr>
-                            <td colSpan={10} className="p-2 text-right border-r border-zinc-200 text-zinc-600">Including TAX: CGST ({halfGst}%)</td>
-                            <td className="p-2 text-right font-mono text-zinc-700">{fmtMoney(halfGstAmt)}</td>
+                            <td colSpan={10} className="p-2 text-right border-r border-blue-100 text-slate-600">Including TAX: CGST ({halfGst}%)</td>
+                            <td className="p-2 text-right font-mono text-slate-700">{fmtMoney(halfGstAmt)}</td>
                           </tr>
                           <tr>
-                            <td colSpan={10} className="p-2 text-right border-r border-zinc-200 text-zinc-600">SGST ({halfGst}%)</td>
-                            <td className="p-2 text-right font-mono text-zinc-700">{fmtMoney(halfGstAmt)}</td>
+                            <td colSpan={10} className="p-2 text-right border-r border-blue-100 text-slate-600">SGST ({halfGst}%)</td>
+                            <td className="p-2 text-right font-mono text-slate-700">{fmtMoney(halfGstAmt)}</td>
                           </tr>
                         </tbody>
                       </table>
@@ -2200,7 +2200,7 @@ export function ReportsPage() {
                 );
               })}
 
-              <div className="bg-white border border-zinc-200 rounded-xl overflow-hidden shadow-sm">
+              <div className="bg-white border border-blue-100 rounded-xl overflow-hidden shadow-sm">
                 <Pagination
                   page={safePage}
                   pageCount={pageCount}
@@ -2214,10 +2214,10 @@ export function ReportsPage() {
           )}
         </div>
       ) : (
-        <div className="bg-white border border-zinc-200 rounded-xl overflow-hidden shadow-sm">
-          <div className="px-4 py-3 border-b border-zinc-200 bg-zinc-50/70 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="font-bold text-zinc-900 flex items-center gap-2">
-              <Calendar className="w-4 h-4 text-zinc-500" />
+        <div className="bg-white border border-blue-100 rounded-xl overflow-hidden shadow-sm">
+          <div className="px-4 py-3 border-b border-blue-100 bg-blue-50/50 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="font-bold text-[#08205c] flex items-center gap-2">
+              <Calendar className="w-4 h-4 text-slate-500" />
               <span>
                 {reportType === "STOCK"
                   ? "Stock Report"
@@ -2227,15 +2227,15 @@ export function ReportsPage() {
                 — {selectedCustomerName}
               </span>
             </div>
-            <div className="font-mono text-[11px] text-zinc-500">
+            <div className="font-mono text-[11px] text-slate-500">
               {activeRows.length} {activeRows.length === 1 ? "record" : "records"} • {activePeriodLabel}
             </div>
           </div>
 
           {isLoading ? (
-            <div className="py-12 text-center text-xs text-zinc-500">Loading lifecycle report data...</div>
+            <div className="py-12 text-center text-xs text-slate-500">Loading lifecycle report data...</div>
           ) : activeRows.length === 0 ? (
-            <div className="py-14 text-center text-xs text-zinc-500">No records match the selected client and duration filters.</div>
+            <div className="py-14 text-center text-xs text-slate-500">No records match the selected client and duration filters.</div>
           ) : (
             <>
               <GroupedTable
@@ -2265,14 +2265,14 @@ export function ReportsPage() {
 
       <Dialog open={tallyInfoOpen} onOpenChange={setTallyInfoOpen}>
         <DialogContent className="sm:max-w-2xl bg-white p-0 gap-0 overflow-hidden">
-          <DialogHeader className="px-6 pt-6 pb-4 border-b border-zinc-200 space-y-3 text-left">
+          <DialogHeader className="px-6 pt-6 pb-4 border-b border-blue-100 space-y-3 text-left">
             <div className="flex items-start gap-3">
               <div className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center shrink-0">
                 <CheckCircle2 className="w-5 h-5 text-blue-600" />
               </div>
               <div className="min-w-0">
-                <DialogTitle className="text-base font-bold text-zinc-950">Figures tally and reconciliation</DialogTitle>
-                <DialogDescription className="text-xs text-zinc-500 mt-0.5">
+                <DialogTitle className="text-base font-bold text-[#08205c]">Figures tally and reconciliation</DialogTitle>
+                <DialogDescription className="text-xs text-slate-500 mt-0.5">
                   Shows how the summary numbers add up for the filters you have selected.
                 </DialogDescription>
               </div>
@@ -2286,7 +2286,7 @@ export function ReportsPage() {
             </div>
           </DialogHeader>
 
-          <div className="px-6 py-5 space-y-4 max-h-[68vh] overflow-y-auto bg-zinc-50/50">
+          <div className="px-6 py-5 space-y-4 max-h-[68vh] overflow-y-auto bg-blue-50/40">
             <TallySection title="1. Requests by status" hint="Every request falls into exactly one of these groups.">
               <GridRow head cols={REQ_COLS}>
                 <div>Status</div>
@@ -2332,7 +2332,7 @@ export function ReportsPage() {
                 <NumCell>Quantity</NumCell>
                 <NumCell>Share</NumCell>
               </GridRow>
-              <GridRow cols={STK_COLS} className="bg-zinc-50 font-bold text-zinc-950">
+              <GridRow cols={STK_COLS} className="bg-blue-50/60 font-bold text-[#08205c]">
                 <div>Received quantity</div>
                 <NumCell>{fmt(t.receiveQuantity)}</NumCell>
                 <NumCell>100%</NumCell>
@@ -2346,13 +2346,13 @@ export function ReportsPage() {
                 <GridRow key={row.label} cols={STK_COLS}>
                   <RowLabel dot={row.dot} title={row.label} />
                   <NumCell className={`font-bold ${row.tone}`}>{fmt(row.qty)}</NumCell>
-                  <NumCell className="text-zinc-500">{pct(row.qty, t.receiveQuantity)}%</NumCell>
+                  <NumCell className="text-slate-500">{pct(row.qty, t.receiveQuantity)}%</NumCell>
                 </GridRow>
               ))}
-              <GridRow cols={STK_COLS} className={variance === 0 ? "text-zinc-500" : "bg-amber-50/70 text-amber-900"}>
+              <GridRow cols={STK_COLS} className={variance === 0 ? "text-slate-500" : "bg-amber-50/70 text-amber-900"}>
                 <div className="flex items-start gap-2.5 min-w-0">
                   <span className="mt-0.5 shrink-0">
-                    {variance === 0 ? <span className="block w-2 h-2 mt-1 rounded-full bg-zinc-300" /> : <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />}
+                    {variance === 0 ? <span className="block w-2 h-2 mt-1 rounded-full bg-blue-200" /> : <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />}
                   </span>
                   <div>
                     <div className="font-medium">Adjustments or other-period difference</div>
@@ -2372,18 +2372,18 @@ export function ReportsPage() {
               </GridRow>
             </TallySection>
 
-            <p className="text-[11px] text-zinc-500 px-1">
+            <p className="text-[11px] text-slate-500 px-1">
               Cancelled and rejected requests are not deducted from stock, so they do not appear in section 2.
-              Total requested: <strong className="text-zinc-700">{fmt(t.requestCount)}</strong> requests, {fmt(t.requestQuantity)} qty.
-              Total approved (including dispatched): <strong className="text-zinc-700">{fmt(t.approvedCount)}</strong> requests, {fmt(t.approvedQuantity)} qty.
+              Total requested: <strong className="text-slate-700">{fmt(t.requestCount)}</strong> requests, {fmt(t.requestQuantity)} qty.
+              Total approved (including dispatched): <strong className="text-slate-700">{fmt(t.approvedCount)}</strong> requests, {fmt(t.approvedQuantity)} qty.
             </p>
           </div>
 
-          <div className="px-6 py-3 border-t border-zinc-200 bg-white flex items-center justify-between gap-3">
-            <span className="text-[11px] text-zinc-500">
+          <div className="px-6 py-3 border-t border-blue-100 bg-white flex items-center justify-between gap-3">
+            <span className="text-[11px] text-slate-500">
               {variance === 0 ? "Received stock is fully accounted for." : `${fmt(Math.abs(variance))} units are not explained by requests in this view.`}
             </span>
-            <Button type="button" onClick={() => setTallyInfoOpen(false)} className="h-9 px-5 text-xs font-semibold bg-zinc-950 text-white hover:bg-zinc-800">
+            <Button type="button" onClick={() => setTallyInfoOpen(false)} className="h-9 px-5 text-xs font-semibold bg-[#1d4ed8] text-white hover:bg-[#1e40af]">
               Close
             </Button>
           </div>

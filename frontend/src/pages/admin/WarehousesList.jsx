@@ -56,7 +56,7 @@ export default function WarehousesList() {
         title="Warehouses"
         description="Manage all tenant warehouses on the platform."
         actions={
-          <Button onClick={() => { setEditing(null); setFormOpen(true); }} className="bg-zinc-950 hover:bg-zinc-800 text-white h-10" data-testid="wh-create-button">
+          <Button onClick={() => { setEditing(null); setFormOpen(true); }} className="bg-[#1d4ed8] hover:bg-[#1e40af] text-white h-10" data-testid="wh-create-button">
             <Plus className="w-4 h-4 mr-1.5" /> New warehouse
           </Button>
         }
@@ -70,7 +70,7 @@ export default function WarehousesList() {
         testIdPrefix="wh"
       />
 
-      <div className="bg-white border border-zinc-200 rounded-lg overflow-hidden">
+      <div className="bg-white border border-blue-100 rounded-lg overflow-hidden shadow-sm">
         {q.isLoading ? (
           <TableSkeleton cols={5} rows={6} />
         ) : items.length === 0 ? (
@@ -78,13 +78,13 @@ export default function WarehousesList() {
             icon={Warehouse}
             title={search || status ? 'No matching warehouses' : 'No warehouses yet'}
             description={search || status ? 'Try adjusting your filters.' : 'Create your first warehouse to onboard a tenant.'}
-            action={<Button onClick={() => setFormOpen(true)} className="bg-zinc-950 hover:bg-zinc-800 text-white"><Plus className="w-4 h-4 mr-1.5" /> New warehouse</Button>}
+            action={<Button onClick={() => setFormOpen(true)} className="bg-[#1d4ed8] hover:bg-[#1e40af] text-white"><Plus className="w-4 h-4 mr-1.5" /> New warehouse</Button>}
           />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm" data-testid="warehouses-table">
               <thead>
-                <tr className="bg-zinc-50 text-zinc-500 text-[11px] uppercase tracking-wider font-semibold">
+                <tr className="bg-blue-50/70 text-[#08205c] text-[11px] uppercase tracking-wider font-semibold border-b border-blue-100">
                   <Th>Name</Th>
                   <Th>Contact</Th>
                   <Th>Email</Th>
@@ -95,11 +95,11 @@ export default function WarehousesList() {
                   <Th></Th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-100">
+              <tbody className="divide-y divide-blue-50">
                 {items.map((w) => (
-                  <tr key={w.id} className="hover:bg-zinc-50 transition-colors" data-testid={`wh-row-${w.id}`}>
+                  <tr key={w.id} className="hover:bg-blue-50/40 transition-colors" data-testid={`wh-row-${w.id}`}>
                     <Td>
-                      <Link to={`/admin/warehouses/${w.id}`} className="font-medium text-zinc-950 hover:underline">{w.name}</Link>
+                      <Link to={`/admin/warehouses/${w.id}`} className="font-medium text-[#08205c] hover:text-[#1d4ed8] hover:underline">{w.name}</Link>
                       {w.subscription && !w.subscription.allowed && (
                         <span className="ml-2 text-[10px] uppercase tracking-widest font-mono text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded">
                           {w.subscription.state === 'TRIAL_EXPIRED'
@@ -116,17 +116,17 @@ export default function WarehousesList() {
                         <span className="ml-2 text-[10px] uppercase tracking-widest font-mono text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">ACTIVE PLAN</span>
                       )}
                     </Td>
-                    <Td className="text-zinc-700">{w.contactPersonName}</Td>
-                    <Td className="font-mono text-xs text-zinc-700">{w.email}</Td>
-                    <Td className="font-mono text-xs text-zinc-700">{w.mobile}</Td>
+                    <Td className="text-slate-700">{w.contactPersonName}</Td>
+                    <Td className="font-mono text-xs text-slate-700">{w.email}</Td>
+                    <Td className="font-mono text-xs text-slate-700">{w.mobile}</Td>
                     <Td className="text-right font-mono">{w.customerCount ?? 0}</Td>
                     <Td><StatusBadge status={w.status} testId={`wh-status-${w.id}`} /></Td>
-                    <Td className="font-mono text-xs text-zinc-500">{formatDate(w.createdAt)}</Td>
+                    <Td className="font-mono text-xs text-slate-500">{formatDate(w.createdAt)}</Td>
                     <Td className="text-right">
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                          <button className="p-1.5 hover:bg-zinc-100 rounded" data-testid={`wh-actions-${w.id}`}>
-                            <MoreVertical className="w-4 h-4 text-zinc-500" />
+                          <button className="p-1.5 hover:bg-blue-50 text-slate-500 hover:text-[#1d4ed8] rounded" data-testid={`wh-actions-${w.id}`}>
+                            <MoreVertical className="w-4 h-4" />
                           </button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="w-44">

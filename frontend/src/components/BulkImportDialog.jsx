@@ -140,17 +140,17 @@ export default function BulkImportDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl bg-white max-h-[88vh] flex flex-col" data-testid={`${testIdPrefix}-dialog`}>
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-lg font-bold text-zinc-950">
-            <FileSpreadsheet className="w-5 h-5 text-zinc-900" />
+          <DialogTitle className="flex items-center gap-2 text-lg font-bold text-[#08205c]">
+            <FileSpreadsheet className="w-5 h-5 text-[#1d4ed8]" />
             {title}
           </DialogTitle>
-          {description && <DialogDescription className="text-xs text-zinc-500">{description}</DialogDescription>}
+          {description && <DialogDescription className="text-xs text-slate-500">{description}</DialogDescription>}
         </DialogHeader>
 
         <form onSubmit={handleImport} className="space-y-4 overflow-y-auto pr-1">
-          <div className="rounded-lg border border-zinc-200 bg-zinc-50/70 p-3.5 space-y-2.5">
+          <div className="rounded-lg border border-blue-100 bg-blue-50/50 p-3.5 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-zinc-700">1. Download Sample Template</span>
+              <span className="text-xs font-semibold text-[#08205c]">1. Download Sample Template</span>
               <div className="flex items-center gap-2">
                 <Button
                   type="button"
@@ -175,27 +175,27 @@ export default function BulkImportDialog({
               </div>
             </div>
             {columnsHint.length > 0 && (
-              <div className="text-[11px] text-zinc-500">
-                Columns: <span className="font-mono text-zinc-700">{columnsHint.join(', ')}</span>
+              <div className="text-[11px] text-slate-500">
+                Columns: <span className="font-mono text-[#08205c]">{columnsHint.join(', ')}</span>
               </div>
             )}
           </div>
 
           <div className="space-y-1.5">
-            <Label className="text-xs font-semibold text-zinc-700">2. Upload CSV or Excel File (.csv, .xlsx, .xls)*</Label>
+            <Label className="text-xs font-semibold text-slate-700">2. Upload CSV or Excel File (.csv, .xlsx, .xls)*</Label>
             <input
               ref={fileRef}
               type="file"
               accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
               onChange={handleFileChange}
-              className="mt-1 block w-full text-xs text-zinc-700 file:mr-3 file:py-2 file:px-4 file:rounded-md file:border file:border-zinc-200 file:text-xs file:font-medium file:bg-zinc-100 file:hover:bg-zinc-200 file:cursor-pointer"
+              className="mt-1 block w-full text-xs text-slate-700 file:mr-3 file:py-2 file:px-4 file:rounded-md file:border file:border-blue-200 file:text-xs file:font-medium file:bg-blue-50 file:text-[#1d4ed8] file:hover:bg-blue-100 file:cursor-pointer"
               data-testid={`${testIdPrefix}-file`}
             />
           </div>
 
           {validating && (
-            <div className="flex items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-xs text-zinc-600">
-              <Loader2 className="w-4 h-4 animate-spin text-zinc-700" />
+            <div className="flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50/60 px-3.5 py-2.5 text-xs text-[#08205c]">
+              <Loader2 className="w-4 h-4 animate-spin text-[#1d4ed8]" />
               Validating file headers and rows…
             </div>
           )}
@@ -217,7 +217,7 @@ export default function BulkImportDialog({
           )}
 
           {activeReport && (
-            <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-3.5 space-y-3" data-testid={`${testIdPrefix}-result`}>
+            <div className="rounded-lg border border-blue-100 bg-blue-50/40 p-3.5 space-y-3" data-testid={`${testIdPrefix}-result`}>
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
                 <div className="flex flex-wrap items-center gap-3">
                   <span>Total: <strong>{activeReport.total}</strong></span>
@@ -244,18 +244,18 @@ export default function BulkImportDialog({
                   </div>
                   <div className="max-h-44 overflow-y-auto">
                     <table className="w-full text-xs text-left">
-                      <thead className="bg-zinc-50 text-[10px] uppercase text-zinc-500 border-b border-zinc-200 sticky top-0">
+                      <thead className="bg-blue-50/70 text-[10px] uppercase text-[#08205c] border-b border-blue-100 sticky top-0">
                         <tr>
                           <th className="px-3 py-1.5 w-16">Row</th>
                           <th className="px-3 py-1.5 w-32">Field</th>
                           <th className="px-3 py-1.5">Error</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-zinc-100">
+                      <tbody className="divide-y divide-blue-100">
                         {activeReport.errors.map((err, i) => (
                           <tr key={i} className="text-rose-700">
                             <td className="px-3 py-1.5 font-mono font-semibold">#{err.row}</td>
-                            <td className="px-3 py-1.5 font-mono text-[11px] text-zinc-700">{err.field || '—'}</td>
+                            <td className="px-3 py-1.5 font-mono text-[11px] text-slate-700">{err.field || '—'}</td>
                             <td className="px-3 py-1.5">{err.message}</td>
                           </tr>
                         ))}
@@ -277,7 +277,7 @@ export default function BulkImportDialog({
                       </div>
                     ))}
                     {activeReport.skippedRows.length > 20 && (
-                      <div className="text-zinc-500">…and {activeReport.skippedRows.length - 20} more</div>
+                      <div className="text-slate-500">…and {activeReport.skippedRows.length - 20} more</div>
                     )}
                   </div>
                 </div>
@@ -285,7 +285,7 @@ export default function BulkImportDialog({
             </div>
           )}
 
-          <DialogFooter className="pt-2 border-t border-zinc-100">
+          <DialogFooter className="pt-2 border-t border-blue-100">
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               {importedResult ? 'Close' : 'Cancel'}
             </Button>
@@ -293,7 +293,7 @@ export default function BulkImportDialog({
               <Button
                 type="submit"
                 disabled={!canImport}
-                className="bg-zinc-950 hover:bg-zinc-800 text-white gap-1.5"
+                className="bg-[#1d4ed8] hover:bg-[#1e40af] text-white gap-1.5"
                 data-testid={`${testIdPrefix}-submit`}
               >
                 {importing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}

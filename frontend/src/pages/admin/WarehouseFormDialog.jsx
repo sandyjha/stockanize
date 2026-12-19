@@ -110,7 +110,7 @@ export default function WarehouseFormDialog({ open, onOpenChange, initial, onSav
       <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto" data-testid="warehouse-form-dialog">
         <DialogHeader>
           <DialogTitle className="font-display text-2xl">{isEdit ? 'Edit warehouse' : 'Create new warehouse'}</DialogTitle>
-          <DialogDescription className="text-zinc-500">Warehouse tenant details, GST profile, and free-trial settings.</DialogDescription>
+          <DialogDescription className="text-slate-500">Warehouse tenant details, GST profile, and free-trial settings.</DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="space-y-5">
           <Section title="Warehouse details">
@@ -237,9 +237,9 @@ export default function WarehouseFormDialog({ open, onOpenChange, initial, onSav
             )}
           </Section>
 
-          <DialogFooter className="border-t border-zinc-200 pt-4">
+          <DialogFooter className="border-t border-blue-100 pt-4">
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} data-testid="wh-form-cancel">Cancel</Button>
-            <Button type="submit" disabled={loading} className="bg-zinc-950 hover:bg-zinc-800 text-white" data-testid="wh-form-submit">
+            <Button type="submit" disabled={loading} className="bg-[#1d4ed8] hover:bg-[#1e40af] text-white" data-testid="wh-form-submit">
               {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : isEdit ? 'Save changes' : 'Create warehouse'}
             </Button>
           </DialogFooter>
@@ -252,7 +252,7 @@ export default function WarehouseFormDialog({ open, onOpenChange, initial, onSav
 function Section({ title, children }) {
   return (
     <div className="space-y-3">
-      <div className="text-xs uppercase tracking-widest text-zinc-500 font-mono">{title}</div>
+      <div className="text-xs uppercase tracking-widest text-blue-700/80 font-mono">{title}</div>
       {children}
     </div>
   );
@@ -261,7 +261,7 @@ function Section({ title, children }) {
 function Field({ label, error, children, className = '' }) {
   return (
     <div className={`space-y-1.5 ${className}`}>
-      <Label className="text-xs text-zinc-600">{label}</Label>
+      <Label className="text-xs text-slate-600">{label}</Label>
       {children}
       {error && <div className="text-xs text-red-600">{error}</div>}
     </div>

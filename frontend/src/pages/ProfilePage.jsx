@@ -406,10 +406,10 @@ export default function ProfilePage() {
             {/* Personal Details */}
             <form
               onSubmit={saveProfile}
-              className="bg-white border border-zinc-200 rounded-lg p-6"
+              className="bg-white border border-blue-100 rounded-lg p-6 shadow-sm"
               data-testid="profile-form"
             >
-              <div className="text-xs uppercase tracking-widest text-zinc-500 font-mono mb-4">
+              <div className="text-xs uppercase tracking-widest text-blue-700/80 font-mono mb-4">
                 Personal details
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -433,8 +433,8 @@ export default function ProfilePage() {
                 </div>
                 <div className="md:col-span-2">
                   <Label className="text-xs">Email</Label>
-                  <Input value={q.data?.email || ''} disabled className="h-10 font-mono bg-zinc-50" />
-                  <div className="text-[11px] text-zinc-500 mt-1">
+                  <Input value={q.data?.email || ''} disabled className="h-10 font-mono bg-blue-50/40" />
+                  <div className="text-[11px] text-slate-500 mt-1">
                     Email cannot be changed. Contact platform admin if needed.
                   </div>
                 </div>
@@ -443,7 +443,7 @@ export default function ProfilePage() {
                 <Button
                   type="submit"
                   disabled={saving}
-                  className="bg-zinc-950 hover:bg-zinc-800 text-white"
+                  className="bg-[#1d4ed8] hover:bg-[#1e40af] text-white"
                   data-testid="profile-save-button"
                 >
                   {saving ? (
@@ -461,34 +461,34 @@ export default function ProfilePage() {
             {showBusinessSection && (
               <form
                 onSubmit={saveBusinessDetails}
-                className="bg-white border border-zinc-200 rounded-lg p-6 space-y-5"
+                className="bg-white border border-blue-100 rounded-lg p-6 space-y-5 shadow-sm"
                 data-testid="warehouse-business-form"
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <Building2 className="w-4 h-4 text-zinc-700" />
-                    <span className="text-xs uppercase tracking-widest text-zinc-500 font-mono">
+                    <Building2 className="w-4 h-4 text-[#1d4ed8]" />
+                    <span className="text-xs uppercase tracking-widest text-blue-700/80 font-mono">
                       Business profile, logo & tax details
                     </span>
                   </div>
                   {!canEditBusiness && (
-                    <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-zinc-100 text-zinc-600">
+                    <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-blue-50 text-[#1d4ed8] border border-blue-100">
                       Read only
                     </span>
                   )}
                 </div>
 
                 {warehouseQ.isLoading ? (
-                  <div className="py-6 text-xs text-zinc-500 flex items-center gap-2">
-                    <Loader2 className="w-4 h-4 animate-spin" />
+                  <div className="py-6 text-xs text-slate-500 flex items-center gap-2">
+                    <Loader2 className="w-4 h-4 animate-spin text-[#1d4ed8]" />
                     <span>Loading business profile...</span>
                   </div>
                 ) : (
                   <>
                     {/* Logo Upload */}
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-zinc-100">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-blue-50">
                       <div className="flex items-center gap-4">
-                        <div className="w-16 h-16 rounded-lg border border-zinc-200 bg-zinc-50 flex items-center justify-center overflow-hidden shrink-0">
+                        <div className="w-16 h-16 rounded-lg border border-blue-100 bg-blue-50/40 flex items-center justify-center overflow-hidden shrink-0">
                           {logoPreview ? (
                             <img
                               src={logoPreview}
@@ -496,12 +496,12 @@ export default function ProfilePage() {
                               className="w-full h-full object-contain p-1"
                             />
                           ) : (
-                            <ImageIcon className="w-5 h-5 text-zinc-400" />
+                            <ImageIcon className="w-5 h-5 text-blue-400" />
                           )}
                         </div>
                         <div>
-                          <div className="text-xs font-semibold text-zinc-900">Business logo</div>
-                          <div className="text-[11px] text-zinc-500 mt-0.5">
+                          <div className="text-xs font-semibold text-[#08205c]">Business logo</div>
+                          <div className="text-[11px] text-slate-500 mt-0.5">
                             PNG, JPG, WEBP, or SVG up to 2 MB.
                           </div>
                           {logoFile && (
@@ -548,19 +548,19 @@ export default function ProfilePage() {
                     </div>
 
                     {/* Displayed Summary */}
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3 rounded-lg bg-zinc-50 border border-zinc-200/80 p-3 text-xs">
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3 rounded-lg bg-blue-50/40 border border-blue-100 p-3 text-xs">
                       <div className="flex items-start gap-2">
-                        <MapPin className="w-4 h-4 text-zinc-500 shrink-0 mt-0.5" />
+                        <MapPin className="w-4 h-4 text-[#1d4ed8] shrink-0 mt-0.5" />
                         <div className="min-w-0">
-                          <div className="text-[10px] font-mono uppercase text-zinc-400">Address</div>
-                          <div className="font-medium text-zinc-800 break-words mt-0.5">{fullAddress}</div>
+                          <div className="text-[10px] font-mono uppercase text-blue-700/70">Address</div>
+                          <div className="font-medium text-slate-800 break-words mt-0.5">{fullAddress}</div>
                         </div>
                       </div>
                       <div className="flex items-start gap-2">
                         <FileCheck2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                         <div>
-                          <div className="text-[10px] font-mono uppercase text-zinc-400">GSTIN</div>
-                          <div className="font-mono font-bold text-zinc-900 mt-0.5">
+                          <div className="text-[10px] font-mono uppercase text-blue-700/70">GSTIN</div>
+                          <div className="font-mono font-bold text-[#08205c] mt-0.5">
                             {bizForm.gstNumber || '—'}
                           </div>
                         </div>
@@ -568,8 +568,8 @@ export default function ProfilePage() {
                       <div className="flex items-start gap-2">
                         <FileCheck2 className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
                         <div>
-                          <div className="text-[10px] font-mono uppercase text-zinc-400">PAN</div>
-                          <div className="font-mono font-bold text-zinc-900 mt-0.5">
+                          <div className="text-[10px] font-mono uppercase text-blue-700/70">PAN</div>
+                          <div className="font-mono font-bold text-[#08205c] mt-0.5">
                             {bizForm.panNumber || '—'}
                           </div>
                         </div>
@@ -676,7 +676,7 @@ export default function ProfilePage() {
                         <Button
                           type="submit"
                           disabled={isBizBusy}
-                          className="bg-zinc-950 hover:bg-zinc-800 text-white"
+                          className="bg-[#1d4ed8] hover:bg-[#1e40af] text-white"
                           data-testid="business-save-button"
                         >
                           {isBizBusy ? (
@@ -697,10 +697,10 @@ export default function ProfilePage() {
             {/* Change Password */}
             <form
               onSubmit={changePassword}
-              className="bg-white border border-zinc-200 rounded-lg p-6"
+              className="bg-white border border-blue-100 rounded-lg p-6 shadow-sm"
               data-testid="change-password-form"
             >
-              <div className="text-xs uppercase tracking-widest text-zinc-500 font-mono mb-4">
+              <div className="text-xs uppercase tracking-widest text-blue-700/80 font-mono mb-4">
                 Change password
               </div>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -740,14 +740,14 @@ export default function ProfilePage() {
                   />
                 </div>
               </div>
-              <div className="text-xs text-zinc-500 mt-3">
+              <div className="text-xs text-slate-500 mt-3">
                 Must have upper, lower, and a digit. Min 8 chars. All sessions will be revoked.
               </div>
               <div className="mt-5 flex justify-end">
                 <Button
                   type="submit"
                   disabled={changing}
-                  className="bg-zinc-950 hover:bg-zinc-800 text-white"
+                  className="bg-[#1d4ed8] hover:bg-[#1e40af] text-white"
                   data-testid="cp-submit"
                 >
                   {changing ? (
@@ -764,73 +764,73 @@ export default function ProfilePage() {
 
           {/* Right Account & Business Card */}
           <div className="space-y-6 h-fit">
-            <div className="bg-white border border-zinc-200 rounded-lg p-6">
-              <div className="text-xs uppercase tracking-widest text-zinc-500 font-mono mb-3">
+            <div className="bg-white border border-blue-100 rounded-lg p-6 shadow-sm">
+              <div className="text-xs uppercase tracking-widest text-blue-700/80 font-mono mb-3">
                 Account
               </div>
               <div className="space-y-3 text-sm">
                 <div>
-                  <div className="text-[10px] uppercase tracking-widest text-zinc-500 font-mono">
+                  <div className="text-[10px] uppercase tracking-widest text-slate-500 font-mono">
                     Role
                   </div>
-                  <div className="font-mono">{q.data?.role}</div>
+                  <div className="font-mono text-[#08205c]">{q.data?.role}</div>
                 </div>
                 <div>
-                  <div className="text-[10px] uppercase tracking-widest text-zinc-500 font-mono">
+                  <div className="text-[10px] uppercase tracking-widest text-slate-500 font-mono">
                     Last login
                   </div>
-                  <div className="font-mono text-xs">
+                  <div className="font-mono text-xs text-slate-700">
                     {q.data?.lastLoginAt ? formatDate(q.data.lastLoginAt) : '—'}
                   </div>
                 </div>
                 <div>
-                  <div className="text-[10px] uppercase tracking-widest text-zinc-500 font-mono">
+                  <div className="text-[10px] uppercase tracking-widest text-slate-500 font-mono">
                     Created
                   </div>
-                  <div className="font-mono text-xs">{formatDate(q.data?.createdAt)}</div>
+                  <div className="font-mono text-xs text-slate-700">{formatDate(q.data?.createdAt)}</div>
                 </div>
               </div>
             </div>
 
             {showBusinessSection && (
-              <div className="bg-white border border-zinc-200 rounded-lg p-6">
-                <div className="text-xs uppercase tracking-widest text-zinc-500 font-mono mb-3">
+              <div className="bg-white border border-blue-100 rounded-lg p-6 shadow-sm">
+                <div className="text-xs uppercase tracking-widest text-blue-700/80 font-mono mb-3">
                   Warehouse business
                 </div>
-                <div className="flex items-center gap-3 pb-3 mb-3 border-b border-zinc-100">
+                <div className="flex items-center gap-3 pb-3 mb-3 border-b border-blue-50">
                   {logoPreview ? (
                     <img
                       src={logoPreview}
                       alt="Warehouse logo"
-                      className="w-11 h-11 rounded border border-zinc-200 object-contain p-1 bg-zinc-50 shrink-0"
+                      className="w-11 h-11 rounded border border-blue-100 object-contain p-1 bg-blue-50/40 shrink-0"
                     />
                   ) : (
-                    <div className="w-11 h-11 rounded border border-zinc-200 bg-zinc-50 flex items-center justify-center shrink-0">
-                      <Building2 className="w-4 h-4 text-zinc-400" />
+                    <div className="w-11 h-11 rounded border border-blue-100 bg-blue-50/40 flex items-center justify-center shrink-0">
+                      <Building2 className="w-4 h-4 text-blue-400" />
                     </div>
                   )}
                   <div className="min-w-0">
-                    <div className="text-sm font-semibold text-zinc-900 truncate">
+                    <div className="text-sm font-semibold text-[#08205c] truncate">
                       {bizForm.companyName || bizForm.name || 'Warehouse'}
                     </div>
                     {bizForm.companyName && bizForm.name && bizForm.companyName !== bizForm.name && (
-                      <div className="text-[11px] font-medium text-zinc-600 truncate">
+                      <div className="text-[11px] font-medium text-slate-600 truncate">
                         {bizForm.name}
                       </div>
                     )}
-                    <div className="text-[11px] text-zinc-500 break-words">{fullAddress}</div>
+                    <div className="text-[11px] text-slate-500 break-words">{fullAddress}</div>
                   </div>
                 </div>
                 <div className="space-y-2 text-xs">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-zinc-500">GSTIN</span>
-                    <span className="font-mono font-semibold text-zinc-900">
+                    <span className="text-slate-500">GSTIN</span>
+                    <span className="font-mono font-semibold text-[#08205c]">
                       {bizForm.gstNumber || '—'}
                     </span>
                   </div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-zinc-500">PAN</span>
-                    <span className="font-mono font-semibold text-zinc-900">
+                    <span className="text-slate-500">PAN</span>
+                    <span className="font-mono font-semibold text-[#08205c]">
                       {bizForm.panNumber || '—'}
                     </span>
                   </div>
@@ -840,11 +840,11 @@ export default function ProfilePage() {
 
             {role === 'WAREHOUSE_ADMIN' && (
               <div
-                className="bg-white border border-zinc-200 rounded-lg p-6"
+                className="bg-white border border-blue-100 rounded-lg p-6 shadow-sm"
                 data-testid="profile-current-plan-card"
               >
                 <div className="flex items-center justify-between gap-2 mb-3">
-                  <div className="text-xs uppercase tracking-widest text-zinc-500 font-mono">
+                  <div className="text-xs uppercase tracking-widest text-blue-700/80 font-mono">
                     Current plan
                   </div>
                   {subscription && (
@@ -867,11 +867,11 @@ export default function ProfilePage() {
                 </div>
 
                 {warehouseQ.isLoading ? (
-                  <div className="text-xs text-zinc-400">Loading plan details…</div>
+                  <div className="text-xs text-slate-400">Loading plan details…</div>
                 ) : (
                   <div className="space-y-2.5 text-xs">
-                    <div className="flex items-center gap-2 text-sm font-semibold text-zinc-950">
-                      <ShieldCheck className="w-4 h-4 text-zinc-700 shrink-0" />
+                    <div className="flex items-center gap-2 text-sm font-semibold text-[#08205c]">
+                      <ShieldCheck className="w-4 h-4 text-[#1d4ed8] shrink-0" />
                       <span>
                         {subscription?.planType === 'TRIAL'
                           ? 'Free Trial'
@@ -882,21 +882,21 @@ export default function ProfilePage() {
                     </div>
 
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-zinc-500">Start date</span>
-                      <span className="font-mono text-zinc-900">
+                      <span className="text-slate-500">Start date</span>
+                      <span className="font-mono text-[#08205c]">
                         {planStart ? formatDate(planStart) : '—'}
                       </span>
                     </div>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-zinc-500">Expiry date</span>
-                      <span className="font-mono text-zinc-900">
+                      <span className="text-slate-500">Expiry date</span>
+                      <span className="font-mono text-[#08205c]">
                         {planEnd ? formatDate(planEnd) : 'No expiry'}
                       </span>
                     </div>
                     {subscription?.daysRemaining !== null && subscription?.daysRemaining !== undefined && (
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-zinc-500">Remaining</span>
-                        <span className="font-mono font-semibold text-zinc-900">
+                        <span className="text-slate-500">Remaining</span>
+                        <span className="font-mono font-semibold text-[#08205c]">
                           {subscription.daysRemaining < 0
                             ? 'Expired'
                             : subscription.daysRemaining === 0

@@ -109,22 +109,22 @@ export default function AddStockDialog({
   return (
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
       <DialogContent
-        className="max-w-xl p-0 overflow-hidden border-zinc-200 shadow-2xl rounded-2xl bg-white"
+        className="max-w-xl p-0 overflow-hidden border-blue-200 shadow-2xl rounded-2xl bg-white"
         data-testid="add-stock-dialog"
       >
-        <div className="bg-gradient-to-br from-zinc-900 to-zinc-800 text-white p-6 pb-5">
+        <div className="bg-gradient-to-br from-[#08205c] to-[#1d4ed8] text-white p-6 pb-5">
           <div className="flex items-start justify-between">
             <div className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-xl bg-white/10 flex items-center justify-center border border-white/15 backdrop-blur-md">
-                <Boxes className="w-5 h-5 text-zinc-100" />
+              <div className="h-10 w-10 rounded-xl bg-white/15 flex items-center justify-center border border-white/20 backdrop-blur-md">
+                <Boxes className="w-5 h-5 text-white" />
               </div>
               <div>
                 <DialogTitle className="text-xl font-semibold tracking-tight text-white">
                   Add Inbound Stock
                 </DialogTitle>
                 <div className="flex items-center gap-2 mt-1">
-                  <span className="text-xs text-zinc-400">Customer:</span>
-                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-white/15 text-zinc-100 border border-white/10">
+                  <span className="text-xs text-blue-100">Customer:</span>
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-white/15 text-white border border-white/20">
                     {effectiveCustomer?.businessName || (isFixedCustomer ? 'Unknown' : 'Select customer below')}
                   </span>
                 </div>
@@ -135,14 +135,14 @@ export default function AddStockDialog({
 
         <form onSubmit={submit} className="p-6 space-y-5 bg-white max-h-[75vh] overflow-y-auto">
           {!isFixedCustomer && (
-            <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/50 p-4 space-y-2">
-              <Label className="text-xs font-semibold uppercase tracking-wider text-zinc-600 flex items-center gap-1.5">
-                <Users className="w-3.5 h-3.5 text-zinc-400" />
+            <div className="rounded-xl border border-blue-100 bg-blue-50/40 p-4 space-y-2">
+              <Label className="text-xs font-semibold uppercase tracking-wider text-[#08205c] flex items-center gap-1.5">
+                <Users className="w-3.5 h-3.5 text-[#1d4ed8]" />
                 Customer *
               </Label>
               <Select value={selectedCustomerId || undefined} onValueChange={setSelectedCustomerId}>
                 <SelectTrigger
-                  className="bg-white border-zinc-300 hover:border-zinc-400 shadow-sm transition-colors text-sm"
+                  className="bg-white border-blue-200 hover:border-blue-300 shadow-sm transition-colors text-sm"
                   data-testid="inv-add-stock-customer-select"
                 >
                   <SelectValue
@@ -159,9 +159,9 @@ export default function AddStockDialog({
                   {customers.map((c) => (
                     <SelectItem key={c.id} value={c.id} data-testid={`inv-add-stock-cust-${c.id}`}>
                       <div className="flex items-center justify-between gap-3">
-                        <span className="font-medium text-zinc-900">{c.businessName}</span>
+                        <span className="font-medium text-slate-900">{c.businessName}</span>
                         {c.status === 'DISABLED' && (
-                          <span className="text-[11px] text-zinc-400">(Disabled)</span>
+                          <span className="text-[11px] text-slate-400">(Disabled)</span>
                         )}
                       </div>
                     </SelectItem>
@@ -171,11 +171,11 @@ export default function AddStockDialog({
             </div>
           )}
 
-          <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/50 p-4 space-y-3">
+          <div className="rounded-xl border border-blue-100 bg-blue-50/40 p-4 space-y-3">
             <div className="flex items-center justify-between">
-              <Label className="text-xs font-semibold uppercase tracking-wider text-zinc-600">Product Master</Label>
+              <Label className="text-xs font-semibold uppercase tracking-wider text-[#08205c]">Product Master</Label>
               {selectedProduct?.sku && (
-                <span className="text-[11px] font-mono bg-zinc-200/70 text-zinc-700 px-2 py-0.5 rounded">
+                <span className="text-[11px] font-mono bg-blue-100 text-[#1d4ed8] px-2 py-0.5 rounded">
                   SKU: {selectedProduct.sku}
                 </span>
               )}
@@ -184,7 +184,7 @@ export default function AddStockDialog({
             <div>
               <Select value={productMasterId || undefined} onValueChange={onProductSelect}>
                 <SelectTrigger
-                  className="bg-white border-zinc-300 hover:border-zinc-400 shadow-sm transition-colors text-sm"
+                  className="bg-white border-blue-200 hover:border-blue-300 shadow-sm transition-colors text-sm"
                   data-testid="cust-add-stock-product-select"
                 >
                   <SelectValue
@@ -201,8 +201,8 @@ export default function AddStockDialog({
                   {products.map((p) => (
                     <SelectItem key={p.id} value={p.id} data-testid={`cust-add-stock-opt-${p.id}`}>
                       <div className="flex items-center justify-between gap-4">
-                        <span className="font-medium text-zinc-900">{p.name}</span>
-                        {p.companyName && <span className="text-xs text-zinc-500 font-normal">({p.companyName})</span>}
+                        <span className="font-medium text-slate-900">{p.name}</span>
+                        {p.companyName && <span className="text-xs text-slate-500 font-normal">({p.companyName})</span>}
                       </div>
                     </SelectItem>
                   ))}
@@ -211,55 +211,55 @@ export default function AddStockDialog({
             </div>
 
             <div>
-              <Label className="text-xs font-medium text-zinc-500">Company / Brand Name</Label>
+              <Label className="text-xs font-medium text-slate-600">Company / Brand Name</Label>
               {productMasterId && !productHasCompany ? (
                 <Input
                   value={companyName}
                   onChange={(e) => setCompanyName(e.target.value)}
                   placeholder="Enter company / brand name"
                   required
-                  className="mt-1 bg-white border-zinc-300 text-sm shadow-sm"
+                  className="mt-1 bg-white border-blue-200 text-sm shadow-sm"
                   data-testid="cust-add-stock-company"
                 />
               ) : (
-                <div className="mt-1 flex items-center justify-between px-3 py-2 rounded-lg bg-zinc-100/90 border border-zinc-200 text-sm font-medium text-zinc-800 select-none">
+                <div className="mt-1 flex items-center justify-between px-3 py-2 rounded-lg bg-blue-50/70 border border-blue-100 text-sm font-medium text-[#08205c] select-none">
                   <span>{companyName || 'Select a product above'}</span>
-                  <span className="text-[11px] uppercase tracking-wider font-semibold text-zinc-400">Auto-filled</span>
+                  <span className="text-[11px] uppercase tracking-wider font-semibold text-blue-500">Auto-filled</span>
                 </div>
               )}
             </div>
           </div>
 
-          <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/50 p-4 space-y-3">
-            <Label className="text-xs font-semibold uppercase tracking-wider text-zinc-600">Lot & Quantity Details</Label>
+          <div className="rounded-xl border border-blue-100 bg-blue-50/40 p-4 space-y-3">
+            <Label className="text-xs font-semibold uppercase tracking-wider text-[#08205c]">Lot & Quantity Details</Label>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <Label className="text-xs font-medium text-zinc-700">Batch / Lot Number *</Label>
+                <Label className="text-xs font-medium text-slate-700">Batch / Lot Number *</Label>
                 <Input
                   value={batchNumber}
                   onChange={(e) => setBatchNumber(e.target.value)}
                   placeholder="e.g. BATCH-2026-A"
                   required
-                  className="mt-1 font-mono text-sm bg-white border-zinc-300 shadow-sm uppercase tracking-wide"
+                  className="mt-1 font-mono text-sm bg-white border-blue-200 shadow-sm uppercase tracking-wide"
                   data-testid="cust-add-stock-batch"
                 />
               </div>
 
               <div>
-                <Label className="text-xs font-medium text-zinc-700">Inward Date *</Label>
+                <Label className="text-xs font-medium text-slate-700">Inward Date *</Label>
                 <Input
                   type="date"
                   value={inDate}
                   onChange={(e) => setInDate(e.target.value)}
                   required
-                  className="mt-1 bg-white border-zinc-300 text-sm shadow-sm text-zinc-700"
+                  className="mt-1 bg-white border-blue-200 text-sm shadow-sm text-slate-700"
                   data-testid="cust-add-stock-indate"
                 />
               </div>
 
               <div className="sm:col-span-2">
-                <Label className="text-xs font-medium text-zinc-700">Stock Quantity & Unit *</Label>
+                <Label className="text-xs font-medium text-slate-700">Stock Quantity & Unit *</Label>
                 <div className="mt-1 flex gap-2">
                   <div className="relative flex-1">
                     <Input
@@ -269,14 +269,14 @@ export default function AddStockDialog({
                       onChange={(e) => setCartonQuantity(e.target.value)}
                       placeholder="Enter quantity"
                       required
-                      className="font-mono text-base font-semibold bg-white border-zinc-300 shadow-sm"
+                      className="font-mono text-base font-semibold bg-white border-blue-200 shadow-sm"
                       data-testid="cust-add-stock-qty"
                     />
                   </div>
 
                   <div className="w-40">
                     <Select value={unit} onValueChange={setUnit}>
-                      <SelectTrigger className="bg-white border-zinc-300 font-medium text-zinc-800 shadow-sm" data-testid="cust-add-stock-unit">
+                      <SelectTrigger className="bg-white border-blue-200 font-medium text-slate-800 shadow-sm" data-testid="cust-add-stock-unit">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent className="bg-white">
@@ -306,14 +306,14 @@ export default function AddStockDialog({
               type="button"
               variant="outline"
               onClick={onClose}
-              className="border-zinc-300 text-zinc-700 hover:bg-zinc-100 px-4"
+              className="border-blue-200 text-[#08205c] hover:bg-blue-50 px-4"
             >
               Cancel
             </Button>
             <Button
               type="submit"
               disabled={loading || !effectiveCustomerId || !productName || !companyName.trim()}
-              className="bg-zinc-900 hover:bg-zinc-800 text-white shadow-md font-medium px-5 transition-all"
+              className="bg-[#1d4ed8] hover:bg-[#1e40af] text-white shadow-md font-medium px-5 transition-all"
               data-testid="cust-add-stock-submit"
             >
               {loading ? (

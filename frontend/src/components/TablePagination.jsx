@@ -39,7 +39,7 @@ export default function TablePagination({
   return (
     <div
       className={cn(
-        'flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-zinc-200 bg-zinc-50/70 text-xs text-zinc-600',
+        'flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-blue-100 bg-blue-50/40 text-xs text-slate-600',
         className
       )}
       data-testid={testId}
@@ -48,13 +48,13 @@ export default function TablePagination({
         <span>
           {total != null ? (
             <>
-              Showing <strong className="text-zinc-900">{from}–{to}</strong> of{' '}
-              <strong className="text-zinc-900">{fmt(total)}</strong>
+              Showing <strong className="text-[#08205c]">{from}–{to}</strong> of{' '}
+              <strong className="text-[#08205c]">{fmt(total)}</strong>
             </>
           ) : (
             <>
-              Page <strong className="text-zinc-900">{safePage}</strong> of{' '}
-              <strong className="text-zinc-900">{safeCount}</strong>
+              Page <strong className="text-[#08205c]">{safePage}</strong> of{' '}
+              <strong className="text-[#08205c]">{safeCount}</strong>
             </>
           )}
         </span>
@@ -91,7 +91,7 @@ export default function TablePagination({
         </Button>
         {pageList(safePage, safeCount).map((p, i) =>
           p === '…' ? (
-            <span key={`gap-${i}`} className="px-1.5 text-zinc-400">
+            <span key={`gap-${i}`} className="px-1.5 text-slate-400">
               …
             </span>
           ) : (
@@ -102,8 +102,8 @@ export default function TablePagination({
               aria-current={p === safePage ? 'page' : undefined}
               className={`h-8 min-w-8 px-2 rounded-md border text-xs font-semibold ${
                 p === safePage
-                  ? 'bg-zinc-950 text-white border-zinc-950'
-                  : 'bg-white border-zinc-200 text-zinc-700 hover:bg-zinc-100'
+                  ? 'bg-[#1d4ed8] text-white border-[#1d4ed8] shadow-sm'
+                  : 'bg-white border-blue-200 text-slate-700 hover:bg-blue-50 hover:text-[#1d4ed8]'
               }`}
               data-testid={`${testId}-page-${p}`}
             >

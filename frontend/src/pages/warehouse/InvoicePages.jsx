@@ -112,21 +112,21 @@ function Pagination({
   const from = shown === 0 ? 0 : (page - 1) * pageSize + 1;
   const to = (page - 1) * pageSize + shown;
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-zinc-200 bg-zinc-50/70 text-xs text-zinc-600">
+    <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-blue-100 bg-blue-50/50 text-xs text-slate-600">
       <div className="flex flex-wrap items-center gap-4">
         <span>
           {total != null ? (
             <>
               Showing{" "}
-              <strong className="text-zinc-900">
+              <strong className="text-[#08205c]">
                 {from}–{to}
               </strong>{" "}
-              of <strong className="text-zinc-900">{fmt(total)}</strong>
+              of <strong className="text-[#08205c]">{fmt(total)}</strong>
             </>
           ) : (
             <>
-              Page <strong className="text-zinc-900">{page}</strong> of{" "}
-              <strong className="text-zinc-900">{pageCount}</strong>
+              Page <strong className="text-[#08205c]">{page}</strong> of{" "}
+              <strong className="text-[#08205c]">{pageCount}</strong>
             </>
           )}
         </span>
@@ -163,7 +163,7 @@ function Pagination({
         </Button>
         {pageList(page, pageCount).map((p, i) =>
           p === "…" ? (
-            <span key={`gap-${i}`} className="px-1.5 text-zinc-400">
+            <span key={`gap-${i}`} className="px-1.5 text-slate-400">
               …
             </span>
           ) : (
@@ -174,8 +174,8 @@ function Pagination({
               aria-current={p === page ? "page" : undefined}
               className={`h-8 min-w-8 px-2 rounded-md border text-xs font-semibold ${
                 p === page
-                  ? "bg-zinc-950 text-white border-zinc-950"
-                  : "bg-white border-zinc-200 text-zinc-700 hover:bg-zinc-100"
+                  ? "bg-[#1d4ed8] text-white border-[#1d4ed8]"
+                  : "bg-white border-blue-100 text-slate-700 hover:bg-blue-50"
               }`}
             >
               {p}
@@ -201,7 +201,7 @@ function TableSkeleton({ rows = 5 }) {
   return (
     <div className="p-4 space-y-3 animate-pulse">
       {Array.from({ length: rows }).map((_, i) => (
-        <div key={i} className="h-8 bg-zinc-100 rounded" />
+        <div key={i} className="h-8 bg-blue-50 rounded" />
       ))}
     </div>
   );
@@ -379,17 +379,17 @@ export function InvoicesList() {
   return (
     <div className="space-y-6" data-testid="invoices-page">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-zinc-950">
+        <h1 className="text-2xl font-bold tracking-tight text-[#08205c]">
           Invoices
         </h1>
-        <p className="text-sm text-zinc-500 mt-0.5">
+        <p className="text-sm text-slate-500 mt-0.5">
           GST invoices are generated automatically when the warehouse dispatches
           a customer's stock.
         </p>
       </div>
 
-      <div className="bg-white border border-zinc-200 rounded-xl p-4 shadow-sm space-y-3">
-        <div className="pb-2 border-b border-zinc-100">
+      <div className="bg-white border border-blue-100 rounded-xl p-4 shadow-sm space-y-3">
+        <div className="pb-2 border-b border-blue-50">
           <DatePeriodFilterBar
             selectedPeriod={selectedPeriod}
             selectedYear={selectedYear}
@@ -414,7 +414,7 @@ export function InvoicesList() {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
           <div>
-            <label className="block text-[11px] font-semibold text-zinc-500 uppercase tracking-wider mb-1">
+            <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">
               Customer
             </label>
             <select
@@ -423,7 +423,7 @@ export function InvoicesList() {
                 setCustomerFilter(e.target.value);
                 setPage(1);
               }}
-              className="w-full h-9 px-3 rounded-lg border border-zinc-200 bg-white text-xs text-zinc-900 focus:outline-none focus:ring-2 focus:ring-zinc-900"
+              className="w-full h-9 px-3 rounded-lg border border-blue-100 bg-white text-xs text-[#08205c] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]"
             >
               <option value="">All customers</option>
               {customersList.map((c) => (
@@ -435,7 +435,7 @@ export function InvoicesList() {
           </div>
 
           <div>
-            <label className="block text-[11px] font-semibold text-zinc-500 uppercase tracking-wider mb-1">
+            <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">
               Date From
             </label>
             <input
@@ -446,12 +446,12 @@ export function InvoicesList() {
                 if (e.target.value) setSelectedPeriod("ALL");
                 setPage(1);
               }}
-              className="w-full h-9 px-3 rounded-lg border border-zinc-200 bg-white text-xs text-zinc-900 focus:outline-none focus:ring-2 focus:ring-zinc-900"
+              className="w-full h-9 px-3 rounded-lg border border-blue-100 bg-white text-xs text-[#08205c] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]"
             />
           </div>
 
           <div>
-            <label className="block text-[11px] font-semibold text-zinc-500 uppercase tracking-wider mb-1">
+            <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">
               Date To
             </label>
             <input
@@ -462,7 +462,7 @@ export function InvoicesList() {
                 if (e.target.value) setSelectedPeriod("ALL");
                 setPage(1);
               }}
-              className="w-full h-9 px-3 rounded-lg border border-zinc-200 bg-white text-xs text-zinc-900 focus:outline-none focus:ring-2 focus:ring-zinc-900"
+              className="w-full h-9 px-3 rounded-lg border border-blue-100 bg-white text-xs text-[#08205c] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]"
             />
           </div>
 
@@ -478,9 +478,9 @@ export function InvoicesList() {
           </div>
         </div>
 
-        <div className="flex flex-col sm:flex-row items-center gap-3 pt-2 border-t border-zinc-100">
+        <div className="flex flex-col sm:flex-row items-center gap-3 pt-2 border-t border-blue-50">
           <div className="relative flex-1 w-full">
-            <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               placeholder="Search invoice #, Dispatch Inv #, customer, Stock ID, Dispatch ID..."
@@ -489,7 +489,7 @@ export function InvoicesList() {
                 setSearch(e.target.value);
                 setPage(1);
               }}
-              className="w-full h-9 pl-9 pr-3 rounded-lg border border-zinc-200 bg-white text-xs text-zinc-900 focus:outline-none focus:ring-2 focus:ring-zinc-900"
+              className="w-full h-9 pl-9 pr-3 rounded-lg border border-blue-100 bg-white text-xs text-[#08205c] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]"
             />
           </div>
 
@@ -499,7 +499,7 @@ export function InvoicesList() {
               setStatusFilter(e.target.value);
               setPage(1);
             }}
-            className="w-full sm:w-44 h-9 px-3 rounded-lg border border-zinc-200 bg-white text-xs text-zinc-900 focus:outline-none focus:ring-2 focus:ring-zinc-900"
+            className="w-full sm:w-44 h-9 px-3 rounded-lg border border-blue-100 bg-white text-xs text-[#08205c] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]"
           >
             <option value="">All statuses</option>
             <option value="PAID">PAID</option>
@@ -509,11 +509,11 @@ export function InvoicesList() {
         </div>
       </div>
 
-      <div className="bg-white border border-zinc-200 rounded-xl overflow-hidden shadow-sm">
+      <div className="bg-white border border-blue-100 rounded-xl overflow-hidden shadow-sm">
         {q.isLoading ? (
           <TableSkeleton rows={6} />
         ) : filteredInvoices.length === 0 ? (
-          <div className="py-16 text-center text-sm text-zinc-500">
+          <div className="py-16 text-center text-sm text-slate-500">
             No invoices found.
           </div>
         ) : (
@@ -521,7 +521,7 @@ export function InvoicesList() {
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-zinc-200 bg-zinc-50/75 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                  <tr className="border-b border-blue-100 bg-blue-50/70 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                     <th className="px-4 py-3">Invoice #</th>
                     <th className="px-4 py-3">Customer</th>
                     <th className="px-4 py-3">Invoice Date</th>
@@ -533,7 +533,7 @@ export function InvoicesList() {
                     <th className="px-4 py-3 text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-zinc-200">
+                <tbody className="divide-y divide-blue-100">
                   {pagedInvoices.map((i) => {
                     const { stockIds, dispatchIds } = getInvoiceReferences(i);
 
@@ -562,24 +562,24 @@ export function InvoicesList() {
                     return (
                       <tr
                         key={i.id}
-                        className="hover:bg-zinc-50/80 transition-colors border-b border-zinc-200"
+                        className="hover:bg-blue-50/40 transition-colors border-b border-blue-100"
                       >
-                        <td className="px-4 py-4 font-mono font-bold text-xs text-zinc-900">
+                        <td className="px-4 py-4 font-mono font-bold text-xs text-[#08205c]">
                           {i.invoiceNumber || `INV-${i.id}`}
                         </td>
-                        <td className="px-4 py-4 text-xs font-medium text-zinc-800">
+                        <td className="px-4 py-4 text-xs font-medium text-slate-800">
                           {i.customer?.businessName ||
                             i.customer?.name ||
                             i.customerName ||
                             "—"}
                         </td>
-                        <td className="px-4 py-4 text-xs text-zinc-600">
+                        <td className="px-4 py-4 text-xs text-slate-600">
                           {formattedDate}
                         </td>
                         <td className="px-4 py-4 text-xs">
                           <div className="flex flex-wrap gap-1">
                             {stockIds.length === 0 ? (
-                              <span className="text-zinc-400">—</span>
+                              <span className="text-slate-400">—</span>
                             ) : (
                               stockIds.map((stkId) => (
                                 <span
@@ -595,7 +595,7 @@ export function InvoicesList() {
                         <td className="px-4 py-4 text-xs">
                           <div className="flex flex-wrap gap-1">
                             {dispatchIds.length === 0 ? (
-                              <span className="text-zinc-400">—</span>
+                              <span className="text-slate-400">—</span>
                             ) : (
                               dispatchIds.map((dspId) => (
                                 <span
@@ -608,7 +608,7 @@ export function InvoicesList() {
                             )}
                           </div>
                         </td>
-                        <td className="px-4 py-4 text-xs font-semibold text-zinc-900 text-right">
+                        <td className="px-4 py-4 text-xs font-semibold text-[#08205c] text-right">
                           ₹{" "}
                           {Number(totalVal).toLocaleString("en-IN", {
                             minimumFractionDigits: 2,
@@ -619,7 +619,7 @@ export function InvoicesList() {
                             className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium ${
                               i.status === "PAID"
                                 ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                                : "bg-zinc-100 text-zinc-700 border border-zinc-300"
+                                : "bg-blue-50 text-slate-700 border border-blue-200"
                             }`}
                           >
                             {i.status || "UNPAID"}
@@ -628,7 +628,7 @@ export function InvoicesList() {
                         <td className="px-4 py-4 text-xs whitespace-nowrap">
                           {i.status === "PAID" ? (
                             <div className="space-y-0.5">
-                              <div className="font-mono text-zinc-800">
+                              <div className="font-mono text-slate-800">
                                 {i.paidAt
                                   ? new Date(i.paidAt).toLocaleDateString("en-GB", {
                                       day: "2-digit",
@@ -637,7 +637,7 @@ export function InvoicesList() {
                                     })
                                   : "—"}
                               </div>
-                              <div className="text-[11px] text-zinc-500 font-mono">
+                              <div className="text-[11px] text-slate-500 font-mono">
                                 {i.paymentMethod || i.payments?.[0]?.method || "—"}
                                 {(i.paymentReference || i.payments?.[0]?.reference)
                                   ? ` · ${i.paymentReference || i.payments?.[0]?.reference}`
@@ -645,13 +645,13 @@ export function InvoicesList() {
                               </div>
                             </div>
                           ) : (
-                            <span className="text-zinc-400">—</span>
+                            <span className="text-slate-400">—</span>
                           )}
                         </td>
                         <td className="px-4 py-4 text-xs text-right">
                           <Link
                             to={`/warehouse/invoices/${i.id}`}
-                            className="inline-flex items-center gap-1 text-zinc-700 hover:text-zinc-950 font-medium text-xs"
+                            className="inline-flex items-center gap-1 text-slate-700 hover:text-[#1d4ed8] font-medium text-xs"
                           >
                             Open →
                           </Link>
@@ -802,14 +802,14 @@ export function InvoiceDetail({ invoice: propInvoice }) {
 
   if (loading) {
     return (
-      <div className="p-12 text-center text-sm text-zinc-500">
+      <div className="p-12 text-center text-sm text-slate-500">
         Loading invoice details...
       </div>
     );
   }
   if (!inv) {
     return (
-      <div className="p-12 text-center text-sm text-zinc-500">
+      <div className="p-12 text-center text-sm text-slate-500">
         Invoice not found.
       </div>
     );
@@ -895,19 +895,19 @@ export function InvoiceDetail({ invoice: propInvoice }) {
           <div className="mb-2">
             <BackButton fallback="/warehouse/invoices" label="Back to invoices" testId="invoice-detail-back-btn" />
           </div>
-          <div className="flex items-center gap-1.5 text-xs font-semibold tracking-wider text-zinc-400 uppercase">
+          <div className="flex items-center gap-1.5 text-xs font-semibold tracking-wider text-slate-400 uppercase">
             <Link
               to="/warehouse/invoices"
-              className="hover:text-zinc-600 transition-colors"
+              className="hover:text-slate-700 transition-colors"
             >
               INVOICES
             </Link>
             <span>/</span>
-            <span className="text-zinc-600">
+            <span className="text-slate-600">
               {inv.invoiceNumber || "INV-DETAIL"}
             </span>
           </div>
-          <h1 className="text-2xl font-bold tracking-tight text-zinc-950 mt-1">
+          <h1 className="text-2xl font-bold tracking-tight text-[#08205c] mt-1">
             {inv.invoiceNumber}
           </h1>
         </div>
@@ -936,13 +936,13 @@ export function InvoiceDetail({ invoice: propInvoice }) {
 
           <button
             onClick={openPdf}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-200 bg-white text-xs font-semibold text-zinc-700 hover:bg-zinc-50 shadow-sm"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-blue-100 bg-white text-xs font-semibold text-slate-700 hover:bg-blue-50/50 shadow-sm"
           >
             <Eye className="w-3.5 h-3.5" /> View PDF
           </button>
           <button
             onClick={downloadPdf}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-200 bg-white text-xs font-semibold text-zinc-700 hover:bg-zinc-50 shadow-sm"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-blue-100 bg-white text-xs font-semibold text-slate-700 hover:bg-blue-50/50 shadow-sm"
           >
             <Download className="w-3.5 h-3.5" /> Download
           </button>
@@ -960,7 +960,7 @@ export function InvoiceDetail({ invoice: propInvoice }) {
                   className="w-16 h-16 object-contain rounded border border-zinc-300 bg-white p-1 shrink-0"
                 />
               ) : (
-                <div className="w-16 h-16 bg-[#0a1128] text-white flex flex-col items-center justify-center rounded border border-zinc-800 shrink-0">
+                <div className="w-16 h-16 bg-[#08205c] text-white flex flex-col items-center justify-center rounded border border-zinc-800 shrink-0">
                   <span className="text-2xl font-bold font-serif leading-none">
                     {(whTitle || "M").trim().charAt(0).toUpperCase()}
                   </span>
@@ -1283,12 +1283,12 @@ export function InvoiceDetail({ invoice: propInvoice }) {
             const resolvedRef = inv.paymentReference || latestPay?.reference || null;
             const resolvedAmt = latestPay?.amount != null ? Number(latestPay.amount) : grandTotal;
             return (
-          <div className="bg-white border border-zinc-200 rounded-lg p-5 shadow-sm space-y-4">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+          <div className="bg-white border border-blue-100 rounded-lg p-5 shadow-sm space-y-4">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
               PAYMENTS
             </span>
             <div className="flex items-baseline justify-between">
-              <span className="text-xl font-bold text-zinc-950">
+              <span className="text-xl font-bold text-[#08205c]">
                 ₹{" "}
                 {isPaid
                   ? resolvedAmt.toLocaleString("en-IN", {
@@ -1296,7 +1296,7 @@ export function InvoiceDetail({ invoice: propInvoice }) {
                     })
                   : "0.00"}
               </span>
-              <span className="text-xs text-zinc-500 font-mono">
+              <span className="text-xs text-slate-500 font-mono">
                 {isPaid && resolvedPaidAt
                   ? new Date(resolvedPaidAt).toLocaleDateString("en-GB", {
                       day: "2-digit",
@@ -1306,9 +1306,9 @@ export function InvoiceDetail({ invoice: propInvoice }) {
                   : "—"}
               </span>
             </div>
-            <div className="pt-2 border-t border-zinc-100 flex items-center justify-between text-xs">
-              <span className="text-zinc-500">Paid on</span>
-              <span className="font-mono font-medium text-zinc-800">
+            <div className="pt-2 border-t border-blue-50 flex items-center justify-between text-xs">
+              <span className="text-slate-500">Paid on</span>
+              <span className="font-mono font-medium text-slate-800">
                 {isPaid && resolvedPaidAt
                   ? new Date(resolvedPaidAt).toLocaleDateString("en-GB", {
                       day: "2-digit",
@@ -1319,19 +1319,19 @@ export function InvoiceDetail({ invoice: propInvoice }) {
               </span>
             </div>
             <div className="flex items-center justify-between text-xs">
-              <span className="text-zinc-500">Method</span>
-              <span className="font-mono font-medium text-zinc-800">
+              <span className="text-slate-500">Method</span>
+              <span className="font-mono font-medium text-slate-800">
                 {isPaid ? resolvedMethod || "—" : "—"}
               </span>
             </div>
             <div className="flex items-center justify-between text-xs">
-              <span className="text-zinc-500">Reference</span>
-              <span className="font-mono text-zinc-800">
+              <span className="text-slate-500">Reference</span>
+              <span className="font-mono text-slate-800">
                 {isPaid ? resolvedRef || "—" : "—"}
               </span>
             </div>
             <div className="flex items-center justify-between text-xs">
-              <span className="text-zinc-500">Status</span>
+              <span className="text-slate-500">Status</span>
               <span
                 className={`font-semibold ${
                   isPaid ? "text-emerald-600" : "text-amber-600"
@@ -1358,21 +1358,21 @@ export function InvoiceDetail({ invoice: propInvoice }) {
       </div>
 
       {showPaidModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#08205c]/40 backdrop-blur-sm p-4">
           <div className="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 relative animate-in fade-in zoom-in-95 duration-150">
             <button
               onClick={() => setShowPaidModal(false)}
-              className="absolute right-4 top-4 text-zinc-400 hover:text-zinc-600 transition-colors p-1"
+              className="absolute right-4 top-4 text-slate-400 hover:text-slate-700 transition-colors p-1"
             >
               <X className="w-5 h-5" />
             </button>
 
-            <h3 className="text-lg font-bold text-zinc-950">
+            <h3 className="text-lg font-bold text-[#08205c]">
               Mark invoice as paid
             </h3>
-            <p className="text-sm text-zinc-600 mt-2 font-medium">
+            <p className="text-sm text-slate-600 mt-2 font-medium">
               Amount:{" "}
-              <span className="font-bold text-zinc-900">
+              <span className="font-bold text-[#08205c]">
                 ₹{" "}
                 {grandTotal.toLocaleString("en-IN", {
                   minimumFractionDigits: 2,
@@ -1382,13 +1382,13 @@ export function InvoiceDetail({ invoice: propInvoice }) {
 
             <form onSubmit={handleMarkPaid} className="mt-5 space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-zinc-700 mb-1.5">
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                   Method
                 </label>
                 <select
                   value={paymentMethod}
                   onChange={(e) => setPaymentMethod(e.target.value)}
-                  className="w-full h-10 px-3 rounded-lg border border-zinc-300 bg-white text-xs font-medium text-zinc-900 focus:outline-none focus:ring-2 focus:ring-zinc-900 focus:border-zinc-900"
+                  className="w-full h-10 px-3 rounded-lg border border-blue-200 bg-white text-xs font-medium text-[#08205c] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8] focus:border-[#1d4ed8]"
                 >
                   <option value="BANK_TRANSFER">BANK_TRANSFER</option>
                   <option value="UPI">UPI</option>
@@ -1399,7 +1399,7 @@ export function InvoiceDetail({ invoice: propInvoice }) {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-zinc-700 mb-1.5">
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                   Payment reference (optional)
                 </label>
                 <input
@@ -1407,7 +1407,7 @@ export function InvoiceDetail({ invoice: propInvoice }) {
                   placeholder="UTR / Txn ID"
                   value={paymentReference}
                   onChange={(e) => setPaymentReference(e.target.value)}
-                  className="w-full h-10 px-3 rounded-lg border border-zinc-200 bg-zinc-50/50 text-xs text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-zinc-900 focus:bg-white"
+                  className="w-full h-10 px-3 rounded-lg border border-blue-100 bg-blue-50/40 text-xs text-[#08205c] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#1d4ed8] focus:bg-white"
                 />
               </div>
 
@@ -1415,7 +1415,7 @@ export function InvoiceDetail({ invoice: propInvoice }) {
                 <button
                   type="button"
                   onClick={() => setShowPaidModal(false)}
-                  className="px-4 py-2 rounded-lg border border-zinc-300 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 transition-colors"
+                  className="px-4 py-2 rounded-lg border border-blue-200 text-xs font-semibold text-slate-700 hover:bg-blue-50/50 transition-colors"
                 >
                   Cancel
                 </button>

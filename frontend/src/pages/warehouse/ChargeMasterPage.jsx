@@ -109,13 +109,13 @@ export default function ChargeMasterPage() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-zinc-950 flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-zinc-900 text-white">
+          <h1 className="text-2xl font-bold tracking-tight text-[#08205c] flex items-center gap-2.5">
+            <div className="p-2 rounded-xl bg-[#1d4ed8] text-white">
               <Receipt className="w-5 h-5" />
             </div>
             Additional Charge Master
           </h1>
-          <p className="text-xs text-zinc-500 mt-1">
+          <p className="text-xs text-slate-500 mt-1">
             Configure preset invoice fees (e.g. Loading, Pallet Wrapping, Sorting) available during dispatch invoicing.
           </p>
         </div>
@@ -145,7 +145,7 @@ export default function ChargeMasterPage() {
           </Button>
           <Button
             onClick={handleOpenAdd}
-            className="bg-zinc-950 hover:bg-zinc-800 text-white text-xs h-9 px-4 rounded-lg shadow-sm flex items-center gap-1.5"
+            className="bg-[#1d4ed8] hover:bg-[#1e40af] text-white text-xs h-9 px-4 rounded-lg shadow-sm flex items-center gap-1.5"
             data-testid="charge-create-btn"
           >
             <Plus className="w-4 h-4" /> Add Charge Preset
@@ -156,7 +156,7 @@ export default function ChargeMasterPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-2 flex-1">
           <div className="relative flex-1 max-w-sm min-w-[220px]">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400" />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
             <Input
               value={search}
               onChange={(e) => {
@@ -178,18 +178,18 @@ export default function ChargeMasterPage() {
             </SelectContent>
           </Select>
         </div>
-        <div className="text-xs text-zinc-500 font-medium">
+        <div className="text-xs text-slate-500 font-medium">
           Total: {filtered.length} presets
         </div>
       </div>
 
       {isLoading ? (
-        <div className="p-8 text-center text-xs text-zinc-400">Loading charge presets...</div>
+        <div className="p-8 text-center text-xs text-slate-400">Loading charge presets...</div>
       ) : filtered.length === 0 ? (
-        <div className="bg-white border border-zinc-200 rounded-2xl p-12 text-center">
-          <Receipt className="w-10 h-10 text-zinc-300 mx-auto mb-3" />
-          <h3 className="text-sm font-semibold text-zinc-900">No charge presets found</h3>
-          <p className="text-xs text-zinc-500 mt-1 mb-4">
+        <div className="bg-white border border-blue-100 rounded-2xl p-12 text-center">
+          <Receipt className="w-10 h-10 text-blue-200 mx-auto mb-3" />
+          <h3 className="text-sm font-semibold text-[#08205c]">No charge presets found</h3>
+          <p className="text-xs text-slate-500 mt-1 mb-4">
             {search || statusFilter !== "ALL"
               ? "Try refining your search or status filter."
               : "Add recurring fees that warehouse operators can check off during dispatch."}
@@ -206,29 +206,29 @@ export default function ChargeMasterPage() {
             {pagedCharges.map((c) => (
               <div
                 key={c.id}
-                className="bg-white border border-zinc-200 rounded-2xl p-5 shadow-sm hover:border-zinc-300 transition flex flex-col justify-between"
+                className="bg-white border border-blue-100 rounded-2xl p-5 shadow-sm hover:border-blue-300 transition flex flex-col justify-between"
               >
                 <div>
                   <div className="flex items-start justify-between gap-2">
                     <div className="space-y-1">
-                      <h3 className="text-sm font-bold text-zinc-900">{c.name}</h3>
+                      <h3 className="text-sm font-bold text-[#08205c]">{c.name}</h3>
                       <StatusBadge status={c.status || "ACTIVE"} />
                     </div>
                     <span className="font-mono text-sm font-semibold text-emerald-600 bg-emerald-50 border border-emerald-100 px-2.5 py-0.5 rounded-lg shrink-0">
                       ₹ {Number(c.defaultAmount).toFixed(2)}
                     </span>
                   </div>
-                  <p className="text-xs text-zinc-500 mt-2 line-clamp-2">
+                  <p className="text-xs text-slate-500 mt-2 line-clamp-2">
                     {c.description || "No description provided."}
                   </p>
                 </div>
 
-                <div className="pt-4 mt-4 border-t border-zinc-100 flex flex-wrap items-center justify-end gap-2">
+                <div className="pt-4 mt-4 border-t border-blue-50 flex flex-wrap items-center justify-end gap-2">
                   <Button
                     variant="outline"
                     size="sm"
                     onClick={() => handleOpenEdit(c)}
-                    className="h-8 px-2.5 text-xs text-zinc-600 hover:text-zinc-900 border-zinc-200"
+                    className="h-8 px-2.5 text-xs text-slate-600 hover:text-[#1d4ed8] border-blue-100"
                     data-testid={`charge-edit-${c.id}`}
                   >
                     <Pencil className="w-3.5 h-3.5 mr-1" /> Edit
@@ -238,7 +238,7 @@ export default function ChargeMasterPage() {
                     size="sm"
                     onClick={() => toggleStatusMutation.mutate(c)}
                     disabled={toggleStatusMutation.isPending}
-                    className="h-8 px-2.5 text-xs text-zinc-600 hover:text-zinc-900 border-zinc-200"
+                    className="h-8 px-2.5 text-xs text-slate-600 hover:text-[#1d4ed8] border-blue-100"
                     data-testid={`charge-toggle-${c.id}`}
                   >
                     <Power className="w-3.5 h-3.5 mr-1" />
@@ -252,7 +252,7 @@ export default function ChargeMasterPage() {
                         deleteMutation.mutate(c.id);
                       }
                     }}
-                    className="h-8 px-2.5 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 border-zinc-200"
+                    className="h-8 px-2.5 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 border-blue-100"
                     data-testid={`charge-del-${c.id}`}
                   >
                     <Trash2 className="w-3.5 h-3.5 mr-1" /> Delete
@@ -261,7 +261,7 @@ export default function ChargeMasterPage() {
               </div>
             ))}
           </div>
-          <div className="bg-white border border-zinc-200 rounded-xl overflow-hidden shadow-sm">
+          <div className="bg-white border border-blue-100 rounded-xl overflow-hidden shadow-sm">
             <TablePagination
               page={safePage}
               pageCount={pageCount}
@@ -351,19 +351,19 @@ function ChargeMasterFormDialog({ open, onOpenChange, initial }) {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md bg-white p-0 rounded-2xl shadow-2xl border border-zinc-200 overflow-hidden">
-        <div className="px-6 pt-5 pb-4 border-b border-zinc-100 bg-zinc-50/60">
-          <DialogTitle className="text-lg font-bold text-zinc-950">
+      <DialogContent className="max-w-md bg-white p-0 rounded-2xl shadow-2xl border border-blue-100 overflow-hidden">
+        <div className="px-6 pt-5 pb-4 border-b border-blue-50 bg-blue-50/50">
+          <DialogTitle className="text-lg font-bold text-[#08205c]">
             {isEdit ? "Edit Charge Preset" : "New Additional Charge Preset"}
           </DialogTitle>
-          <p className="text-xs text-zinc-500 mt-0.5">
+          <p className="text-xs text-slate-500 mt-0.5">
             Set the default rate and details for standard warehouse services.
           </p>
         </div>
 
         <form onSubmit={submit} className="p-6 space-y-4">
           <div>
-            <Label className="text-xs font-semibold text-zinc-700 block mb-1.5">
+            <Label className="text-xs font-semibold text-slate-700 block mb-1.5">
               Charge Name *
             </Label>
             <Input
@@ -376,7 +376,7 @@ function ChargeMasterFormDialog({ open, onOpenChange, initial }) {
           </div>
 
           <div>
-            <Label className="text-xs font-semibold text-zinc-700 block mb-1.5">
+            <Label className="text-xs font-semibold text-slate-700 block mb-1.5">
               Default Amount (₹)
             </Label>
             <Input
@@ -391,7 +391,7 @@ function ChargeMasterFormDialog({ open, onOpenChange, initial }) {
           </div>
 
           <div>
-            <Label className="text-xs font-semibold text-zinc-700 block mb-1.5">
+            <Label className="text-xs font-semibold text-slate-700 block mb-1.5">
               Description / Notes
             </Label>
             <Textarea
@@ -403,7 +403,7 @@ function ChargeMasterFormDialog({ open, onOpenChange, initial }) {
             />
           </div>
 
-          <div className="pt-3 border-t border-zinc-100 flex items-center justify-end gap-2.5">
+          <div className="pt-3 border-t border-blue-50 flex items-center justify-end gap-2.5">
             <Button
               type="button"
               variant="outline"
@@ -415,7 +415,7 @@ function ChargeMasterFormDialog({ open, onOpenChange, initial }) {
             <Button
               type="submit"
               disabled={loading || !form.name.trim()}
-              className="h-9 px-5 text-xs bg-zinc-950 hover:bg-zinc-800 text-white rounded-lg"
+              className="h-9 px-5 text-xs bg-[#1d4ed8] hover:bg-[#1e40af] text-white rounded-lg"
             >
               {loading && <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" />}
               {isEdit ? "Save Changes" : "Create Preset"}

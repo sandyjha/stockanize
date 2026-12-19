@@ -104,7 +104,7 @@ export default function ProductMasterPage() {
             <Button variant="outline" onClick={() => setImportOpen(true)} className="h-10" data-testid="pm-import-btn">
               <Upload className="w-4 h-4 mr-1.5" /> Bulk Import
             </Button>
-            <Button onClick={() => { setEditing(null); setFormOpen(true); }} className="bg-zinc-950 hover:bg-zinc-800 text-white h-10" data-testid="pm-create-btn">
+            <Button onClick={() => { setEditing(null); setFormOpen(true); }} className="bg-[#1d4ed8] hover:bg-[#1e40af] text-white h-10" data-testid="pm-create-btn">
               <Plus className="w-4 h-4 mr-1.5" /> Add product
             </Button>
           </div>
@@ -123,13 +123,13 @@ export default function ProductMasterPage() {
         />
       </div>
 
-      <div className="bg-white border border-zinc-200 rounded-lg overflow-hidden">
+      <div className="bg-white border border-blue-100 rounded-lg overflow-hidden">
         {q.isLoading ? <TableSkeleton cols={6} /> : items.length === 0 ? (
           <EmptyState icon={Package2} title="No products yet" description="Add products individually or import from CSV / Excel." />
         ) : (
           <table className="w-full text-sm" data-testid="pm-table">
             <thead>
-              <tr className="bg-zinc-50 text-zinc-500 text-[11px] uppercase tracking-wider">
+              <tr className="bg-blue-50/60 text-slate-500 text-[11px] uppercase tracking-wider">
                 <th className="text-left px-4 py-3">Product</th>
                 <th className="text-left px-4 py-3">Company</th>
                 <th className="text-left px-4 py-3">SKU</th>
@@ -139,19 +139,19 @@ export default function ProductMasterPage() {
                 <th></th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-100">
+            <tbody className="divide-y divide-blue-50">
               {items.map((p) => (
-                <tr key={p.id} className="hover:bg-zinc-50" data-testid={`pm-row-${p.id}`}>
+                <tr key={p.id} className="hover:bg-blue-50/50" data-testid={`pm-row-${p.id}`}>
                   <td className="px-4 py-3 font-medium">{p.name}</td>
-                  <td className="px-4 py-3 text-zinc-700">{p.companyName || <span className="text-zinc-400">—</span>}</td>
-                  <td className="px-4 py-3 font-mono text-xs">{p.sku || <span className="text-zinc-400">—</span>}</td>
-                  <td className="px-4 py-3 text-zinc-700">{p.category || <span className="text-zinc-400">—</span>}</td>
+                  <td className="px-4 py-3 text-slate-700">{p.companyName || <span className="text-slate-400">—</span>}</td>
+                  <td className="px-4 py-3 font-mono text-xs">{p.sku || <span className="text-slate-400">—</span>}</td>
+                  <td className="px-4 py-3 text-slate-700">{p.category || <span className="text-slate-400">—</span>}</td>
                   <td className="px-4 py-3"><StatusBadge status={p.status || 'ACTIVE'} /></td>
-                  <td className="px-4 py-3 font-mono text-xs text-zinc-500">{formatDate(p.createdAt)}</td>
+                  <td className="px-4 py-3 font-mono text-xs text-slate-500">{formatDate(p.createdAt)}</td>
                   <td className="px-4 py-3 text-right">
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
-                        <button className="p-1.5 hover:bg-zinc-100 rounded" data-testid={`pm-actions-${p.id}`}><MoreVertical className="w-4 h-4 text-zinc-500" /></button>
+                        <button className="p-1.5 hover:bg-blue-50 rounded" data-testid={`pm-actions-${p.id}`}><MoreVertical className="w-4 h-4 text-slate-500" /></button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end" className="w-44 bg-white">
                         <DropdownMenuItem onClick={() => { setEditing(p); setFormOpen(true); }} data-testid={`pm-edit-${p.id}`}><Pencil className="w-4 h-4 mr-2" /> Edit</DropdownMenuItem>
@@ -300,17 +300,17 @@ function ProductFormDialog({ open, onOpenChange, initial, onSaved }) {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg bg-white p-0 rounded-2xl shadow-2xl border border-zinc-200 overflow-hidden" data-testid="pm-form-dialog">
-        <div className="px-6 pt-5 pb-4 border-b border-zinc-100 bg-zinc-50/70">
+      <DialogContent className="max-w-lg bg-white p-0 rounded-2xl shadow-2xl border border-blue-100 overflow-hidden" data-testid="pm-form-dialog">
+        <div className="px-6 pt-5 pb-4 border-b border-blue-50 bg-blue-50/50">
           <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-zinc-950 text-white shadow-sm">
+            <div className="p-2.5 rounded-xl bg-[#1d4ed8] text-white shadow-sm">
               <Boxes className="w-5 h-5" />
             </div>
             <div>
-              <DialogTitle className="text-lg font-bold tracking-tight text-zinc-950">
+              <DialogTitle className="text-lg font-bold tracking-tight text-[#08205c]">
                 {isEdit ? "Edit Product" : "Add Product"}
               </DialogTitle>
-              <p className="text-xs text-zinc-500 mt-0.5">
+              <p className="text-xs text-slate-500 mt-0.5">
                 {isEdit ? "Update master catalog product specifications" : "Register a new product into your warehouse catalog"}
               </p>
             </div>
@@ -319,15 +319,15 @@ function ProductFormDialog({ open, onOpenChange, initial, onSaved }) {
 
         <form onSubmit={submit} className="p-6 space-y-4">
           <div>
-            <Label className="text-xs font-semibold text-zinc-700 flex items-center gap-1.5 mb-1.5">
-              <Tag className="w-3.5 h-3.5 text-zinc-400" />
+            <Label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5 mb-1.5">
+              <Tag className="w-3.5 h-3.5 text-slate-400" />
               Product Name <span className="text-rose-500">*</span>
             </Label>
             <Input
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
               placeholder="e.g. Paracetamol 500mg, Cotton T-Shirt XL"
-              className="h-10 text-xs rounded-lg border-zinc-200 focus-visible:ring-zinc-950"
+              className="h-10 text-xs rounded-lg border-blue-100 focus-visible:ring-blue-600"
               required
               data-testid="pm-form-name"
             />
@@ -335,19 +335,19 @@ function ProductFormDialog({ open, onOpenChange, initial, onSaved }) {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div>
-              <Label className="text-xs font-semibold text-zinc-700 flex items-center gap-1.5 mb-1.5">
-                <Building2 className="w-3.5 h-3.5 text-zinc-400" />
+              <Label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5 mb-1.5">
+                <Building2 className="w-3.5 h-3.5 text-slate-400" />
                 Company Name
               </Label>
               <Select
                 value={form.companyName || "none"}
                 onValueChange={(val) => setForm({ ...form, companyName: val === "none" ? "" : val })}
               >
-                <SelectTrigger className="h-10 text-xs rounded-lg border-zinc-200" data-testid="pm-form-company">
+                <SelectTrigger className="h-10 text-xs rounded-lg border-blue-100" data-testid="pm-form-company">
                   <SelectValue placeholder={compQ.isLoading ? "Loading companies..." : "Select company..."} />
                 </SelectTrigger>
                 <SelectContent className="max-h-60">
-                  <SelectItem value="none" className="text-zinc-400">None / Clear</SelectItem>
+                  <SelectItem value="none" className="text-slate-400">None / Clear</SelectItem>
                   {companies.map((c) => (
                     <SelectItem key={c.id} value={c.name}>{c.name}</SelectItem>
                   ))}
@@ -356,34 +356,34 @@ function ProductFormDialog({ open, onOpenChange, initial, onSaved }) {
             </div>
 
             <div>
-              <Label className="text-xs font-semibold text-zinc-700 flex items-center gap-1.5 mb-1.5">
-                <Hash className="w-3.5 h-3.5 text-zinc-400" />
+              <Label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5 mb-1.5">
+                <Hash className="w-3.5 h-3.5 text-slate-400" />
                 SKU / Item Code
               </Label>
               <Input
                 value={form.sku}
                 onChange={(e) => setForm({ ...form, sku: e.target.value })}
                 placeholder="e.g. MED-55-2026"
-                className="h-10 text-xs font-mono uppercase tracking-wider rounded-lg border-zinc-200 focus-visible:ring-zinc-950"
+                className="h-10 text-xs font-mono uppercase tracking-wider rounded-lg border-blue-100 focus-visible:ring-blue-600"
                 data-testid="pm-form-sku"
               />
             </div>
           </div>
 
           <div>
-            <Label className="text-xs font-semibold text-zinc-700 flex items-center gap-1.5 mb-1.5">
-              <Layers className="w-3.5 h-3.5 text-zinc-400" />
+            <Label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5 mb-1.5">
+              <Layers className="w-3.5 h-3.5 text-slate-400" />
               Category
             </Label>
             <Select
               value={form.category || "none"}
               onValueChange={(val) => setForm({ ...form, category: val === "none" ? "" : val })}
             >
-              <SelectTrigger className="h-10 text-xs rounded-lg border-zinc-200" data-testid="pm-form-category">
+              <SelectTrigger className="h-10 text-xs rounded-lg border-blue-100" data-testid="pm-form-category">
                 <SelectValue placeholder={catQ.isLoading ? "Loading categories..." : "Select category..."} />
               </SelectTrigger>
               <SelectContent className="max-h-60">
-                <SelectItem value="none" className="text-zinc-400">None / Clear</SelectItem>
+                <SelectItem value="none" className="text-slate-400">None / Clear</SelectItem>
                 {categories.map((c) => (
                   <SelectItem key={c.id} value={c.name}>{c.name}</SelectItem>
                 ))}
@@ -392,8 +392,8 @@ function ProductFormDialog({ open, onOpenChange, initial, onSaved }) {
           </div>
 
           <div>
-            <Label className="text-xs font-semibold text-zinc-700 flex items-center gap-1.5 mb-1.5">
-              <FileText className="w-3.5 h-3.5 text-zinc-400" />
+            <Label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5 mb-1.5">
+              <FileText className="w-3.5 h-3.5 text-slate-400" />
               Description
             </Label>
             <Textarea
@@ -401,24 +401,24 @@ function ProductFormDialog({ open, onOpenChange, initial, onSaved }) {
               rows={2}
               onChange={(e) => setForm({ ...form, description: e.target.value })}
               placeholder="Optional notes, handling specifications..."
-              className="text-xs rounded-lg border-zinc-200 resize-none focus-visible:ring-zinc-950"
+              className="text-xs rounded-lg border-blue-100 resize-none focus-visible:ring-blue-600"
               data-testid="pm-form-desc"
             />
           </div>
 
-          <div className="pt-3 border-t border-zinc-100 flex items-center justify-end gap-2.5">
+          <div className="pt-3 border-t border-blue-50 flex items-center justify-end gap-2.5">
             <Button
               type="button"
               variant="outline"
               onClick={() => onOpenChange(false)}
-              className="h-9 px-4 text-xs font-medium rounded-lg border-zinc-200 hover:bg-zinc-50"
+              className="h-9 px-4 text-xs font-medium rounded-lg border-blue-100 hover:bg-blue-50/50"
             >
               Cancel
             </Button>
             <Button
               type="submit"
               disabled={loading || !form.name.trim()}
-              className="h-9 px-5 text-xs font-medium bg-zinc-950 hover:bg-zinc-800 text-white rounded-lg shadow-sm flex items-center gap-1.5 transition"
+              className="h-9 px-5 text-xs font-medium bg-[#1d4ed8] hover:bg-[#1e40af] text-white rounded-lg shadow-sm flex items-center gap-1.5 transition"
               data-testid="pm-form-submit"
             >
               {loading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}

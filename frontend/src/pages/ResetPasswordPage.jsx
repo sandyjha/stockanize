@@ -64,10 +64,10 @@ export default function ResetPasswordPage() {
     return (
       <div className="min-h-screen grid place-items-center bg-white p-6">
         <div className="text-center">
-          <div className="font-display text-3xl font-bold">Missing reset token</div>
-          <p className="text-zinc-500 mt-2">Please use the link from your reset email.</p>
+          <div className="font-display text-3xl font-bold text-[#08205c]">Missing reset token</div>
+          <p className="text-slate-500 mt-2">Please use the link from your reset email.</p>
           {portalRole !== 'CUSTOMER' && (
-            <Link to={loginPath} className="mt-6 inline-block underline font-mono text-sm">
+            <Link to={loginPath} className="mt-6 inline-block text-[#1d4ed8] underline font-mono text-sm">
               Back to sign in
             </Link>
           )}
@@ -109,32 +109,32 @@ export default function ResetPasswordPage() {
         ) : (
           <form onSubmit={submit} className="space-y-5" data-testid="reset-form">
             <div className="space-y-2">
-              <Label className="text-xs uppercase tracking-wider text-zinc-600">New password</Label>
+              <Label className="text-xs uppercase tracking-wider text-slate-600">New password</Label>
               <div className="relative">
-                <Lock className="w-4 h-4 absolute left-3 top-3 text-zinc-400" />
+                <Lock className="w-4 h-4 absolute left-3 top-3 text-blue-500" />
                 <Input
                   type="password"
                   required
                   minLength={8}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="pl-9 h-11 border-zinc-200"
+                  className="pl-9 h-11 border-blue-200"
                   placeholder="Min 8 chars, upper+lower+digit"
                   data-testid="reset-password-input"
                 />
               </div>
             </div>
             <div className="space-y-2">
-              <Label className="text-xs uppercase tracking-wider text-zinc-600">Confirm password</Label>
+              <Label className="text-xs uppercase tracking-wider text-slate-600">Confirm password</Label>
               <div className="relative">
-                <Lock className="w-4 h-4 absolute left-3 top-3 text-zinc-400" />
+                <Lock className="w-4 h-4 absolute left-3 top-3 text-blue-500" />
                 <Input
                   type="password"
                   required
                   minLength={8}
                   value={confirm}
                   onChange={(e) => setConfirm(e.target.value)}
-                  className="pl-9 h-11 border-zinc-200"
+                  className="pl-9 h-11 border-blue-200"
                   data-testid="reset-confirm-input"
                 />
               </div>
@@ -148,7 +148,7 @@ export default function ResetPasswordPage() {
               {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Update password'}
             </Button>
             {portalRole !== 'CUSTOMER' && (
-              <Link to={loginPath} className="flex items-center gap-1 text-xs text-zinc-500 hover:text-zinc-950 mt-4">
+              <Link to={loginPath} className="flex items-center gap-1 text-xs text-slate-500 hover:text-[#1d4ed8] mt-4">
                 <ArrowLeft className="w-3 h-3" /> Back to sign in
               </Link>
             )}

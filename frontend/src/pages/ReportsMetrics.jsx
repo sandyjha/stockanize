@@ -18,31 +18,31 @@ const TONES = {
 function StageCard({ title, tone, count, qty, received, note }) {
   const t = TONES[tone];
   return (
-    <div className="bg-white border border-zinc-200 rounded-xl shadow-sm overflow-hidden flex flex-col">
+    <div className="bg-white border border-blue-100 rounded-xl shadow-sm overflow-hidden flex flex-col">
       <div className="flex items-center gap-2 px-4 pt-3.5">
         <span className={`w-2 h-2 rounded-full ${t.dot}`} />
-        <span className="text-xs font-semibold text-zinc-800">{title}</span>
+        <span className="text-xs font-semibold text-[#08205c]">{title}</span>
       </div>
 
       {/* Count | Quantity side by side: one card per stage, no duplicate cards */}
-      <div className="grid grid-cols-2 divide-x divide-zinc-100 px-0 py-3">
+      <div className="grid grid-cols-2 divide-x divide-blue-50 px-0 py-3">
         <div className="px-4">
-          <div className="text-[11px] text-zinc-500">Requests</div>
+          <div className="text-[11px] text-slate-500">Requests</div>
           <div className={`text-2xl font-bold font-mono tabular-nums ${t.text}`}>{fmt(count)}</div>
         </div>
         <div className="px-4">
-          <div className="text-[11px] text-zinc-500">Quantity</div>
-          <div className="text-2xl font-bold font-mono tabular-nums text-zinc-950">{fmt(qty)}</div>
+          <div className="text-[11px] text-slate-500">Quantity</div>
+          <div className="text-2xl font-bold font-mono tabular-nums text-[#08205c]">{fmt(qty)}</div>
         </div>
       </div>
 
       <div className="mt-auto px-4 pb-3.5 space-y-1.5">
-        <div className="h-1.5 rounded-full bg-zinc-100 overflow-hidden">
+        <div className="h-1.5 rounded-full bg-blue-50 overflow-hidden">
           <div className={`h-full ${t.bar}`} style={{ width: `${pct(qty, received)}%` }} />
         </div>
-        <div className="flex justify-between text-[11px] text-zinc-500">
+        <div className="flex justify-between text-[11px] text-slate-500">
           <span>{pct(qty, received)}% of received</span>
-          {note && <span className="font-medium text-zinc-600">{note}</span>}
+          {note && <span className="font-medium text-slate-600">{note}</span>}
         </div>
       </div>
     </div>
@@ -52,9 +52,9 @@ function StageCard({ title, tone, count, qty, received, note }) {
 function BaseStat({ label, value, sub }) {
   return (
     <div className="px-4 py-3">
-      <div className="text-[11px] text-zinc-500">{label}</div>
-      <div className="text-xl font-bold font-mono tabular-nums text-zinc-950">{value}</div>
-      {sub && <div className="text-[11px] text-zinc-500 mt-0.5">{sub}</div>}
+      <div className="text-[11px] text-slate-500">{label}</div>
+      <div className="text-xl font-bold font-mono tabular-nums text-[#08205c]">{value}</div>
+      {sub && <div className="text-[11px] text-slate-500 mt-0.5">{sub}</div>}
     </div>
   );
 }
@@ -64,18 +64,18 @@ export function MetricsSection({ tally, reportType, onOpenTally }) {
   return (
     <section className="space-y-3" aria-label="Summary">
       <div className="flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-zinc-900">Summary</h2>
+        <h2 className="text-sm font-semibold text-[#08205c]">Summary</h2>
         <button
           type="button"
           onClick={onOpenTally}
-          className="text-xs font-semibold text-blue-700 hover:underline"
+          className="text-xs font-semibold text-[#1d4ed8] hover:underline"
         >
           How figures tally
         </button>
       </div>
 
       {/* Row 1: where the stock stands */}
-      <div className="bg-white border border-zinc-200 rounded-xl shadow-sm grid grid-cols-2 sm:grid-cols-4 divide-x divide-zinc-100">
+      <div className="bg-white border border-blue-100 rounded-xl shadow-sm grid grid-cols-2 sm:grid-cols-4 divide-x divide-blue-50">
         <BaseStat
           label={reportType === "STOCK" ? "Stocks / batches" : "Stocks involved"}
           value={`${fmt(tally.stockCount)} / ${fmt(tally.stockBatchCount)}`}
@@ -123,13 +123,13 @@ export function MetricsSection({ tally, reportType, onOpenTally }) {
 /* 2. TABLES: grouped column headers (colSpan) with Count | Qty pairs  */
 /* ------------------------------------------------------------------ */
 
-const GROUP_BORDER = "border-l border-zinc-200";
-const th = "px-3 py-2.5 text-[11px] font-semibold text-zinc-500 whitespace-nowrap";
+const GROUP_BORDER = "border-l border-blue-100";
+const th = "px-3 py-2.5 text-[11px] font-semibold text-slate-600 whitespace-nowrap";
 const td = "px-3 py-3 whitespace-nowrap";
 
 function GroupHead({ children, span, tone }) {
   return (
-    <th colSpan={span} className={`px-3 py-2 text-center text-xs font-bold ${GROUP_BORDER} ${tone || "text-zinc-800"}`}>
+    <th colSpan={span} className={`px-3 py-2 text-center text-xs font-bold ${GROUP_BORDER} ${tone || "text-[#08205c]"}`}>
       {children}
     </th>
   );
@@ -138,7 +138,7 @@ function GroupHead({ children, span, tone }) {
 function Qty({ value, unit, className = "" }) {
   return (
     <span className={`font-mono tabular-nums ${className}`}>
-      {fmt(value)} <span className="text-[10px] text-zinc-400 font-normal">{unit}</span>
+      {fmt(value)} <span className="text-[10px] text-slate-400 font-normal">{unit}</span>
     </span>
   );
 }
@@ -147,8 +147,8 @@ export function StockTable({ rows, formatDate, onViewDispatches }) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-left text-xs">
-        <thead className="bg-zinc-50 border-b border-zinc-200">
-          <tr className="border-b border-zinc-200">
+        <thead className="bg-blue-50/70 border-b border-blue-100">
+          <tr className="border-b border-blue-100">
             <GroupHead span={4}>Stock</GroupHead>
             <GroupHead span={1}>Received</GroupHead>
             <GroupHead span={2} tone="text-amber-700">Requested</GroupHead>
@@ -182,27 +182,27 @@ export function StockTable({ rows, formatDate, onViewDispatches }) {
             <th className={th}>Invoice</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-zinc-100">
+        <tbody className="divide-y divide-blue-50">
           {rows.map((r) => (
-            <tr key={r.id} className="hover:bg-zinc-50/80">
+            <tr key={r.id} className="hover:bg-blue-50/40">
               <td className={td}>
                 <button
                   type="button"
                   onClick={() => onViewDispatches(r)}
-                  className="font-mono font-bold text-blue-600 hover:underline"
+                  className="font-mono font-bold text-[#1d4ed8] hover:underline"
                   title="View dispatches for this stock"
                 >
                   {r.stockBusinessId}
                 </button>
               </td>
-              <td className={`${td} font-mono text-zinc-700`}>{r.batchNumber}</td>
-              <td className={`${td} font-medium text-zinc-900`}>{r.customerName}</td>
+              <td className={`${td} font-mono text-slate-700`}>{r.batchNumber}</td>
+              <td className={`${td} font-medium text-[#08205c]`}>{r.customerName}</td>
               <td className={td}>
-                <div className="font-semibold text-zinc-900">{r.productName}</div>
-                <div className="text-[11px] text-zinc-500">{r.companyName}</div>
+                <div className="font-semibold text-[#08205c]">{r.productName}</div>
+                <div className="text-[11px] text-slate-500">{r.companyName}</div>
               </td>
 
-              <td className={`${td} text-right ${GROUP_BORDER}`}><Qty value={r.totalReceivedQty} unit={r.unit} className="text-zinc-900 font-semibold" /></td>
+              <td className={`${td} text-right ${GROUP_BORDER}`}><Qty value={r.totalReceivedQty} unit={r.unit} className="text-[#08205c] font-semibold" /></td>
 
               <td className={`${td} text-center font-mono font-bold text-amber-700 ${GROUP_BORDER}`}>{r.requestCount}</td>
               <td className={`${td} text-right`}><Qty value={r.totalRequestedQty} unit={r.unit} className="text-amber-700" /></td>
@@ -215,8 +215,8 @@ export function StockTable({ rows, formatDate, onViewDispatches }) {
 
               <td className={`${td} text-right ${GROUP_BORDER}`}><Qty value={r.availableQty} unit={r.unit} className="text-emerald-700 font-bold" /></td>
 
-              <td className={`${td} font-mono text-zinc-600 ${GROUP_BORDER}`}>{formatDate(r.createdDate)}</td>
-              <td className={`${td} font-mono text-zinc-700`}>{formatDate(r.finalDispatchDate)}</td>
+              <td className={`${td} font-mono text-slate-600 ${GROUP_BORDER}`}>{formatDate(r.createdDate)}</td>
+              <td className={`${td} font-mono text-slate-700`}>{formatDate(r.finalDispatchDate)}</td>
               <td className={`${td} font-mono text-[11px] text-emerald-700 font-semibold`}>{r.billingInvoices}</td>
             </tr>
           ))}
@@ -237,7 +237,7 @@ const STATUS_STYLES = {
 
 function StatusBadge({ status }) {
   return (
-    <span className={`inline-block px-2 py-0.5 rounded-full border text-[11px] font-semibold ${STATUS_STYLES[status] || "bg-zinc-50 text-zinc-700 border-zinc-200"}`}>
+    <span className={`inline-block px-2 py-0.5 rounded-full border text-[11px] font-semibold ${STATUS_STYLES[status] || "bg-blue-50/60 text-slate-700 border-blue-200"}`}>
       {status}
     </span>
   );
@@ -247,8 +247,8 @@ export function DispatchTable({ rows, formatDate, dispatchCountByStock }) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-left text-xs">
-        <thead className="bg-zinc-50 border-b border-zinc-200">
-          <tr className="border-b border-zinc-200">
+        <thead className="bg-blue-50/70 border-b border-blue-100">
+          <tr className="border-b border-blue-100">
             <GroupHead span={3}>Dispatch</GroupHead>
             <GroupHead span={3}>Stock and client</GroupHead>
             <GroupHead span={3}>Quantity</GroupHead>
@@ -276,20 +276,20 @@ export function DispatchTable({ rows, formatDate, dispatchCountByStock }) {
             <th className={`${th} ${GROUP_BORDER}`}>Status</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-zinc-100">
+        <tbody className="divide-y divide-blue-50">
           {rows.map((r) => (
-            <tr key={r.rowKey} className="hover:bg-zinc-50/80">
-              <td className={`${td} font-mono font-bold text-zinc-900`}>{r.dispatchBusinessId}</td>
+            <tr key={r.rowKey} className="hover:bg-blue-50/40">
+              <td className={`${td} font-mono font-bold text-[#08205c]`}>{r.dispatchBusinessId}</td>
               <td className={`${td} font-mono font-semibold text-indigo-700`}>{r.dispatchInvoiceNumber}</td>
               <td className={`${td} font-mono font-semibold text-emerald-700`}>{r.billingInvoiceNumber}</td>
 
-              <td className={`${td} font-mono font-semibold text-blue-600 ${GROUP_BORDER}`}>{r.stockBusinessId}</td>
-              <td className={`${td} text-center font-mono font-bold text-zinc-800`}>
+              <td className={`${td} font-mono font-semibold text-[#1d4ed8] ${GROUP_BORDER}`}>{r.stockBusinessId}</td>
+              <td className={`${td} text-center font-mono font-bold text-slate-800`}>
                 {dispatchCountByStock.get(r.stockBusinessId) || 1}
               </td>
               <td className={td}>
-                <div className="font-semibold text-zinc-900">{r.customerName}</div>
-                <div className="text-[11px] text-zinc-500">
+                <div className="font-semibold text-[#08205c]">{r.customerName}</div>
+                <div className="text-[11px] text-slate-500">
                   {r.productName}, {r.companyName} (batch {r.batchNumber})
                 </div>
               </td>
@@ -302,10 +302,10 @@ export function DispatchTable({ rows, formatDate, dispatchCountByStock }) {
                   : "—"}
               </td>
 
-              <td className={`${td} font-mono text-zinc-600 ${GROUP_BORDER}`}>{formatDate(r.requestedDate)}</td>
-              <td className={`${td} font-mono text-zinc-600`}>{formatDate(r.expectedDate)}</td>
-              <td className={`${td} font-mono text-zinc-600`}>{formatDate(r.approvedDate)}</td>
-              <td className={`${td} font-mono font-semibold text-zinc-800`}>{formatDate(r.dispatchedDate)}</td>
+              <td className={`${td} font-mono text-slate-600 ${GROUP_BORDER}`}>{formatDate(r.requestedDate)}</td>
+              <td className={`${td} font-mono text-slate-600`}>{formatDate(r.expectedDate)}</td>
+              <td className={`${td} font-mono text-slate-600`}>{formatDate(r.approvedDate)}</td>
+              <td className={`${td} font-mono font-semibold text-slate-800`}>{formatDate(r.dispatchedDate)}</td>
 
               <td className={`${td} ${GROUP_BORDER}`}><StatusBadge status={r.status} /></td>
             </tr>

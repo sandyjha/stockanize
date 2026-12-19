@@ -107,7 +107,7 @@ export default function CategoryMasterPage() {
             <Button variant="outline" onClick={() => setImportOpen(true)} className="h-10" data-testid="cat-import-btn">
               <Upload className="w-4 h-4 mr-1.5" /> Bulk Import
             </Button>
-            <Button onClick={() => { setEditing(null); setOpen(true); }} className="gap-2 bg-zinc-950 hover:bg-zinc-800 text-white h-10" data-testid="cat-create-btn">
+            <Button onClick={() => { setEditing(null); setOpen(true); }} className="gap-2 bg-[#1d4ed8] hover:bg-[#1e40af] text-white h-10" data-testid="cat-create-btn">
               <Plus className="w-4 h-4" /> Add Category
             </Button>
           </div>
@@ -117,7 +117,7 @@ export default function CategoryMasterPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-2 flex-1">
           <div className="relative flex-1 max-w-sm min-w-[220px]">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400" />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
             <Input
               value={search}
               onChange={(e) => {
@@ -139,12 +139,12 @@ export default function CategoryMasterPage() {
             </SelectContent>
           </Select>
         </div>
-        <div className="text-xs text-zinc-500 font-medium">
+        <div className="text-xs text-slate-500 font-medium">
           Total: {filtered.length} categories
         </div>
       </div>
 
-      <div className="bg-white rounded-xl border border-zinc-200 overflow-hidden shadow-sm">
+      <div className="bg-white rounded-xl border border-blue-100 overflow-hidden shadow-sm">
         {isLoading ? (
           <TableSkeleton rows={6} cols={5} />
         ) : filtered.length === 0 ? (
@@ -155,7 +155,7 @@ export default function CategoryMasterPage() {
           />
         ) : (
           <table className="w-full text-xs text-left">
-            <thead className="bg-zinc-50 text-zinc-500 border-b border-zinc-200 uppercase font-semibold text-[10px] tracking-wider">
+            <thead className="bg-blue-50/60 text-slate-500 border-b border-blue-100 uppercase font-semibold text-[10px] tracking-wider">
               <tr>
                 <th className="px-4 py-3">Category Name</th>
                 <th className="px-4 py-3">Description</th>
@@ -164,23 +164,23 @@ export default function CategoryMasterPage() {
                 <th className="px-4 py-3 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-100">
+            <tbody className="divide-y divide-blue-50">
               {pagedItems.map((cat) => (
-                <tr key={cat.id} className="hover:bg-zinc-50/80 transition-colors">
-                  <td className="px-4 py-3 font-semibold text-zinc-900">
+                <tr key={cat.id} className="hover:bg-blue-50/40 transition-colors">
+                  <td className="px-4 py-3 font-semibold text-[#08205c]">
                     <div className="flex items-center gap-2">
-                      <span className="w-2 h-2 rounded-full bg-zinc-900 inline-block" />
+                      <span className="w-2 h-2 rounded-full bg-[#1d4ed8] inline-block" />
                       {cat.name}
                     </div>
                   </td>
-                  <td className="px-4 py-3 text-zinc-500">{cat.description || "—"}</td>
+                  <td className="px-4 py-3 text-slate-500">{cat.description || "—"}</td>
                   <td className="px-4 py-3"><StatusBadge status={cat.status || "ACTIVE"} /></td>
-                  <td className="px-4 py-3 text-zinc-500">{formatDate(cat.createdAt)}</td>
+                  <td className="px-4 py-3 text-slate-500">{formatDate(cat.createdAt)}</td>
                   <td className="px-4 py-3 text-right">
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
-                        <button className="p-1.5 hover:bg-zinc-100 rounded" data-testid={`cat-actions-${cat.id}`}>
-                          <MoreVertical className="w-4 h-4 text-zinc-500" />
+                        <button className="p-1.5 hover:bg-blue-50 rounded" data-testid={`cat-actions-${cat.id}`}>
+                          <MoreVertical className="w-4 h-4 text-slate-500" />
                         </button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end" className="w-44 bg-white">
@@ -319,7 +319,7 @@ function CategoryFormDialog({ open, onOpenChange, initial, onSaved }) {
       <DialogContent className="max-w-md bg-white">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Layers className="w-5 h-5 text-zinc-900" />
+            <Layers className="w-5 h-5 text-[#08205c]" />
             {isEdit ? "Edit Category" : "Add New Category"}
           </DialogTitle>
         </DialogHeader>
@@ -350,7 +350,7 @@ function CategoryFormDialog({ open, onOpenChange, initial, onSaved }) {
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={loading}>
               Cancel
             </Button>
-            <Button type="submit" disabled={loading} className="gap-1.5 bg-zinc-950 hover:bg-zinc-800 text-white" data-testid="cat-form-submit">
+            <Button type="submit" disabled={loading} className="gap-1.5 bg-[#1d4ed8] hover:bg-[#1e40af] text-white" data-testid="cat-form-submit">
               {loading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
               {isEdit ? "Save Changes" : "Save Category"}
             </Button>

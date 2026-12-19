@@ -78,7 +78,7 @@ function RootRedirect() {
   if (checking) {
     return (
       <div className="min-h-screen bg-white grid place-items-center">
-        <Loader2 className="w-6 h-6 animate-spin text-zinc-500" />
+        <Loader2 className="w-6 h-6 animate-spin text-[#1d4ed8]" />
       </div>
     );
   }

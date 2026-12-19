@@ -42,53 +42,53 @@ export default function AdminOverview() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-white border border-zinc-200 rounded-lg overflow-hidden">
-      <div className="flex items-center justify-between px-5 py-4 border-b border-zinc-200">
+        <div className="bg-white border border-blue-100 rounded-lg overflow-hidden shadow-sm">
+      <div className="flex items-center justify-between px-5 py-4 border-b border-blue-100 bg-blue-50/30">
             <div>
-              <h3 className="font-display font-semibold text-zinc-950">Recent warehouses</h3>
-              <p className="text-xs text-zinc-500 mt-0.5">Newest platform tenants</p>
+              <h3 className="font-display font-semibold text-[#08205c]">Recent warehouses</h3>
+              <p className="text-xs text-slate-500 mt-0.5">Newest platform tenants</p>
             </div>
-            <Link to="/admin/warehouses" className="text-xs text-zinc-950 hover:underline font-medium">View all →</Link>
+            <Link to="/admin/warehouses" className="text-xs text-[#1d4ed8] hover:underline font-semibold">View all →</Link>
           </div>
-          <div className="divide-y divide-zinc-100" data-testid="overview-recent-warehouses">
+          <div className="divide-y divide-blue-50" data-testid="overview-recent-warehouses">
             {whQ.isLoading ? (
               <div className="p-4 space-y-2"><CardSkeleton height={40} /><CardSkeleton height={40} /><CardSkeleton height={40} /></div>
             ) : warehouses.slice(0, 5).length === 0 ? (
-              <div className="p-6 text-sm text-zinc-500">No warehouses yet. Create one to get started.</div>
+              <div className="p-6 text-sm text-slate-500">No warehouses yet. Create one to get started.</div>
             ) : warehouses.slice(0, 5).map((w) => (
-              <div key={w.id} className="px-5 py-3 flex items-center justify-between hover:bg-zinc-50 transition-colors">
+              <div key={w.id} className="px-5 py-3 flex items-center justify-between hover:bg-blue-50/40 transition-colors">
                 <div>
-                  <div className="text-sm font-medium text-zinc-950">{w.name}</div>
-                  <div className="text-xs text-zinc-500 font-mono">{w.email}</div>
+                  <div className="text-sm font-medium text-[#08205c]">{w.name}</div>
+                  <div className="text-xs text-slate-500 font-mono">{w.email}</div>
                 </div>
-                <div className="text-xs font-mono text-zinc-500">{w.customerCount ?? 0} customer(s)</div>
+                <div className="text-xs font-mono text-slate-600">{w.customerCount ?? 0} customer(s)</div>
               </div>
             ))}
           </div>
         </div>
 
-        <div className="bg-white border border-zinc-200 rounded-lg overflow-hidden">
-          <div className="flex items-center justify-between px-5 py-4 border-b border-zinc-200">
+        <div className="bg-white border border-blue-100 rounded-lg overflow-hidden shadow-sm">
+          <div className="flex items-center justify-between px-5 py-4 border-b border-blue-100 bg-blue-50/30">
             <div>
-              <h3 className="font-display font-semibold text-zinc-950">Recent platform invoices</h3>
-              <p className="text-xs text-zinc-500 mt-0.5">Warehouse subscription billing</p>
+              <h3 className="font-display font-semibold text-[#08205c]">Recent platform invoices</h3>
+              <p className="text-xs text-slate-500 mt-0.5">Warehouse subscription billing</p>
             </div>
-            <Link to="/admin/billing" className="text-xs text-zinc-950 hover:underline font-medium">View all →</Link>
+            <Link to="/admin/billing" className="text-xs text-[#1d4ed8] hover:underline font-semibold">View all →</Link>
           </div>
-          <div className="divide-y divide-zinc-100" data-testid="overview-recent-invoices">
+          <div className="divide-y divide-blue-50" data-testid="overview-recent-invoices">
             {invQ.isLoading ? (
               <div className="p-4 space-y-2"><CardSkeleton height={40} /><CardSkeleton height={40} /><CardSkeleton height={40} /></div>
             ) : (invQ.data?.data || []).length === 0 ? (
-              <div className="p-6 text-sm text-zinc-500">No invoices yet.</div>
+              <div className="p-6 text-sm text-slate-500">No invoices yet.</div>
             ) : (invQ.data?.data || []).slice(0, 5).map((i) => (
-              <div key={i.id} className="px-5 py-3 flex items-center justify-between hover:bg-zinc-50 transition-colors">
+              <div key={i.id} className="px-5 py-3 flex items-center justify-between hover:bg-blue-50/40 transition-colors">
                 <div>
-                  <div className="text-sm font-mono text-zinc-950">{i.invoiceNumber}</div>
-                  <div className="text-xs text-zinc-500">{i.warehouse?.name} · {i.billingMonth}/{i.billingYear}</div>
+                  <div className="text-sm font-mono text-[#08205c] font-semibold">{i.invoiceNumber}</div>
+                  <div className="text-xs text-slate-500">{i.warehouse?.name} · {i.billingMonth}/{i.billingYear}</div>
                 </div>
                 <div className="text-right">
-                  <div className="text-sm font-mono font-bold text-zinc-950">{formatCurrency(i.amount)}</div>
-                  <div className={`text-[10px] font-mono uppercase tracking-widest mt-0.5 ${i.status === 'PAID' ? 'text-emerald-700' : 'text-zinc-500'}`}>{i.status}</div>
+                  <div className="text-sm font-mono font-bold text-[#08205c]">{formatCurrency(i.amount)}</div>
+                  <div className={`text-[10px] font-mono uppercase tracking-widest mt-0.5 ${i.status === 'PAID' ? 'text-emerald-700' : 'text-blue-700'}`}>{i.status}</div>
                 </div>
               </div>
             ))}
@@ -101,19 +101,19 @@ export default function AdminOverview() {
 
 function Kpi({ icon: Icon, label, value, sub, loading, testId }) {
   return (
-    <div className="bg-white border border-zinc-200 rounded-lg p-5 relative overflow-hidden hover:border-zinc-300 transition-colors" data-testid={testId}>
+    <div className="bg-white border border-blue-100 rounded-lg p-5 relative overflow-hidden hover:border-blue-300 shadow-sm transition-colors" data-testid={testId}>
       <div className="flex items-start justify-between mb-3">
-        <div className="w-9 h-9 rounded-md bg-zinc-100 grid place-items-center">
-          <Icon className="w-4 h-4 text-zinc-700" strokeWidth={1.75} />
+        <div className="w-9 h-9 rounded-md bg-blue-50 border border-blue-100 grid place-items-center">
+          <Icon className="w-4 h-4 text-[#1d4ed8]" strokeWidth={1.75} />
         </div>
       </div>
-      <div className="text-xs uppercase tracking-widest text-zinc-500 font-mono mb-1">{label}</div>
+      <div className="text-xs uppercase tracking-widest text-blue-700/80 font-mono mb-1">{label}</div>
       {loading ? (
         <div className="h-8 w-24 rounded shimmer" />
       ) : (
-        <div className="font-display text-2xl font-bold text-zinc-950 tabular-nums">{value}</div>
+        <div className="font-display text-2xl font-bold text-[#08205c] tabular-nums">{value}</div>
       )}
-      {sub && <div className="text-xs text-zinc-500 mt-1 font-mono">{sub}</div>}
+      {sub && <div className="text-xs text-slate-500 mt-1 font-mono">{sub}</div>}
     </div>
   );
 }

@@ -35,7 +35,7 @@ export default function BackButton({
       size="sm"
       onClick={handleClick}
       data-testid={testId}
-      className={`h-8 px-3.5 text-xs font-semibold gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm ring-1 ring-indigo-700/20 transition-colors ${className}`}
+      className={`h-8 px-3.5 text-xs font-semibold gap-1.5 bg-[#1d4ed8] hover:bg-[#1e40af] text-white shadow-sm ring-1 ring-blue-700/20 transition-colors ${className}`}
     >
       <ArrowLeft className="w-3.5 h-3.5" strokeWidth={2.25} />
       <span>{label}</span>

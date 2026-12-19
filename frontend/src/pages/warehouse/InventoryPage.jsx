@@ -61,7 +61,7 @@ import { formatDate } from "@/lib/format";
 const fmt = (n) => Number(n ?? 0).toLocaleString("en-IN");
 const pct = (part, whole) => (whole > 0 ? Math.max(0, Math.min(100, Math.round((part / whole) * 100))) : 0);
 const normRef = (v) => String(v || "").replace(/[^a-zA-Z0-9]/g, "").toLowerCase();
-const LABEL = "block text-[11px] font-semibold text-zinc-500 mb-1.5";
+const LABEL = "block text-[11px] font-semibold text-slate-500 mb-1.5";
 
 function formatTxDate(dateStr) {
   if (!dateStr) return { date: "—", time: "" };
@@ -93,13 +93,13 @@ function Pagination({ page, pageCount, total, pageSize, shown, onPage, onPageSiz
   const from = shown === 0 ? 0 : (page - 1) * pageSize + 1;
   const to = (page - 1) * pageSize + shown;
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-zinc-200 bg-zinc-50/70 text-xs text-zinc-600">
+    <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-blue-100 bg-blue-50/50 text-xs text-slate-600">
       <div className="flex flex-wrap items-center gap-4">
         <span>
           {total != null ? (
-            <>Showing <strong className="text-zinc-900">{from}–{to}</strong> of <strong className="text-zinc-900">{fmt(total)}</strong></>
+            <>Showing <strong className="text-[#08205c]">{from}–{to}</strong> of <strong className="text-[#08205c]">{fmt(total)}</strong></>
           ) : (
-            <>Page <strong className="text-zinc-900">{page}</strong> of <strong className="text-zinc-900">{pageCount}</strong></>
+            <>Page <strong className="text-[#08205c]">{page}</strong> of <strong className="text-[#08205c]">{pageCount}</strong></>
           )}
         </span>
         <div className="flex items-center gap-2">
@@ -121,7 +121,7 @@ function Pagination({ page, pageCount, total, pageSize, shown, onPage, onPageSiz
         </Button>
         {pageList(page, pageCount).map((p, i) =>
           p === "…" ? (
-            <span key={`gap-${i}`} className="px-1.5 text-zinc-400">…</span>
+            <span key={`gap-${i}`} className="px-1.5 text-slate-400">…</span>
           ) : (
             <button
               key={p}
@@ -129,7 +129,7 @@ function Pagination({ page, pageCount, total, pageSize, shown, onPage, onPageSiz
               onClick={() => onPage(p)}
               aria-current={p === page ? "page" : undefined}
               className={`h-8 min-w-8 px-2 rounded-md border text-xs font-semibold ${
-                p === page ? "bg-zinc-950 text-white border-zinc-950" : "bg-white border-zinc-200 text-zinc-700 hover:bg-zinc-100"
+                p === page ? "bg-[#1d4ed8] text-white border-[#1d4ed8]" : "bg-white border-blue-100 text-slate-700 hover:bg-blue-50"
               }`}
             >
               {p}
@@ -148,7 +148,7 @@ const ICON_TONES = {
   blue: "bg-blue-50 border-blue-100 text-blue-600",
   emerald: "bg-emerald-50 border-emerald-100 text-emerald-600",
   amber: "bg-amber-50 border-amber-100 text-amber-600",
-  zinc: "bg-zinc-100 border-zinc-200 text-zinc-600",
+  zinc: "bg-blue-50 border-blue-100 text-slate-600",
   rose: "bg-rose-50 border-rose-100 text-rose-600",
 };
 
@@ -156,21 +156,21 @@ function ModalShell({ open, onOpenChange, icon: Icon, tone = "blue", title, subt
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className={`${size} bg-white p-0 gap-0 overflow-hidden`}>
-        <DialogHeader className="px-6 pt-6 pb-4 border-b border-zinc-200 text-left space-y-0">
+        <DialogHeader className="px-6 pt-6 pb-4 border-b border-blue-100 text-left space-y-0">
           <div className="flex items-start gap-3 pr-6">
             <div className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${ICON_TONES[tone]}`}>
               <Icon className="w-5 h-5" />
             </div>
             <div className="min-w-0 flex-1">
-              <DialogTitle className="text-base font-bold text-zinc-950">{title}</DialogTitle>
-              {subtitle && <DialogDescription className="text-xs text-zinc-500 mt-0.5">{subtitle}</DialogDescription>}
+              <DialogTitle className="text-base font-bold text-[#08205c]">{title}</DialogTitle>
+              {subtitle && <DialogDescription className="text-xs text-slate-500 mt-0.5">{subtitle}</DialogDescription>}
             </div>
             {aside}
           </div>
         </DialogHeader>
-        <div className="px-6 py-5 space-y-4 max-h-[68vh] overflow-y-auto bg-zinc-50/50">{children}</div>
+        <div className="px-6 py-5 space-y-4 max-h-[68vh] overflow-y-auto bg-blue-50/40">{children}</div>
         {footer && (
-          <DialogFooter className="px-6 py-3 border-t border-zinc-200 bg-white gap-2 sm:justify-end">{footer}</DialogFooter>
+          <DialogFooter className="px-6 py-3 border-t border-blue-100 bg-white gap-2 sm:justify-end">{footer}</DialogFooter>
         )}
       </DialogContent>
     </Dialog>
@@ -188,17 +188,17 @@ function Field({ label, children }) {
 
 function ItemSummary({ item, unit, right }) {
   return (
-    <div className="flex items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-white px-4 py-3">
+    <div className="flex items-center justify-between gap-3 rounded-xl border border-blue-100 bg-white px-4 py-3">
       <div className="min-w-0">
-        <div className="text-sm font-semibold text-zinc-900 truncate">{item?.productName || "—"}</div>
-        <div className="text-[11px] text-zinc-500 mt-0.5">
+        <div className="text-sm font-semibold text-[#08205c] truncate">{item?.productName || "—"}</div>
+        <div className="text-[11px] text-slate-500 mt-0.5">
           {item?.companyName || "—"} · Batch <span className="font-mono">{item?.batchNumber || "—"}</span>
         </div>
       </div>
       {right ?? (
         <div className="text-right shrink-0">
-          <div className="text-[11px] text-zinc-500">Available</div>
-          <div className="font-mono font-bold text-zinc-900">{fmt(item?.availableQuantity)} {unit}</div>
+          <div className="text-[11px] text-slate-500">Available</div>
+          <div className="font-mono font-bold text-[#08205c]">{fmt(item?.availableQuantity)} {unit}</div>
         </div>
       )}
     </div>
@@ -241,12 +241,12 @@ function ApprovalStatusBadge({ status, rejectionReason }) {
   );
 }
 
-function Stat({ label, value, sub, tone = "text-zinc-950" }) {
+function Stat({ label, value, sub, tone = "text-[#08205c]" }) {
   return (
     <div className="px-4 py-3">
-      <div className="text-[11px] text-zinc-500">{label}</div>
+      <div className="text-[11px] text-slate-500">{label}</div>
       <div className={`text-xl font-bold font-mono tabular-nums ${tone}`}>{value}</div>
-      {sub && <div className="text-[11px] text-zinc-500 mt-0.5">{sub}</div>}
+      {sub && <div className="text-[11px] text-slate-500 mt-0.5">{sub}</div>}
     </div>
   );
 }
@@ -605,7 +605,7 @@ export function InventoryPage() {
             </Button>
             <Button
               onClick={() => setAddStockOpen(true)}
-              className="bg-zinc-950 hover:bg-zinc-800 text-white h-10"
+              className="bg-[#1d4ed8] hover:bg-[#1e40af] text-white h-10"
               data-testid="inv-add-stock-btn"
             >
               <Plus className="w-4 h-4 mr-1.5" /> Add stock
@@ -656,7 +656,7 @@ export function InventoryPage() {
               setPage(1);
             }}
           />
-          <span className="text-xs text-zinc-400">to</span>
+          <span className="text-xs text-slate-400">to</span>
           <Input
             type="date"
             className="w-36 h-10 text-xs bg-white"
@@ -694,7 +694,7 @@ export function InventoryPage() {
 
       {/* Summary */}
       {!q.isLoading && items.length > 0 && (
-        <div className="bg-white border border-zinc-200 rounded-xl shadow-sm grid grid-cols-2 lg:grid-cols-4 divide-x divide-zinc-100">
+        <div className="bg-white border border-blue-100 rounded-xl shadow-sm grid grid-cols-2 lg:grid-cols-4 divide-x divide-blue-50">
           <Stat label={hasClientFilter ? "Batches in view" : "Batches on this page"} value={fmt(items.length)} sub={totalRecords != null && !hasClientFilter ? `${fmt(totalRecords)} in total` : undefined} />
           <Stat label="Total quantity" value={fmt(allTotals.total)} sub={allTotals.unit || "mixed units"} />
           <Stat
@@ -703,12 +703,12 @@ export function InventoryPage() {
             tone="text-emerald-700"
             sub={`${pct(allTotals.available, allTotals.total)}% of total quantity`}
           />
-          <Stat label="Pending approval" value={fmt(pendingCount)} tone={pendingCount ? "text-amber-700" : "text-zinc-950"} sub="batches awaiting customer" />
+          <Stat label="Pending approval" value={fmt(pendingCount)} tone={pendingCount ? "text-amber-700" : "text-[#08205c]"} sub="batches awaiting customer" />
         </div>
       )}
 
       {/* Table */}
-      <div className="bg-white rounded-xl border border-zinc-200 overflow-hidden shadow-sm">
+      <div className="bg-white rounded-xl border border-blue-100 overflow-hidden shadow-sm">
         {q.isLoading ? (
           <TableSkeleton rows={6} />
         ) : items.length === 0 ? (
@@ -721,28 +721,28 @@ export function InventoryPage() {
           <>
             <div className="overflow-x-auto">
               <table className="w-full text-sm" data-testid="inventory-table">
-                <thead className="bg-zinc-50 border-b border-zinc-200">
-                  <tr className="border-b border-zinc-200">
-                    <th colSpan={2} className="px-4 py-2 text-center text-xs font-bold text-zinc-800">Stock</th>
-                    <th colSpan={2} className="px-4 py-2 text-center text-xs font-bold text-zinc-800 border-l border-zinc-200">Product and customer</th>
-                    <th colSpan={3} className="px-4 py-2 text-center text-xs font-bold text-zinc-800 border-l border-zinc-200">Details</th>
-                    <th colSpan={2} className="px-4 py-2 text-center text-xs font-bold text-emerald-700 border-l border-zinc-200">Quantity</th>
-                    <th className="w-10 border-l border-zinc-200" />
+                <thead className="bg-blue-50/60 border-b border-blue-100">
+                  <tr className="border-b border-blue-100">
+                    <th colSpan={2} className="px-4 py-2 text-center text-xs font-bold text-slate-800">Stock</th>
+                    <th colSpan={2} className="px-4 py-2 text-center text-xs font-bold text-slate-800 border-l border-blue-100">Product and customer</th>
+                    <th colSpan={3} className="px-4 py-2 text-center text-xs font-bold text-slate-800 border-l border-blue-100">Details</th>
+                    <th colSpan={2} className="px-4 py-2 text-center text-xs font-bold text-emerald-700 border-l border-blue-100">Quantity</th>
+                    <th className="w-10 border-l border-blue-100" />
                   </tr>
-                  <tr className="text-[11px] font-semibold text-zinc-500">
+                  <tr className="text-[11px] font-semibold text-slate-500">
                     <th className="text-left px-4 py-2.5">Stock ID</th>
                     <th className="text-left px-4 py-2.5">Batch</th>
-                    <th className="text-left px-4 py-2.5 border-l border-zinc-200">Product</th>
+                    <th className="text-left px-4 py-2.5 border-l border-blue-100">Product</th>
                     <th className="text-left px-4 py-2.5">Customer</th>
-                    <th className="text-right px-4 py-2.5 border-l border-zinc-200">Rate / week</th>
+                    <th className="text-right px-4 py-2.5 border-l border-blue-100">Rate / week</th>
                     <th className="text-left px-4 py-2.5">In date</th>
                     <th className="text-left px-4 py-2.5">Approval</th>
-                    <th className="text-right px-4 py-2.5 border-l border-zinc-200">Total</th>
+                    <th className="text-right px-4 py-2.5 border-l border-blue-100">Total</th>
                     <th className="text-right px-4 py-2.5">Available</th>
-                    <th className="w-10 px-2 py-2.5 border-l border-zinc-200" />
+                    <th className="w-10 px-2 py-2.5 border-l border-blue-100" />
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-zinc-100">
+                <tbody className="divide-y divide-blue-50">
                   {pagedItems.map((i) => {
                     const cust = customerList.find((c) => c.id === i.customerId);
                     const custLabel = getCustomerName(i) || "—";
@@ -759,7 +759,7 @@ export function InventoryPage() {
                     const stockRef = i.businessId || i.id;
 
                     return (
-                      <tr key={i.id} className="hover:bg-zinc-50/80 transition" data-testid={"inv-row-" + i.id}>
+                      <tr key={i.id} className="hover:bg-blue-50/40 transition" data-testid={"inv-row-" + i.id}>
                         <td className="px-4 py-3 font-mono text-xs whitespace-nowrap">
                           <div className="font-semibold text-blue-600">{i.businessId || i.id}</div>
                           <Link
@@ -767,7 +767,7 @@ export function InventoryPage() {
                             className={`mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded font-mono text-[10px] font-semibold border transition ${
                               linkedDispatches.length > 0
                                 ? "bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100"
-                                : "bg-zinc-50 text-zinc-500 border-zinc-200 hover:bg-zinc-100"
+                                : "bg-blue-50/60 text-slate-500 border-blue-100 hover:bg-blue-50"
                             }`}
                           >
                             <Truck className="w-3 h-3" />
@@ -776,60 +776,60 @@ export function InventoryPage() {
                             </span>
                           </Link>
                         </td>
-                        <td className="px-4 py-3 font-mono text-xs font-medium text-zinc-800 whitespace-nowrap">{i.batchNumber || "—"}</td>
-                        <td className="px-4 py-3 border-l border-zinc-100">
-                          <div className="font-semibold text-zinc-900 leading-snug">{i.productName}</div>
-                          <div className="text-xs text-zinc-500 mt-0.5">{i.companyName || "—"}</div>
+                        <td className="px-4 py-3 font-mono text-xs font-medium text-slate-800 whitespace-nowrap">{i.batchNumber || "—"}</td>
+                        <td className="px-4 py-3 border-l border-blue-50">
+                          <div className="font-semibold text-[#08205c] leading-snug">{i.productName}</div>
+                          <div className="text-xs text-slate-500 mt-0.5">{i.companyName || "—"}</div>
                         </td>
-                        <td className="px-4 py-3 text-zinc-600">{custLabel}</td>
-                        <td className="px-4 py-3 text-right font-mono text-xs text-zinc-800 whitespace-nowrap border-l border-zinc-100">
+                        <td className="px-4 py-3 text-slate-600">{custLabel}</td>
+                        <td className="px-4 py-3 text-right font-mono text-xs text-slate-800 whitespace-nowrap border-l border-blue-50">
                           {dailyRate != null ? `₹ ${Number(dailyRate).toFixed(2)}` : "—"}
                         </td>
-                        <td className="px-4 py-3 font-mono text-xs text-zinc-600 whitespace-nowrap">{formatDate(i.inDate)}</td>
+                        <td className="px-4 py-3 font-mono text-xs text-slate-600 whitespace-nowrap">{formatDate(i.inDate)}</td>
                         <td className="px-4 py-3">
                           <ApprovalStatusBadge status={i.approvalStatus} rejectionReason={i.rejectionReason} />
                         </td>
-                        <td className="px-4 py-3 text-right font-mono text-xs whitespace-nowrap border-l border-zinc-100">
-                          {fmt(i.cartonQuantity)} <span className="text-zinc-400 text-[11px]">{unit}</span>
+                        <td className="px-4 py-3 text-right font-mono text-xs whitespace-nowrap border-l border-blue-50">
+                          {fmt(i.cartonQuantity)} <span className="text-slate-400 text-[11px]">{unit}</span>
                         </td>
                         <td className="px-4 py-3 text-right whitespace-nowrap">
                           <div className="font-mono text-xs font-bold text-emerald-700">
-                            {fmt(i.availableQuantity)} <span className="text-zinc-400 font-normal text-[11px]">{unit}</span>
+                            {fmt(i.availableQuantity)} <span className="text-slate-400 font-normal text-[11px]">{unit}</span>
                           </div>
-                          <div className="mt-1.5 ml-auto h-1 w-20 rounded-full bg-zinc-100 overflow-hidden" title={`${availPct}% available`}>
+                          <div className="mt-1.5 ml-auto h-1 w-20 rounded-full bg-blue-50 overflow-hidden" title={`${availPct}% available`}>
                             <div className={`h-full ${availPct > 20 ? "bg-emerald-500" : "bg-amber-500"}`} style={{ width: `${availPct}%` }} />
                           </div>
                         </td>
-                        <td className="px-2 py-3 text-right border-l border-zinc-100">
+                        <td className="px-2 py-3 text-right border-l border-blue-50">
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                              <button type="button" aria-label="Row actions" className="p-1.5 rounded text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 transition">
+                              <button type="button" aria-label="Row actions" className="p-1.5 rounded text-slate-400 hover:text-[#1d4ed8] hover:bg-blue-50 transition">
                                 <MoreVertical className="w-4 h-4" />
                               </button>
                             </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" className="w-52 bg-white shadow-lg rounded-lg border border-zinc-100 p-1">
+                            <DropdownMenuContent align="end" className="w-52 bg-white shadow-lg rounded-lg border border-blue-50 p-1">
                               <DropdownMenuItem asChild>
                                 <Link
                                   to={`/warehouse/dispatch?stockId=${encodeURIComponent(stockRef)}`}
-                                  className="flex items-center gap-2 px-3 py-2 text-xs text-zinc-700 hover:bg-zinc-50 cursor-pointer rounded"
+                                  className="flex items-center gap-2 px-3 py-2 text-xs text-slate-700 hover:bg-blue-50/50 cursor-pointer rounded"
                                 >
                                   <Truck className="w-4 h-4 text-indigo-600" />
                                   <span>View dispatch requests ({linkedDispatches.length})</span>
                                 </Link>
                               </DropdownMenuItem>
-                              <DropdownMenuSeparator className="my-1 border-t border-zinc-100" />
+                              <DropdownMenuSeparator className="my-1 border-t border-blue-50" />
                               {!isApproved && (
                                 <>
                                   <DropdownMenuItem
                                     disabled
-                                    className="flex items-center gap-2 px-3 py-2 text-xs text-zinc-700 hover:bg-zinc-50 cursor-pointer rounded disabled:opacity-40 disabled:cursor-not-allowed"
+                                    className="flex items-center gap-2 px-3 py-2 text-xs text-slate-700 hover:bg-blue-50/50 cursor-pointer rounded disabled:opacity-40 disabled:cursor-not-allowed"
                                   >
                                     <ArrowUpCircle className="w-4 h-4 text-emerald-600" />
                                     <span>Increase quantity</span>
                                   </DropdownMenuItem>
                                   <DropdownMenuItem
                                     disabled
-                                    className="flex items-center gap-2 px-3 py-2 text-xs text-zinc-700 hover:bg-zinc-50 cursor-pointer rounded disabled:opacity-40 disabled:cursor-not-allowed"
+                                    className="flex items-center gap-2 px-3 py-2 text-xs text-slate-700 hover:bg-blue-50/50 cursor-pointer rounded disabled:opacity-40 disabled:cursor-not-allowed"
                                   >
                                     <ArrowDownCircle className="w-4 h-4 text-amber-600" />
                                     <span>Decrease quantity</span>
@@ -838,12 +838,12 @@ export function InventoryPage() {
                               )}
                               <DropdownMenuItem
                                 onClick={() => setHistoryModal({ open: true, item: i })}
-                                className="flex items-center gap-2 px-3 py-2 text-xs text-zinc-700 hover:bg-zinc-50 cursor-pointer rounded"
+                                className="flex items-center gap-2 px-3 py-2 text-xs text-slate-700 hover:bg-blue-50/50 cursor-pointer rounded"
                               >
-                                <History className="w-4 h-4 text-zinc-500" />
+                                <History className="w-4 h-4 text-slate-500" />
                                 <span>Transaction history</span>
                               </DropdownMenuItem>
-                              <DropdownMenuSeparator className="my-1 border-t border-zinc-100" />
+                              <DropdownMenuSeparator className="my-1 border-t border-blue-50" />
                               {(i.approvalStatus || "APPROVED") === "PENDING_APPROVAL" && (
                                 <DropdownMenuItem
                                   onClick={() =>
@@ -859,10 +859,10 @@ export function InventoryPage() {
                                       customerId: i.customerId || "",
                                     })
                                   }
-                                  className="flex items-center gap-2 px-3 py-2 text-xs text-zinc-700 hover:bg-zinc-50 cursor-pointer rounded"
+                                  className="flex items-center gap-2 px-3 py-2 text-xs text-slate-700 hover:bg-blue-50/50 cursor-pointer rounded"
                                   data-testid={`edit-stock-${i.id}`}
                                 >
-                                  <Pencil className="w-4 h-4 text-zinc-500" />
+                                  <Pencil className="w-4 h-4 text-slate-500" />
                                   <span>Edit</span>
                                 </DropdownMenuItem>
                               )}
@@ -883,18 +883,18 @@ export function InventoryPage() {
                     );
                   })}
                 </tbody>
-                <tfoot className="border-t-2 border-zinc-300 text-xs font-bold">
+                <tfoot className="border-t-2 border-blue-200 text-xs font-bold">
                   {[
-                    { label: `Page total (${pagedItems.length})`, t: pageTotals, cls: "bg-zinc-50", show: true },
-                    { label: `Grand total (${items.length})`, t: allTotals, cls: "bg-zinc-100", show: hasClientFilter && items.length !== pagedItems.length },
+                    { label: `Page total (${pagedItems.length})`, t: pageTotals, cls: "bg-blue-50/60", show: true },
+                    { label: `Grand total (${items.length})`, t: allTotals, cls: "bg-blue-50", show: hasClientFilter && items.length !== pagedItems.length },
                   ]
                     .filter((r) => r.show)
                     .map((r) => (
                       <tr key={r.label} className={r.cls}>
-                        <td colSpan={7} className="px-4 py-2.5 text-zinc-900">{r.label}</td>
-                        <td className="px-4 py-2.5 text-right font-mono border-l border-zinc-200 whitespace-nowrap">{fmt(r.t.total)} {r.t.unit}</td>
+                        <td colSpan={7} className="px-4 py-2.5 text-[#08205c]">{r.label}</td>
+                        <td className="px-4 py-2.5 text-right font-mono border-l border-blue-100 whitespace-nowrap">{fmt(r.t.total)} {r.t.unit}</td>
                         <td className="px-4 py-2.5 text-right font-mono text-emerald-700 whitespace-nowrap">{fmt(r.t.available)} {r.t.unit}</td>
-                        <td className="border-l border-zinc-200" />
+                        <td className="border-l border-blue-100" />
                       </tr>
                     ))}
                 </tfoot>
@@ -944,7 +944,7 @@ export function InventoryPage() {
       >
         <ItemSummary item={adjustModal.item} unit={adjUnit} />
 
-        <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-zinc-100 border border-zinc-200">
+        <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-blue-50 border border-blue-100">
           {[
             { key: "increase", label: "Increase", icon: ArrowUpCircle, on: "text-emerald-700" },
             { key: "decrease", label: "Decrease", icon: ArrowDownCircle, on: "text-amber-700" },
@@ -956,7 +956,7 @@ export function InventoryPage() {
                 setAdjustModal((p) => ({ ...p, type: t.key, error: validateAdjust(t.key, p.quantity, p.item) }))
               }
               className={`inline-flex items-center justify-center gap-1.5 rounded-md py-2 text-xs font-semibold transition ${
-                adjustModal.type === t.key ? `bg-white shadow-sm ${t.on}` : "text-zinc-500 hover:text-zinc-800"
+                adjustModal.type === t.key ? `bg-white shadow-sm ${t.on}` : "text-slate-500 hover:text-[#08205c]"
               }`}
             >
               <t.icon className="w-4 h-4" />
@@ -997,9 +997,9 @@ export function InventoryPage() {
           </Field>
         </div>
 
-        <div className="flex items-center justify-between rounded-xl border border-zinc-200 bg-white px-4 py-3 text-xs">
-          <span className="text-zinc-500">Available after this change</span>
-          <span className={`font-mono text-sm font-bold ${adjAfter < 0 ? "text-rose-600" : "text-zinc-900"}`}>
+        <div className="flex items-center justify-between rounded-xl border border-blue-100 bg-white px-4 py-3 text-xs">
+          <span className="text-slate-500">Available after this change</span>
+          <span className={`font-mono text-sm font-bold ${adjAfter < 0 ? "text-rose-600" : "text-[#08205c]"}`}>
             {fmt(adjAvail)} → {adjustModal.quantity ? fmt(adjAfter) : "—"} {adjUnit}
           </span>
         </div>
@@ -1017,10 +1017,10 @@ export function InventoryPage() {
         aside={
           historyModal.item && (
             <div className="hidden sm:flex items-center gap-2">
-              <div className="rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2 text-right">
-                <div className="text-[11px] text-zinc-500">Total</div>
-                <div className="text-sm font-bold font-mono text-zinc-800">
-                  {fmt(historyQ.data?.cartonQuantity ?? historyModal.item?.cartonQuantity)} <span className="text-xs font-normal text-zinc-500 font-sans">{histUnit}</span>
+              <div className="rounded-xl border border-blue-100 bg-blue-50/60 px-3.5 py-2 text-right">
+                <div className="text-[11px] text-slate-500">Total</div>
+                <div className="text-sm font-bold font-mono text-slate-800">
+                  {fmt(historyQ.data?.cartonQuantity ?? historyModal.item?.cartonQuantity)} <span className="text-xs font-normal text-slate-500 font-sans">{histUnit}</span>
                 </div>
               </div>
               <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2 text-right">
@@ -1033,17 +1033,17 @@ export function InventoryPage() {
           )
         }
       >
-        <div className="rounded-xl border border-zinc-200 bg-white overflow-hidden">
+        <div className="rounded-xl border border-blue-100 bg-white overflow-hidden">
           {historyQ.isLoading ? (
             <div className="py-12 flex justify-center">
-              <Loader2 className="w-6 h-6 animate-spin text-zinc-400" />
+              <Loader2 className="w-6 h-6 animate-spin text-slate-400" />
             </div>
           ) : historyRowsWithAvailable.length === 0 ? (
-            <p className="text-zinc-400 py-10 text-center text-sm">No transaction records found.</p>
+            <p className="text-slate-400 py-10 text-center text-sm">No transaction records found.</p>
           ) : (
             <table className="w-full text-xs text-left">
               <thead>
-                <tr className="bg-zinc-50 text-[11px] font-semibold text-zinc-500 border-b border-zinc-200">
+                <tr className="bg-blue-50/60 text-[11px] font-semibold text-slate-500 border-b border-blue-100">
                   <th className="px-4 py-2.5">When</th>
                   <th className="px-4 py-2.5">Type</th>
                   <th className="px-4 py-2.5 text-right">Qty</th>
@@ -1051,30 +1051,30 @@ export function InventoryPage() {
                   <th className="px-4 py-2.5">Reason</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-100">
+              <tbody className="divide-y divide-blue-50">
                 {historyRowsWithAvailable.map((t) => {
                   const rawType = (t.type || "").toUpperCase();
                   const { cls, sign } = TX_TYPE(rawType);
                   const { date, time } = formatTxDate(t.createdAt);
                   const dispatchId = t.dispatchRequest?.businessId || t.dispatchBusinessId;
                   return (
-                    <tr key={t.id} className="hover:bg-zinc-50/70">
+                    <tr key={t.id} className="hover:bg-blue-50/40">
                       <td className="px-4 py-3 whitespace-nowrap">
-                        <div className="text-zinc-800">{date}</div>
-                        <div className="text-[11px] text-zinc-500 font-mono">{time}</div>
+                        <div className="text-slate-800">{date}</div>
+                        <div className="text-[11px] text-slate-500 font-mono">{time}</div>
                       </td>
                       <td className="px-4 py-3">
                         <span className={`inline-block px-2 py-0.5 rounded-full border text-[11px] font-semibold ${cls}`}>{rawType || "—"}</span>
                       </td>
-                      <td className="px-4 py-3 text-right font-mono font-semibold text-zinc-900 whitespace-nowrap">
+                      <td className="px-4 py-3 text-right font-mono font-semibold text-[#08205c] whitespace-nowrap">
                         {sign}{fmt(Math.abs(t.quantity || t.changeQuantity || t.cartons || 0))}
                       </td>
                       <td className="px-4 py-3 text-right font-mono font-bold text-emerald-700 whitespace-nowrap">
-                        {fmt(t.computedAvailable)} <span className="text-[11px] font-normal text-zinc-400">{histUnit}</span>
+                        {fmt(t.computedAvailable)} <span className="text-[11px] font-normal text-slate-400">{histUnit}</span>
                       </td>
-                      <td className="px-4 py-3 text-zinc-600">
+                      <td className="px-4 py-3 text-slate-600">
                         {dispatchId ? (
-                          <span>Dispatch approved (<span className="font-mono font-semibold text-zinc-900">{dispatchId}</span>)</span>
+                          <span>Dispatch approved (<span className="font-mono font-semibold text-[#08205c]">{dispatchId}</span>)</span>
                         ) : (
                           t.reason || t.notes || "—"
                         )}
@@ -1109,7 +1109,7 @@ export function InventoryPage() {
                 !editModal.batchNumber?.trim() ||
                 !(Number(editModal.cartonQuantity) >= 1)
               }
-              className="h-9 px-4 text-xs font-semibold bg-zinc-950 text-white hover:bg-zinc-800 gap-1.5"
+              className="h-9 px-4 text-xs font-semibold bg-[#1d4ed8] text-white hover:bg-[#1e40af] gap-1.5"
               onClick={() =>
                 editMutation.mutate({
                   id: editModal.item?.id,
@@ -1130,8 +1130,8 @@ export function InventoryPage() {
           </>
         }
       >
-        <div className="rounded-xl border border-zinc-200 bg-white p-4 space-y-4">
-          <div className="text-xs font-semibold text-zinc-900">Product</div>
+        <div className="rounded-xl border border-blue-100 bg-white p-4 space-y-4">
+          <div className="text-xs font-semibold text-[#08205c]">Product</div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Field label="Product name">
               <Select
@@ -1162,7 +1162,7 @@ export function InventoryPage() {
             <Field label="Company name">
               <Input
                 type="text"
-                className="h-10 text-sm bg-zinc-100 text-zinc-500 cursor-not-allowed border-zinc-200"
+                className="h-10 text-sm bg-blue-50 text-slate-500 cursor-not-allowed border-blue-100"
                 value={editModal.companyName || "—"}
                 disabled
                 readOnly
@@ -1171,8 +1171,8 @@ export function InventoryPage() {
           </div>
         </div>
 
-        <div className="rounded-xl border border-zinc-200 bg-white p-4 space-y-4">
-          <div className="text-xs font-semibold text-zinc-900">Batch details</div>
+        <div className="rounded-xl border border-blue-100 bg-white p-4 space-y-4">
+          <div className="text-xs font-semibold text-[#08205c]">Batch details</div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Field label="Batch #">
               <Input
@@ -1226,8 +1226,8 @@ export function InventoryPage() {
             </Field>
           </div>
           <Field label="Customer">
-            <div className="flex items-center gap-2 h-10 px-3 rounded-md border border-zinc-200 bg-zinc-100 text-sm text-zinc-500">
-              <Layers className="w-4 h-4 text-zinc-400" />
+            <div className="flex items-center gap-2 h-10 px-3 rounded-md border border-blue-100 bg-blue-50 text-sm text-slate-500">
+              <Layers className="w-4 h-4 text-slate-400" />
               {editCustomerName || editModal.item?.customerName || "—"}
             </div>
           </Field>
@@ -1242,8 +1242,8 @@ export function InventoryPage() {
               <Trash2 className="w-5 h-5 text-rose-600" />
             </div>
             <AlertDialogTitle className="text-base font-bold">Delete this stock batch?</AlertDialogTitle>
-            <AlertDialogDescription className="text-xs text-zinc-600">
-              <span className="font-semibold text-zinc-900">{deleteModal.item?.productName}</span> (batch {deleteModal.item?.batchNumber}) will be
+            <AlertDialogDescription className="text-xs text-slate-600">
+              <span className="font-semibold text-[#08205c]">{deleteModal.item?.productName}</span> (batch {deleteModal.item?.batchNumber}) will be
               removed from your inventory. This cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>

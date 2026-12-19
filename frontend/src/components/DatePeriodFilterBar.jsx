@@ -182,8 +182,8 @@ export default function DatePeriodFilterBar({
               onClick={() => onPeriodChange(opt.key)}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition-all ${
                 isActive
-                  ? "bg-zinc-900 text-white border-zinc-900 shadow-sm"
-                  : "bg-white text-zinc-700 border-zinc-200 hover:bg-zinc-50 hover:border-zinc-300"
+                  ? "bg-[#1d4ed8] text-white border-[#1d4ed8] shadow-sm"
+                  : "bg-white text-slate-700 border-blue-200 hover:bg-blue-50 hover:border-blue-300"
               }`}
             >
               {opt.key === "YEARLY" && <Calendar className="w-3.5 h-3.5" />}
@@ -197,7 +197,7 @@ export default function DatePeriodFilterBar({
             value={selectedYear}
             onChange={(e) => onYearChange(Number(e.target.value))}
             aria-label="Select Year"
-            className="h-8 px-2.5 rounded-full border border-zinc-900 bg-zinc-50 text-xs font-bold text-zinc-900 focus:outline-none focus:ring-2 focus:ring-zinc-900"
+            className="h-8 px-2.5 rounded-full border border-[#1d4ed8] bg-blue-50 text-xs font-bold text-[#08205c] focus:outline-none focus:ring-2 focus:ring-blue-600"
           >
             {years.map((y) => (
               <option key={y} value={y}>

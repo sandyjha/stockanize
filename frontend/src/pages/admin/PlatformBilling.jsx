@@ -74,16 +74,16 @@ export default function PlatformBilling() {
         title="Platform billing"
         description="Global cost-per-customer setting & monthly platform invoices billed to each warehouse."
         actions={
-          <Button onClick={() => setGenOpen(true)} className="bg-zinc-950 hover:bg-zinc-800 text-white h-10" data-testid="billing-generate-button">
+          <Button onClick={() => setGenOpen(true)} className="bg-[#1d4ed8] hover:bg-[#1e40af] text-white h-10" data-testid="billing-generate-button">
             <PlayCircle className="w-4 h-4 mr-1.5" /> Generate invoices
           </Button>
         }
       />
 
       {/* Cost setting card */}
-      <div className="bg-white border border-zinc-200 rounded-lg p-6 mb-6 flex items-center justify-between" data-testid="cost-per-customer-card">
+      <div className="bg-white border border-blue-100 rounded-lg p-6 mb-6 flex items-center justify-between shadow-sm" data-testid="cost-per-customer-card">
         <div>
-          <div className="text-xs uppercase tracking-widest text-zinc-500 font-mono mb-2">Global cost per customer</div>
+          <div className="text-xs uppercase tracking-widest text-blue-700/80 font-mono mb-2">Global cost per customer</div>
           {costQ.isLoading ? (
             <div className="h-9 w-40 rounded shimmer" />
           ) : costEdit ? (
@@ -95,26 +95,26 @@ export default function PlatformBilling() {
                 className="w-40 h-10 font-mono"
                 data-testid="cost-input"
               />
-              <Button size="sm" onClick={saveCost} className="bg-zinc-950 hover:bg-zinc-800 text-white h-10" data-testid="cost-save-button">Save</Button>
+              <Button size="sm" onClick={saveCost} className="bg-[#1d4ed8] hover:bg-[#1e40af] text-white h-10" data-testid="cost-save-button">Save</Button>
               <Button size="sm" variant="outline" onClick={() => setCostEdit(false)} className="h-10">Cancel</Button>
             </div>
           ) : (
             <div className="flex items-center gap-3">
-              <div className="font-display text-3xl font-bold tabular-nums text-zinc-950" data-testid="cost-value">{formatCurrency(costQ.data?.costPerCustomer)}</div>
+              <div className="font-display text-3xl font-bold tabular-nums text-[#08205c]" data-testid="cost-value">{formatCurrency(costQ.data?.costPerCustomer)}</div>
               <Button size="sm" variant="outline" onClick={() => { setCostValue(String(costQ.data?.costPerCustomer || 0)); setCostEdit(true); }} data-testid="cost-edit-button">Edit</Button>
             </div>
           )}
-          <div className="text-xs text-zinc-500 mt-2 max-w-xl">Applied uniformly to all warehouses when generating monthly platform invoices. Bill = cost × customer count.</div>
+          <div className="text-xs text-slate-500 mt-2 max-w-xl">Applied uniformly to all warehouses when generating monthly platform invoices. Bill = cost × customer count.</div>
         </div>
-        <div className="w-14 h-14 rounded-lg bg-zinc-100 grid place-items-center">
-          <DollarSign className="w-6 h-6 text-zinc-700" strokeWidth={1.5} />
+        <div className="w-14 h-14 rounded-lg bg-blue-50 border border-blue-100 grid place-items-center">
+          <DollarSign className="w-6 h-6 text-[#1d4ed8]" strokeWidth={1.5} />
         </div>
       </div>
 
       {/* Filters */}
       <div className="flex items-center gap-3 mb-4">
         <Select value={statusFilter} onValueChange={(v) => { setStatusFilter(v); setPage(1); }}>
-          <SelectTrigger className="w-40 h-10 border-zinc-200" data-testid="billing-status-filter">
+          <SelectTrigger className="w-40 h-10 border-blue-200" data-testid="billing-status-filter">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -125,13 +125,13 @@ export default function PlatformBilling() {
         </Select>
       </div>
 
-      <div className="bg-white border border-zinc-200 rounded-lg overflow-hidden">
+      <div className="bg-white border border-blue-100 rounded-lg overflow-hidden shadow-sm">
         {q.isLoading ? <TableSkeleton /> : items.length === 0 ? (
           <EmptyState icon={DollarSign} title="No platform invoices yet" description="Click 'Generate invoices' to bill your warehouses for a specific month." />
         ) : (
           <table className="w-full text-sm" data-testid="platform-invoices-table">
             <thead>
-              <tr className="bg-zinc-50 text-zinc-500 text-[11px] uppercase tracking-wider">
+              <tr className="bg-blue-50/70 text-[#08205c] text-[11px] uppercase tracking-wider border-b border-blue-100">
                 <th className="text-left px-4 py-3">Invoice #</th>
                 <th className="text-left px-4 py-3">Warehouse</th>
                 <th className="text-left px-4 py-3">Period</th>
@@ -143,17 +143,17 @@ export default function PlatformBilling() {
                 <th></th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-100">
+            <tbody className="divide-y divide-blue-50">
               {items.map((i) => (
-                <tr key={i.id} className="hover:bg-zinc-50 transition-colors" data-testid={`pi-row-${i.id}`}>
-                  <td className="px-4 py-3 font-mono text-xs">{i.invoiceNumber}</td>
+                <tr key={i.id} className="hover:bg-blue-50/40 transition-colors" data-testid={`pi-row-${i.id}`}>
+                  <td className="px-4 py-3 font-mono text-xs text-[#08205c] font-semibold">{i.invoiceNumber}</td>
                   <td className="px-4 py-3">{i.warehouse?.name}</td>
                   <td className="px-4 py-3 font-mono text-xs">{MONTHS[i.billingMonth-1]} {i.billingYear}</td>
                   <td className="px-4 py-3 text-right font-mono">{i.customerCount}</td>
                   <td className="px-4 py-3 text-right font-mono">{formatCurrency(i.costPerCustomer)}</td>
-                  <td className="px-4 py-3 text-right font-mono font-bold">{formatCurrency(i.amount)}</td>
+                  <td className="px-4 py-3 text-right font-mono font-bold text-[#08205c]">{formatCurrency(i.amount)}</td>
                   <td className="px-4 py-3"><StatusBadge status={i.status} /></td>
-                  <td className="px-4 py-3 font-mono text-xs text-zinc-500">{i.paidAt ? formatDate(i.paidAt) : '—'}</td>
+                  <td className="px-4 py-3 font-mono text-xs text-slate-500">{i.paidAt ? formatDate(i.paidAt) : '—'}</td>
                   <td className="px-4 py-3 text-right">
                     {i.status === 'UNPAID' && (
                       <Button size="sm" variant="outline" onClick={() => markPaid(i)} className="h-8" data-testid={`pi-mark-paid-${i.id}`}>
@@ -173,7 +173,7 @@ export default function PlatformBilling() {
         <DialogContent data-testid="generate-invoice-dialog">
           <DialogHeader><DialogTitle className="font-display text-xl">Generate platform invoices</DialogTitle></DialogHeader>
           <div className="space-y-4">
-            <div className="text-sm text-zinc-600">Select the billing month & year. One invoice will be created per active warehouse (idempotent).</div>
+            <div className="text-sm text-slate-600">Select the billing month & year. One invoice will be created per active warehouse (idempotent).</div>
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <Label className="text-xs">Month</Label>
@@ -192,7 +192,7 @@ export default function PlatformBilling() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setGenOpen(false)}>Cancel</Button>
-            <Button onClick={generate} className="bg-zinc-950 hover:bg-zinc-800 text-white" data-testid="gen-submit">Generate</Button>
+            <Button onClick={generate} className="bg-[#1d4ed8] hover:bg-[#1e40af] text-white" data-testid="gen-submit">Generate</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
