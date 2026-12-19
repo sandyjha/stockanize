@@ -1,6 +1,6 @@
 const prisma = require('../config/prisma');
 const config = require('../config');
-const { sendEmail } = require('./mailer.service');
+const { sendEmail, templates } = require('./mailer.service');
 const { emitSyncEvent } = require('../realtime/socket');
 
 function escapeHtml(val) {
@@ -86,46 +86,21 @@ async function notifyWarehouseActivity({
         ...(customer ? [['Customer', customer.businessName || customer.businessEmail || 'Customer']] : []),
         ...detailsRows,
       ];
-      const tableHtml = rows.length
-        ? `<table style="border-collapse:collapse;margin-top:12px;width:100%;max-width:560px">${rows
-            .map(
-              ([k, v]) =>
-                `<tr><td style="padding:8px 12px;border:1px solid #e4e4e7;background:#fafafa;font-weight:600;width:36%">${escapeHtml(
-                  k
-                )}</td><td style="padding:8px 12px;border:1px solid #e4e4e7">${escapeHtml(v)}</td></tr>`
-            )
-            .join('')}</table>`
-        : '';
 
-      const linkHtml = portalUrl
-        ? `<p style="margin-top:16px"><a href="${escapeHtml(
-            portalUrl
-          )}" style="display:inline-block;padding:10px 16px;background:#09090b;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:600">Open in Stockanize</a></p>`
-        : '';
-
-      const html = `
-        <div style="font-family:Arial,sans-serif;max-width:640px;margin:0 auto;color:#18181b;line-height:1.5">
-          <h2 style="margin-bottom:8px">${escapeHtml(title)}</h2>
-          <p style="margin:0 0 12px">${escapeHtml(body)}</p>
-          ${tableHtml}
-          ${linkHtml}
-          <p style="margin-top:20px;font-size:12px;color:#71717a">Sent by Stockanize WMS</p>
-        </div>`;
-
-      const textLines = [title, '', body];
-      if (rows.length) {
-        textLines.push('', ...rows.map(([k, v]) => `${k}: ${v}`));
-      }
-      if (portalUrl) {
-        textLines.push('', `View in Stockanize: ${portalUrl}`);
-      }
+      const { html, text } = templates.warehouseActivityTemplate({
+        warehouseName: warehouse.name,
+        title,
+        body,
+        rows,
+        portalUrl,
+      });
 
       // Send email asynchronously so slow SMTP does not block customer/mobile API latency
       sendEmail({
         to: warehouse.email,
         subject: emailSubject || title,
         html,
-        text: textLines.join('\n'),
+        text,
       }).catch((err) => {
         console.error('[WarehouseNotify] email failed:', err.message);
       });

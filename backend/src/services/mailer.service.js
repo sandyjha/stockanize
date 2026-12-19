@@ -1,7 +1,11 @@
+const fs = require('fs');
+const path = require('path');
 const nodemailer = require('nodemailer');
 const prisma = require('../config/prisma');
 
 const FORM_TAG_RE = /<\s*(form|input|textarea|select)\b/i;
+const STOCKANIZE_LOGO_PATH = path.join(__dirname, '../assets/stockanize-logo.png');
+const DEFAULT_MOBILE_APP_URL = 'https://play.google.com/store/apps/details?id=com.stockanize.client';
 
 let cachedTransporter = null;
 let cachedTransportKey = null;
@@ -21,12 +25,6 @@ function getSmtpConfig() {
 /**
  * Lazily build/reuse the Nodemailer SMTP transporter so env vars loaded
  * after module import (e.g. via dotenv in scripts/tests) are always picked up.
- *
- * Port 587:
- * - secure: false (STARTTLS)
- *
- * Port 465:
- * - secure: true (implicit TLS)
  */
 function getTransporter() {
   const smtp = getSmtpConfig();
@@ -66,15 +64,82 @@ function formatDateText(val) {
   return d.toDateString();
 }
 
+function formatDateTimeText(val) {
+  const d = val instanceof Date ? val : new Date(val || Date.now());
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+    timeZone: 'Asia/Kolkata',
+  }) + ' IST';
+}
+
+function wrapStockanizeEmail({ title, subtitle, badge = 'NOTIFICATION', bodyHtml, footerNote = 'Sent by Stockanize WMS.' }) {
+  return `<div style="margin:0;padding:24px 12px;background-color:#eff6ff;font-family:Arial,Helvetica,sans-serif;color:#0f172a">
+    <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="max-width:620px;margin:0 auto;background-color:#ffffff;border:1px solid #bfdbfe;border-radius:12px;overflow:hidden">
+      <tr>
+        <td style="background-color:#08205c;background-image:linear-gradient(135deg,#08205c 0%,#1d4ed8 100%);padding:18px 24px">
+          <table role="presentation" cellpadding="0" cellspacing="0" width="100%">
+            <tr>
+              <td style="vertical-align:middle">
+                <table role="presentation" cellpadding="0" cellspacing="0">
+                  <tr>
+                    <td style="vertical-align:middle;padding-right:12px">
+                      <div style="background-color:#ffffff;border-radius:10px;padding:4px;display:inline-block">
+                        <img src="cid:stockanize-logo" width="34" height="34" alt="Stockanize" style="display:block;border-radius:6px;border:0" />
+                      </div>
+                    </td>
+                    <td style="vertical-align:middle">
+                      <div style="font-size:20px;font-weight:700;color:#ffffff;letter-spacing:-0.3px;line-height:1.1">Stockanize</div>
+                      <div style="font-size:10px;font-weight:700;color:#bfdbfe;letter-spacing:1.4px;margin-top:3px">MANAGE • TRACK • DELIVER</div>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+              <td style="vertical-align:middle;text-align:right">
+                <span style="display:inline-block;padding:5px 11px;background-color:#1e40af;border:1px solid #93c5fd;border-radius:999px;font-size:10px;font-weight:700;letter-spacing:0.8px;color:#ffffff">${escapeHtml(badge)}</span>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+      ${
+        title
+          ? `<tr>
+        <td style="background-color:#f8fafc;border-bottom:1px solid #dbeafe;padding:16px 24px">
+          <h2 style="margin:0;font-size:18px;font-weight:700;color:#08205c;line-height:1.3">${escapeHtml(title)}</h2>
+          ${subtitle ? `<p style="margin:4px 0 0;font-size:13px;color:#475569">${escapeHtml(subtitle)}</p>` : ''}
+        </td>
+      </tr>`
+          : ''
+      }
+      <tr>
+        <td style="padding:22px 24px;font-size:14px;line-height:1.6;color:#1e293b">
+          ${bodyHtml}
+        </td>
+      </tr>
+      <tr>
+        <td style="background-color:#f8fafc;border-top:1px solid #dbeafe;padding:14px 24px;font-size:12px;color:#64748b">
+          ${escapeHtml(footerNote)}
+        </td>
+      </tr>
+    </table>
+  </div>`;
+}
+
 function renderKeyValueTable(rows) {
   const filtered = (rows || []).filter(([, v]) => v !== undefined && v !== null && String(v).trim() !== '');
   if (!filtered.length) return '';
-  return `<table style="border-collapse:collapse;margin-top:12px;width:100%;max-width:580px">${filtered
+  return `<table role="presentation" style="border-collapse:collapse;margin-top:14px;width:100%">${filtered
     .map(
       ([k, v]) =>
-        `<tr><td style="padding:8px 12px;border:1px solid #e4e4e7;background:#fafafa;font-weight:600;width:36%;font-size:13px">${escapeHtml(
+        `<tr><td style="padding:8px 12px;border:1px solid #dbeafe;background-color:#eff6ff;color:#08205c;font-weight:700;width:36%;font-size:13px">${escapeHtml(
           k
-        )}</td><td style="padding:8px 12px;border:1px solid #e4e4e7;font-size:13px">${escapeHtml(v)}</td></tr>`
+        )}</td><td style="padding:8px 12px;border:1px solid #dbeafe;color:#0f172a;font-size:13px">${escapeHtml(v)}</td></tr>`
     )
     .join('')}</table>`;
 }
@@ -86,31 +151,44 @@ function renderItemsTable(items) {
       const unit = it.unit || 'CTN';
       const qty = it.requestedQuantity ?? it.quantity ?? '';
       return `<tr>
-        <td style="padding:7px 10px;border:1px solid #e4e4e7;font-size:13px">${escapeHtml(it.productName || 'Item')}</td>
-        <td style="padding:7px 10px;border:1px solid #e4e4e7;font-size:13px">${escapeHtml(it.batchNumber || '—')}</td>
-        <td style="padding:7px 10px;border:1px solid #e4e4e7;font-size:13px;text-align:right">${escapeHtml(qty)} ${escapeHtml(unit)}</td>
+        <td style="padding:8px 10px;border:1px solid #dbeafe;font-size:13px;color:#0f172a">${escapeHtml(it.productName || 'Item')}</td>
+        <td style="padding:8px 10px;border:1px solid #dbeafe;font-size:13px;color:#334155">${escapeHtml(it.batchNumber || '—')}</td>
+        <td style="padding:8px 10px;border:1px solid #dbeafe;font-size:13px;text-align:right;font-weight:600;color:#08205c">${escapeHtml(qty)} ${escapeHtml(unit)}</td>
       </tr>`;
     })
     .join('');
 
-  return `<table style="border-collapse:collapse;margin-top:16px;width:100%;max-width:580px">
+  return `<table role="presentation" style="border-collapse:collapse;margin-top:16px;width:100%">
     <thead>
-      <tr style="background:#f4f4f5">
-        <th style="padding:8px 10px;border:1px solid #e4e4e7;text-align:left;font-size:12px">Product</th>
-        <th style="padding:8px 10px;border:1px solid #e4e4e7;text-align:left;font-size:12px">Batch #</th>
-        <th style="padding:8px 10px;border:1px solid #e4e4e7;text-align:right;font-size:12px">Quantity</th>
+      <tr style="background-color:#dbeafe;color:#08205c">
+        <th style="padding:8px 10px;border:1px solid #bfdbfe;text-align:left;font-size:12px">Product</th>
+        <th style="padding:8px 10px;border:1px solid #bfdbfe;text-align:left;font-size:12px">Batch #</th>
+        <th style="padding:8px 10px;border:1px solid #bfdbfe;text-align:right;font-size:12px">Quantity</th>
       </tr>
     </thead>
     <tbody>${bodyRows}</tbody>
   </table>`;
 }
 
+function renderActionButton(url, label) {
+  const safe = safeHttpsUrl(url);
+  if (!safe) return '';
+  return `<p style="margin:18px 0 6px"><a href="${escapeHtml(
+    safe
+  )}" style="display:inline-block;padding:11px 18px;background-color:#1d4ed8;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:700;font-size:13px">${escapeHtml(
+    label
+  )}</a></p>`;
+}
+
 function renderMobileAppCta(mobileDownloadUrl) {
-  const url = safeHttpsUrl(mobileDownloadUrl || DEFAULT_MOBILE_APP_URL);
-  if (!url) return '';
-  return `<p style="margin-top:16px"><a href="${escapeHtml(
-    url
-  )}" style="display:inline-block;padding:10px 16px;background:#09090b;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:600;font-size:13px">Open Stockanize App</a></p>`;
+  return renderActionButton(mobileDownloadUrl || DEFAULT_MOBILE_APP_URL, 'Open Stockanize App');
+}
+
+function renderOtpCodeBox(code) {
+  return `<div style="margin:16px 0;padding:16px 20px;background-color:#eff6ff;border:2px solid #2563eb;border-radius:10px;text-align:center">
+    <div style="font-size:11px;font-weight:700;letter-spacing:1.2px;color:#1d4ed8;text-transform:uppercase;margin-bottom:6px">One-Time Verification Code</div>
+    <div style="font-size:30px;font-weight:700;letter-spacing:8px;color:#08205c;font-family:'Courier New',monospace">${escapeHtml(code)}</div>
+  </div>`;
 }
 
 /**
@@ -144,10 +222,6 @@ function assertSafeEmail(subject, html) {
 
 /**
  * Verify SMTP connection.
- *
- * This does not send an email.
- * It only verifies that the Node.js application
- * can connect and authenticate with the SMTP server.
  */
 async function verifySMTP() {
   const { transporter, smtp } = getTransporter();
@@ -168,7 +242,7 @@ async function verifySMTP() {
 /**
  * Send email using Nodemailer SMTP.
  */
-async function sendEmail({ to, subject, html, text }) {
+async function sendEmail({ to, subject, html, text, attachments = [] }) {
   const recipient = String(to || '').trim();
   if (!recipient) {
     console.warn('[Mailer] Skipped email send: missing recipient address');
@@ -192,18 +266,33 @@ async function sendEmail({ to, subject, html, text }) {
       throw new Error('SMTP_HOST is not configured');
     }
 
-    assertSafeEmail(subject, html || '');
+    const finalHtml =
+      html ||
+      wrapStockanizeEmail({
+        title: subject,
+        bodyHtml: `<p style="margin:0">${escapeHtml(text || '').replace(/\n/g, '<br/>')}</p>`,
+      });
+
+    assertSafeEmail(subject, finalHtml);
+
+    const finalAttachments = Array.isArray(attachments) ? [...attachments] : [];
+    const needsLogo = finalHtml.includes('cid:stockanize-logo') && !finalAttachments.some((a) => a.cid === 'stockanize-logo');
+    if (needsLogo && fs.existsSync(STOCKANIZE_LOGO_PATH)) {
+      finalAttachments.push({
+        filename: 'stockanize-logo.png',
+        path: STOCKANIZE_LOGO_PATH,
+        cid: 'stockanize-logo',
+        contentDisposition: 'inline',
+      });
+    }
 
     const mailOptions = {
       from: `"${smtp.fromName}" <${smtp.fromEmail}>`,
       to: recipient,
       subject,
       text: text || undefined,
-      html:
-        html ||
-        `<div style="font-family:Arial,sans-serif">
-          ${(text || '').replace(/\n/g, '<br/>')}
-        </div>`,
+      html: finalHtml,
+      ...(finalAttachments.length > 0 ? { attachments: finalAttachments } : {}),
     };
 
     if (smtp.replyTo) {
@@ -264,36 +353,33 @@ function welcomeWarehouseTemplate({
   tempPassword,
 }) {
   const subject = `Welcome to Stockanize WMS — ${warehouseName}`;
+  const greetingName = contactPerson || warehouseName;
 
-  const html = `<div style="font-family:Arial,sans-serif;max-width:640px;margin:0 auto;color:#111">
-    <h2>Welcome, ${contactPerson || warehouseName}!</h2>
-    <p>Your warehouse <strong>${warehouseName}</strong> has been created on Stockanize WMS.</p>
-    <p>
-      <strong>Login URL:</strong>
-      <a href="${loginUrl}">${loginUrl}</a>
-    </p>
-    <p>
-      <strong>Email:</strong> ${email}<br/>
-      <strong>Temporary Password:</strong> ${tempPassword}
-    </p>
-    <p>Please log in and change your password immediately.</p>
-    <hr/>
-    <small>This is an automated message from Stockanize WMS.</small>
-  </div>`;
+  const bodyHtml = `
+    <p style="margin:0 0 10px">Welcome <strong>${escapeHtml(greetingName)}</strong>,</p>
+    <p style="margin:0 0 12px">Your warehouse account for <strong>${escapeHtml(warehouseName)}</strong> has been created on Stockanize WMS.</p>
+    ${renderKeyValueTable([
+      ['Warehouse', warehouseName],
+      ['Login Email', email],
+      ['Temporary Password', tempPassword],
+    ])}
+    ${renderActionButton(loginUrl, 'Sign in to Warehouse Portal')}
+    <p style="margin:12px 0 0;font-size:13px;color:#475569">Please log in and change your temporary password immediately.</p>`;
+
+  const html = wrapStockanizeEmail({
+    title: 'Welcome to Stockanize WMS',
+    subtitle: warehouseName,
+    badge: 'WELCOME',
+    bodyHtml,
+  });
 
   const text = `Welcome to Stockanize WMS — ${warehouseName}
 Login: ${loginUrl}
 Email: ${email}
 Temp Password: ${tempPassword}`;
 
-  return {
-    subject,
-    html,
-    text,
-  };
+  return { subject, html, text };
 }
-
-const DEFAULT_MOBILE_APP_URL = 'https://play.google.com/store/apps/details?id=com.stockanize.client';
 
 function welcomeCustomerTemplate({
   businessName,
@@ -301,25 +387,31 @@ function welcomeCustomerTemplate({
   email,
   tempPassword,
   mobileDownloadUrl,
+  warehouseName,
 }) {
   const subject = `Welcome to ${businessName} on Stockanize`;
   const greetingName = contactPerson || businessName;
   const appUrl = mobileDownloadUrl || DEFAULT_MOBILE_APP_URL;
 
-  const html = `<div style="font-family:Arial,sans-serif;max-width:640px;margin:0 auto;color:#111">
-    <h2>Hello ${greetingName},</h2>
-    <p>Your account for <strong>${businessName}</strong> has been created.</p>
-    <p>
-      <strong>Mobile App:</strong> <a href="${appUrl}">${appUrl}</a>
-    </p>
-    <p>
-      <strong>Email:</strong> ${email}<br/>
-      <strong>Temporary Password:</strong> ${tempPassword}
-    </p>
-    <p>Please log in and change your password.</p>
-    <hr/>
-    <small>Sent by Stockanize WMS.</small>
-  </div>`;
+  const bodyHtml = `
+    <p style="margin:0 0 10px">Hello <strong>${escapeHtml(greetingName)}</strong>,</p>
+    <p style="margin:0 0 12px">Your customer account for <strong>${escapeHtml(businessName)}</strong>${warehouseName ? ` at <strong>${escapeHtml(warehouseName)}</strong>` : ''} has been created.</p>
+    ${renderKeyValueTable([
+      ['Business', businessName],
+      ...(warehouseName ? [['Warehouse', warehouseName]] : []),
+      ['Email', email],
+      ['Temporary Password', tempPassword],
+      ['Mobile App', appUrl],
+    ])}
+    ${renderMobileAppCta(appUrl)}
+    <p style="margin:12px 0 0;font-size:13px;color:#475569">Please log in and change your password.</p>`;
+
+  const html = wrapStockanizeEmail({
+    title: `Account Created — ${businessName}`,
+    subtitle: warehouseName ? `Warehouse: ${warehouseName}` : 'Stockanize Client Portal',
+    badge: 'WELCOME',
+    bodyHtml,
+  });
 
   const text = [
     `Hello ${greetingName},`,
@@ -330,40 +422,191 @@ function welcomeCustomerTemplate({
     `Please log in and change your password.`,
   ].join('\n');
 
-  return {
-    subject,
-    html,
-    text,
-  };
+  return { subject, html, text };
+}
+
+function loginOtpTemplate({
+  recipientName,
+  accountType = 'Warehouse',
+  warehouseName,
+  customerName,
+  code,
+  ttlSeconds = 300,
+}) {
+  const minutes = Math.max(1, Math.floor(ttlSeconds / 60));
+  const displayName = recipientName || warehouseName || customerName || 'User';
+  const contextLabel = warehouseName ? ` (${warehouseName})` : '';
+  const subject = `Stockanize Login OTP for ${displayName}${contextLabel}: ${code}`;
+
+  const rows = [
+    ['Account Type', accountType],
+    ['Name', displayName],
+    ...(customerName && customerName !== displayName ? [['Customer', customerName]] : []),
+    ...(warehouseName ? [['Warehouse', warehouseName]] : []),
+    ['Expires In', `${minutes} minute(s)`],
+  ];
+
+  const bodyHtml = `
+    <p style="margin:0 0 10px">Hi <strong>${escapeHtml(displayName)}</strong>,</p>
+    <p style="margin:0 0 12px">Use the one-time verification code below to complete your sign-in${warehouseName ? ` for <strong>${escapeHtml(warehouseName)}</strong>` : ''}:</p>
+    ${renderOtpCodeBox(code)}
+    ${renderKeyValueTable(rows)}
+    <p style="margin:14px 0 0;font-size:13px;color:#475569">This code expires in <strong>${minutes} minute(s)</strong>. Do not share it with anyone.</p>
+    <p style="margin:6px 0 0;font-size:12px;color:#64748b">If you did not attempt to log in, please ignore this email or change your password.</p>`;
+
+  const html = wrapStockanizeEmail({
+    title: 'Login Verification OTP',
+    subtitle: warehouseName ? `${accountType} • ${warehouseName}` : accountType,
+    badge: 'LOGIN OTP',
+    bodyHtml,
+  });
+
+  const text = [
+    `Hi ${displayName},`,
+    `Account Type: ${accountType}`,
+    ...(customerName ? [`Customer: ${customerName}`] : []),
+    ...(warehouseName ? [`Warehouse: ${warehouseName}`] : []),
+    `Your Stockanize one-time login code is ${code}.`,
+    `It expires in ${minutes} minute(s). Do not share it.`,
+  ].join('\n');
+
+  return { subject, html, text };
+}
+
+function passwordResetOtpTemplate({
+  recipientName,
+  accountType = 'Customer',
+  warehouseName,
+  customerName,
+  otp,
+  expiresInMinutes = 10,
+}) {
+  const displayName = recipientName || customerName || warehouseName || 'User';
+  const contextLabel = warehouseName ? ` (${warehouseName})` : '';
+  const subject = `Password Reset OTP for ${displayName}${contextLabel} — Stockanize`;
+
+  const rows = [
+    ['OTP For', accountType],
+    ['Name', displayName],
+    ...(customerName && customerName !== displayName ? [['Customer', customerName]] : []),
+    ...(warehouseName ? [['Warehouse', warehouseName]] : []),
+    ['Valid For', `${expiresInMinutes} minute(s)`],
+  ];
+
+  const bodyHtml = `
+    <p style="margin:0 0 10px">Hi <strong>${escapeHtml(displayName)}</strong>,</p>
+    <p style="margin:0 0 12px">We received a request to reset the password for your Stockanize ${escapeHtml(accountType.toLowerCase())} account${warehouseName ? ` under <strong>${escapeHtml(warehouseName)}</strong>` : ''}.</p>
+    ${renderOtpCodeBox(otp)}
+    ${renderKeyValueTable(rows)}
+    <p style="margin:14px 0 0;font-size:13px;color:#475569">Enter this 6-digit OTP to set a new password. It expires in <strong>${expiresInMinutes} minute(s)</strong>.</p>
+    <p style="margin:6px 0 0;font-size:12px;color:#64748b">If you did not request a password reset, please ignore this email.</p>`;
+
+  const html = wrapStockanizeEmail({
+    title: 'Password Reset OTP',
+    subtitle: warehouseName ? `${displayName} • ${warehouseName}` : displayName,
+    badge: 'PASSWORD OTP',
+    bodyHtml,
+  });
+
+  const text = [
+    `Hi ${displayName},`,
+    `Account Type: ${accountType}`,
+    ...(customerName ? [`Customer: ${customerName}`] : []),
+    ...(warehouseName ? [`Warehouse: ${warehouseName}`] : []),
+    `Your 6-digit password reset OTP is ${otp}.`,
+    `Valid for ${expiresInMinutes} minute(s). Do not share it with anyone.`,
+  ].join('\n');
+
+  return { subject, html, text };
 }
 
 function passwordResetTemplate({
   fullName,
+  accountType = 'Warehouse',
+  warehouseName,
   resetUrl,
 }) {
-  const subject = 'Reset your Stockanize password';
+  const displayName = fullName || warehouseName || 'User';
+  const contextLabel = warehouseName ? ` (${warehouseName})` : '';
+  const subject = `Reset your Stockanize password — ${displayName}${contextLabel}`;
 
-  const html = `<div style="font-family:Arial,sans-serif;max-width:640px;margin:0 auto;color:#111">
-    <h2>Hi ${fullName || ''},</h2>
-    <p>Click the link below to reset your password. Valid for 1 hour.</p>
-    <p>
-      <a href="${resetUrl}">${resetUrl}</a>
-    </p>
-    <p>If you did not request this, please ignore this email.</p>
-    <hr/>
-    <small>Sent by Stockanize WMS.</small>
-  </div>`;
+  const bodyHtml = `
+    <p style="margin:0 0 10px">Hi <strong>${escapeHtml(displayName)}</strong>,</p>
+    <p style="margin:0 0 12px">We received a Forgot Password request for your Stockanize ${escapeHtml(accountType.toLowerCase())} account${warehouseName ? ` at <strong>${escapeHtml(warehouseName)}</strong>` : ''}.</p>
+    ${renderKeyValueTable([
+      ['Account Type', accountType],
+      ['Name', displayName],
+      ...(warehouseName ? [['Warehouse', warehouseName]] : []),
+      ['Link Valid For', '1 hour'],
+    ])}
+    ${renderActionButton(resetUrl, 'Reset Password')}
+    <p style="margin:12px 0 0;font-size:12px;color:#64748b">If the button above does not work, copy this link: <a href="${escapeHtml(resetUrl)}" style="color:#1d4ed8;word-break:break-all">${escapeHtml(resetUrl)}</a></p>
+    <p style="margin:8px 0 0;font-size:12px;color:#64748b">If you did not request this password reset, you can safely ignore this email.</p>`;
 
-  const text = `Reset your Stockanize password:
-${resetUrl}
+  const html = wrapStockanizeEmail({
+    title: 'Reset Your Password',
+    subtitle: warehouseName ? `${displayName} • ${warehouseName}` : displayName,
+    badge: 'PASSWORD RESET',
+    bodyHtml,
+  });
 
-This link is valid for 1 hour.`;
+  const text = [
+    `Hi ${displayName},`,
+    ...(warehouseName ? [`Warehouse: ${warehouseName}`] : []),
+    `Reset your Stockanize password using this link (valid for 1 hour):`,
+    resetUrl,
+  ].join('\n');
 
-  return {
-    subject,
-    html,
-    text,
-  };
+  return { subject, html, text };
+}
+
+function passwordChangedTemplate({
+  recipientName,
+  accountType = 'Customer',
+  warehouseName,
+  customerName,
+  email,
+  changedVia = 'Change Password',
+  changedAt,
+}) {
+  const displayName = recipientName || customerName || warehouseName || 'User';
+  const contextLabel = warehouseName ? ` (${warehouseName})` : '';
+  const subject = `Password Changed Successfully — ${displayName}${contextLabel} | Stockanize`;
+  const whenText = formatDateTimeText(changedAt || new Date());
+
+  const rows = [
+    ['Account Type', accountType],
+    ['Name', displayName],
+    ...(customerName && customerName !== displayName ? [['Customer', customerName]] : []),
+    ...(warehouseName ? [['Warehouse', warehouseName]] : []),
+    ...(email ? [['Account Email', email]] : []),
+    ['Action', changedVia],
+    ['Date & Time', whenText],
+  ];
+
+  const bodyHtml = `
+    <p style="margin:0 0 10px">Hi <strong>${escapeHtml(displayName)}</strong>,</p>
+    <p style="margin:0 0 12px">This is a security confirmation that your Stockanize password${warehouseName ? ` for <strong>${escapeHtml(warehouseName)}</strong>` : ''} has been changed.</p>
+    ${renderKeyValueTable(rows)}
+    <div style="margin-top:16px;padding:12px 14px;background-color:#eff6ff;border-left:4px solid #2563eb;border-radius:6px;font-size:13px;color:#1e3a8a">
+      If you did not perform this password change, please reset your password immediately or contact ${accountType === 'Customer' ? 'your warehouse administrator' : 'Stockanize support'}.
+    </div>`;
+
+  const html = wrapStockanizeEmail({
+    title: 'Password Changed Confirmation',
+    subtitle: warehouseName ? `${displayName} • ${warehouseName}` : displayName,
+    badge: 'SECURITY ALERT',
+    bodyHtml,
+  });
+
+  const text = [
+    `Hi ${displayName},`,
+    `Your Stockanize password has been changed.`,
+    ...rows.map(([k, v]) => `${k}: ${v}`),
+    `If you did not perform this change, please contact support immediately.`,
+  ].join('\n');
+
+  return { subject, html, text };
 }
 
 function customerPasswordResetByAdminTemplate({
@@ -372,36 +615,38 @@ function customerPasswordResetByAdminTemplate({
   email,
   tempPassword,
   mobileDownloadUrl,
+  warehouseName,
 }) {
-  const subject = 'Your Stockanize password was reset';
+  const greetingName = contactPerson || businessName;
+  const subject = `Your Stockanize password was reset — ${greetingName}`;
   const appUrl = mobileDownloadUrl || DEFAULT_MOBILE_APP_URL;
 
-  const html = `<div style="font-family:Arial,sans-serif;max-width:640px;margin:0 auto;color:#111">
-    <h2>Hi ${contactPerson || businessName},</h2>
-    <p>Your password has been reset by your warehouse administrator.</p>
-    <p>
-      <strong>Mobile App:</strong>
-      <a href="${appUrl}">${appUrl}</a>
-    </p>
-    <p>
-      <strong>Email:</strong> ${email}<br/>
-      <strong>New Temporary Password:</strong> ${tempPassword}
-    </p>
-    <p>Please change it right after login.</p>
-    <hr/>
-    <small>Sent by Stockanize WMS.</small>
-  </div>`;
+  const bodyHtml = `
+    <p style="margin:0 0 10px">Hi <strong>${escapeHtml(greetingName)}</strong>,</p>
+    <p style="margin:0 0 12px">Your password has been reset by your warehouse administrator${warehouseName ? ` at <strong>${escapeHtml(warehouseName)}</strong>` : ''}.</p>
+    ${renderKeyValueTable([
+      ['Customer', businessName],
+      ...(warehouseName ? [['Warehouse', warehouseName]] : []),
+      ['Email', email],
+      ['New Temporary Password', tempPassword],
+      ['Mobile App', appUrl],
+    ])}
+    ${renderMobileAppCta(appUrl)}
+    <p style="margin:12px 0 0;font-size:13px;color:#475569">Please change your temporary password right after login.</p>`;
+
+  const html = wrapStockanizeEmail({
+    title: 'Password Reset by Administrator',
+    subtitle: businessName,
+    badge: 'SECURITY',
+    bodyHtml,
+  });
 
   const text = `Password reset.
 Mobile App: ${appUrl}
 Email: ${email}
 Temp Password: ${tempPassword}`;
 
-  return {
-    subject,
-    html,
-    text,
-  };
+  return { subject, html, text };
 }
 
 function stockActivityTemplate({
@@ -466,17 +711,20 @@ function stockActivityTemplate({
     ...(reason ? [['Reason', reason]] : []),
   ];
 
-  const html = `<div style="font-family:Arial,sans-serif;max-width:640px;margin:0 auto;color:#18181b;line-height:1.5">
-    <h2 style="margin-bottom:8px">${escapeHtml(meta.heading)}</h2>
-    <p style="margin:0 0 8px">Dear ${escapeHtml(greetingName || 'Customer')},</p>
+  const bodyHtml = `
+    <p style="margin:0 0 8px">Dear <strong>${escapeHtml(greetingName || 'Customer')}</strong>,</p>
     <p style="margin:0 0 12px">${escapeHtml(meta.intro)}</p>
     ${renderKeyValueTable(rows)}
-    <p style="margin-top:16px">${escapeHtml(meta.ctaNote)}</p>
+    <p style="margin:16px 0 6px">${escapeHtml(meta.ctaNote)}</p>
     ${renderMobileAppCta(mobileDownloadUrl)}
-    <p style="margin-top:16px">Regards,<br/>${escapeHtml(wh)}</p>
-    <hr style="border:none;border-top:1px solid #e4e4e7;margin:18px 0"/>
-    <small style="color:#71717a">Sent by Stockanize WMS.</small>
-  </div>`;
+    <p style="margin:16px 0 0;color:#475569">Regards,<br/><strong style="color:#08205c">${escapeHtml(wh)}</strong></p>`;
+
+  const html = wrapStockanizeEmail({
+    title: meta.heading,
+    subtitle: `Warehouse: ${wh}`,
+    badge: 'INVENTORY',
+    bodyHtml,
+  });
 
   const textLines = [
     meta.heading,
@@ -488,15 +736,11 @@ function stockActivityTemplate({
     '',
     meta.ctaNote,
     '',
-    `Regards,`,
+    'Regards,',
     wh,
   ];
 
-  return {
-    subject: meta.subject,
-    html,
-    text: textLines.join('\n'),
-  };
+  return { subject: meta.subject, html, text: textLines.join('\n') };
 }
 
 function dispatchActivityTemplate({
@@ -602,18 +846,21 @@ function dispatchActivityTemplate({
   ];
 
   const itemsHtml = renderItemsTable(items);
-  const html = `<div style="font-family:Arial,sans-serif;max-width:640px;margin:0 auto;color:#18181b;line-height:1.5">
-    <h2 style="margin-bottom:8px">${escapeHtml(meta.heading)}</h2>
-    <p style="margin:0 0 8px">Dear ${escapeHtml(greetingName || 'Customer')},</p>
+  const bodyHtml = `
+    <p style="margin:0 0 8px">Dear <strong>${escapeHtml(greetingName || 'Customer')}</strong>,</p>
     <p style="margin:0 0 12px">${escapeHtml(meta.intro)}</p>
     ${renderKeyValueTable(rows)}
     ${itemsHtml}
-    <p style="margin-top:16px">${escapeHtml(meta.ctaNote)}</p>
+    <p style="margin:16px 0 6px">${escapeHtml(meta.ctaNote)}</p>
     ${renderMobileAppCta(mobileDownloadUrl)}
-    <p style="margin-top:16px">Regards,<br/>${escapeHtml(wh)}</p>
-    <hr style="border:none;border-top:1px solid #e4e4e7;margin:18px 0"/>
-    <small style="color:#71717a">Sent by Stockanize WMS.</small>
-  </div>`;
+    <p style="margin:16px 0 0;color:#475569">Regards,<br/><strong style="color:#08205c">${escapeHtml(wh)}</strong></p>`;
+
+  const html = wrapStockanizeEmail({
+    title: meta.heading,
+    subtitle: `Warehouse: ${wh}`,
+    badge: 'DISPATCH',
+    bodyHtml,
+  });
 
   const textItems = (items || []).map(
     (it) => `- ${it.productName || 'Item'} (Batch: ${it.batchNumber || '—'}): ${it.requestedQuantity ?? it.quantity ?? ''} ${it.unit || 'CTN'}`
@@ -634,24 +881,55 @@ function dispatchActivityTemplate({
     wh,
   ];
 
-  return {
-    subject: meta.subject,
-    html,
-    text: textLines.join('\n'),
-  };
+  return { subject: meta.subject, html, text: textLines.join('\n') };
+}
+
+function warehouseActivityTemplate({
+  warehouseName,
+  title,
+  body,
+  rows = [],
+  portalUrl,
+}) {
+  const bodyHtml = `
+    <p style="margin:0 0 12px">${escapeHtml(body)}</p>
+    ${renderKeyValueTable(rows)}
+    ${renderActionButton(portalUrl, 'Open in Stockanize')}`;
+
+  const html = wrapStockanizeEmail({
+    title,
+    subtitle: warehouseName ? `Warehouse: ${warehouseName}` : 'Customer Activity Alert',
+    badge: 'ACTIVITY ALERT',
+    bodyHtml,
+  });
+
+  const textLines = [title, '', body];
+  if (rows.length) {
+    textLines.push('', ...rows.map(([k, v]) => `${k}: ${v}`));
+  }
+  if (portalUrl) {
+    textLines.push('', `View in Stockanize: ${portalUrl}`);
+  }
+
+  return { html, text: textLines.join('\n') };
 }
 
 module.exports = {
   sendEmail,
   verifySMTP,
   escapeHtml,
+  wrapStockanizeEmail,
 
   templates: {
     welcomeWarehouseTemplate,
     welcomeCustomerTemplate,
+    loginOtpTemplate,
     passwordResetTemplate,
+    passwordResetOtpTemplate,
+    passwordChangedTemplate,
     customerPasswordResetByAdminTemplate,
     stockActivityTemplate,
     dispatchActivityTemplate,
+    warehouseActivityTemplate,
   },
 };

@@ -230,3 +230,93 @@ test('customerEmail.service deduplicates recipients, falls back to active user e
   assert.equal(sent[2].to, 'meera@fallback.test');
   assert.equal(sent[2].subject, 'DISPATCH:DISPATCHED:DSP-9');
 });
+
+test('OTP, Forgot Password, and Password Changed emails include recipient/warehouse names and blue-white Stockanize theme', async () => {
+  const sentMails = [];
+  const logs = [];
+
+  const mockPrisma = {
+    emailLog: {
+      create: async ({ data }) => {
+        const row = { id: `log-${logs.length + 1}`, ...data };
+        logs.push(row);
+        return row;
+      },
+      update: async ({ where, data }) => {
+        const row = logs.find((l) => l.id === where.id);
+        if (row) Object.assign(row, data);
+        return row;
+      },
+    },
+  };
+
+  const mockNodemailer = {
+    createTransport: () => ({
+      verify: async () => true,
+      sendMail: async (mailOptions) => {
+        sentMails.push(mailOptions);
+        return { messageId: `msg-${sentMails.length}`, accepted: [mailOptions.to], rejected: [], response: '250 OK' };
+      },
+    }),
+  };
+
+  process.env.SMTP_HOST = 'smtp.example.test';
+  process.env.SMTP_PORT = '587';
+
+  const mailer = loadWithMocks('../src/services/mailer.service', {
+    nodemailer: mockNodemailer,
+    '../config/prisma': mockPrisma,
+  });
+
+  const loginOtp = mailer.templates.loginOtpTemplate({
+    recipientName: 'Sandeep Jha',
+    accountType: 'Warehouse',
+    warehouseName: 'Mumbai Jha Warehouse',
+    code: '482910',
+    ttlSeconds: 300,
+  });
+  assert.ok(loginOtp.subject.includes('Sandeep Jha') && loginOtp.subject.includes('Mumbai Jha Warehouse'));
+  assert.ok(loginOtp.html.includes('cid:stockanize-logo') && loginOtp.html.includes('#08205c'));
+  assert.ok(loginOtp.html.includes('Mumbai Jha Warehouse') && loginOtp.html.includes('482910'));
+  assert.ok(loginOtp.text.includes('Mumbai Jha Warehouse'));
+
+  const resetOtp = mailer.templates.passwordResetOtpTemplate({
+    recipientName: 'Ravi Kumar',
+    accountType: 'Customer',
+    customerName: 'Reliance Jio',
+    warehouseName: 'Mumbai Jha Warehouse',
+    otp: '739104',
+    expiresInMinutes: 10,
+  });
+  assert.ok(resetOtp.subject.includes('Ravi Kumar') && resetOtp.subject.includes('Mumbai Jha Warehouse'));
+  assert.ok(resetOtp.html.includes('Reliance Jio') && resetOtp.html.includes('Mumbai Jha Warehouse') && resetOtp.html.includes('739104'));
+
+  const changed = mailer.templates.passwordChangedTemplate({
+    recipientName: 'Ravi Kumar',
+    accountType: 'Customer',
+    customerName: 'Reliance Jio',
+    warehouseName: 'Mumbai Jha Warehouse',
+    email: 'ravi@jio.test',
+    changedVia: 'Change Password',
+    changedAt: new Date('2026-12-19T04:00:00Z'),
+  });
+  assert.ok(changed.subject.includes('Ravi Kumar') && changed.subject.includes('Mumbai Jha Warehouse'));
+  assert.ok(changed.html.includes('Password Changed Confirmation') && changed.html.includes('cid:stockanize-logo'));
+  assert.ok(changed.html.includes('Change Password') && changed.html.includes('ravi@jio.test'));
+
+  const whReset = mailer.templates.passwordResetTemplate({
+    fullName: 'Sandeep Jha',
+    accountType: 'Warehouse',
+    warehouseName: 'Mumbai Jha Warehouse',
+    resetUrl: 'https://app.stockanize.com/reset-password?token=abc',
+  });
+  assert.ok(whReset.subject.includes('Sandeep Jha') && whReset.subject.includes('Mumbai Jha Warehouse'));
+  assert.ok(whReset.html.includes('Mumbai Jha Warehouse') && whReset.html.includes('cid:stockanize-logo'));
+
+  await mailer.sendEmail({ to: 'ravi@jio.test', ...changed });
+  assert.equal(sentMails.length, 1);
+  assert.ok(
+    Array.isArray(sentMails[0].attachments) && sentMails[0].attachments.some((a) => a.cid === 'stockanize-logo'),
+    'Must attach inline Stockanize logo when CID is referenced'
+  );
+});

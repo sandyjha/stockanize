@@ -29,6 +29,93 @@ function hashResetOtp(otp) {
   return crypto.createHash('sha256').update(String(otp).trim()).digest('hex');
 }
 
+async function loadUserEmailIdentity(user) {
+  if (!user) {
+    return {
+      recipientName: 'User',
+      accountType: 'Warehouse',
+      warehouseName: null,
+      customerName: null,
+      notifyEmails: [],
+    };
+  }
+
+  const roleName = user.role?.name || null;
+  let warehouseName = null;
+  let customerName = null;
+  let recipientName = user.fullName || 'User';
+  const emailSet = new Set();
+  const addEmail = (raw) => {
+    const clean = String(raw || '').trim().toLowerCase();
+    if (clean && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) emailSet.add(clean);
+  };
+  addEmail(user.email);
+
+  if (user.customerId) {
+    const cust = await prisma.customer.findUnique({
+      where: { id: user.customerId },
+      select: {
+        businessName: true,
+        contactPerson: true,
+        businessEmail: true,
+        warehouse: { select: { name: true } },
+      },
+    });
+    if (cust) {
+      customerName = cust.businessName || null;
+      warehouseName = cust.warehouse?.name || null;
+      recipientName = cust.contactPerson || cust.businessName || user.fullName || 'Customer';
+      addEmail(cust.businessEmail);
+    }
+  } else if (user.warehouseId) {
+    const wh = await prisma.warehouse.findUnique({
+      where: { id: user.warehouseId },
+      select: { name: true, email: true },
+    });
+    if (wh) {
+      warehouseName = wh.name || null;
+      recipientName = user.fullName || wh.name || 'Warehouse Admin';
+      if (roleName === 'WAREHOUSE_ADMIN') addEmail(wh.email);
+    }
+  }
+
+  const accountType =
+    roleName === 'SUPER_ADMIN'
+      ? 'Super Admin'
+      : roleName === 'CUSTOMER'
+      ? 'Customer'
+      : 'Warehouse';
+
+  return {
+    recipientName,
+    accountType,
+    warehouseName,
+    customerName,
+    notifyEmails: Array.from(emailSet),
+  };
+}
+
+async function notifyPasswordChanged(user, changedVia) {
+  try {
+    const identity = await loadUserEmailIdentity(user);
+    if (!identity.notifyEmails.length) return;
+    const tpl = templates.passwordChangedTemplate({
+      recipientName: identity.recipientName,
+      accountType: identity.accountType,
+      warehouseName: identity.warehouseName,
+      customerName: identity.customerName,
+      email: user.email,
+      changedVia,
+      changedAt: new Date(),
+    });
+    await Promise.allSettled(
+      identity.notifyEmails.map((to) => sendEmail({ to, ...tpl }))
+    );
+  } catch (err) {
+    console.error('[Auth] Failed to send password changed email:', err.message);
+  }
+}
+
 function publicUser(user) {
   return {
     id: user.id,
@@ -118,7 +205,7 @@ async function loginWithRole(email, password, expectedRole, { ip, userAgent } = 
 
   // Step 1 of 2-step login — issue an OTP challenge.
   const challenge = await otpService.createChallenge({
-    user: { id: user.id, email: user.email, fullName: user.fullName },
+    user: { id: user.id, email: user.email, fullName: user.fullName, roleName: user.role.name },
     ip,
     userAgent,
   });
@@ -232,12 +319,16 @@ async function forgotPassword(email, { portalRole } = {}) {
       },
     });
 
-    await sendEmail({
-      to: user.email,
-      subject: 'Password Reset OTP — Stockanize',
-      text: `Hi ${user.fullName || 'User'}, your 6-digit password reset OTP is ${otp}. It is valid for 10 minutes.`,
-      html: `<p>Hi ${user.fullName || 'User'},</p><p>Your 6-digit password reset OTP is <b>${otp}</b>. It is valid for 10 minutes.</p>`,
+    const identity = await loadUserEmailIdentity(user);
+    const otpTpl = templates.passwordResetOtpTemplate({
+      recipientName: identity.recipientName,
+      accountType: identity.accountType,
+      warehouseName: identity.warehouseName,
+      customerName: identity.customerName,
+      otp,
+      expiresInMinutes: 10,
     });
+    await sendEmail({ to: user.email, ...otpTpl });
 
     const response = {
       flow: 'OTP',
@@ -277,7 +368,13 @@ async function forgotPassword(email, { portalRole } = {}) {
 
   const resetUrl = `${webOrigin}/reset-password?token=${encodeURIComponent(token)}${portalParam}`;
 
-  const tpl = templates.passwordResetTemplate({ fullName: user.fullName, resetUrl });
+  const identity = await loadUserEmailIdentity(user);
+  const tpl = templates.passwordResetTemplate({
+    fullName: identity.recipientName,
+    accountType: identity.accountType,
+    warehouseName: identity.warehouseName,
+    resetUrl,
+  });
   await sendEmail({ to: user.email, ...tpl });
 
   const response = {
@@ -358,6 +455,7 @@ async function resetPassword(payloadOrToken, maybeNewPassword) {
       },
     });
     await refreshTokenRepo.revokeAllForUser(user.id);
+    await notifyPasswordChanged(user, 'Forgot Password (OTP)');
     return { message: 'Password has been reset. Please log in again.' };
   }
 
@@ -400,6 +498,7 @@ async function resetPassword(payloadOrToken, maybeNewPassword) {
   const hash = await bcrypt.hash(newPassword, config.bcryptSaltRounds);
   await userRepo.updatePassword(user.id, hash, false);
   await refreshTokenRepo.revokeAllForUser(user.id);
+  await notifyPasswordChanged(user, 'Forgot Password (Reset Link)');
   return { message: 'Password has been reset. Please log in again.' };
 }
 
@@ -419,6 +518,7 @@ async function changePassword(userId, currentPassword, newPassword) {
   const hash = await bcrypt.hash(newPassword, config.bcryptSaltRounds);
   await userRepo.updatePassword(user.id, hash, false);
   await refreshTokenRepo.revokeAllForUser(user.id);
+  await notifyPasswordChanged(user, 'Change Password');
   return { message: 'Password changed successfully. Please log in again.' };
 }
 

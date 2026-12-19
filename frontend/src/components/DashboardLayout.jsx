@@ -28,6 +28,7 @@ import {
 import { useAuth } from '@/context/AuthContext';
 import client from '@/lib/api';
 import { formatRelative } from '@/lib/format';
+import { StockanizeBrand } from '@/components/StockanizeLogo';
 import {
   getNotificationSoundEnabled,
   setNotificationSoundEnabled,
@@ -175,19 +176,36 @@ export default function DashboardLayout() {
   }
 
   return (
-    <div className="min-h-screen bg-zinc-50">
+    <div className={`min-h-screen ${isWarehouseAdmin ? 'bg-[#f4f7fc]' : 'bg-zinc-50'}`}>
       {/* Sidebar */}
-      <aside className="w-64 fixed left-0 top-0 bottom-0 bg-zinc-950 text-zinc-100 flex flex-col z-30" data-testid="sidebar">
-        <div className="p-6 border-b border-zinc-800/70">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-md bg-white text-zinc-950 grid place-items-center font-display font-bold">S</div>
-            <div>
-              <div className="font-display text-base font-bold leading-none">Stockanize</div>
-              <div className="text-[10px] uppercase tracking-widest text-zinc-400 mt-0.5 font-mono">
-                {user?.role === 'SUPER_ADMIN' ? 'Super Admin' : 'Warehouse OS'}
+      <aside
+        className={`w-64 fixed left-0 top-0 bottom-0 flex flex-col z-30 ${
+          isWarehouseAdmin
+            ? 'bg-white text-slate-800 border-r border-blue-100 shadow-sm'
+            : 'bg-zinc-950 text-zinc-100'
+        }`}
+        data-testid="sidebar"
+      >
+        <div
+          className={`p-6 border-b ${
+            isWarehouseAdmin
+              ? 'border-blue-100 bg-gradient-to-r from-blue-50/70 to-white'
+              : 'border-zinc-800/70'
+          }`}
+        >
+          {isWarehouseAdmin ? (
+            <StockanizeBrand subtitle="Warehouse OS" />
+          ) : (
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-md bg-white text-zinc-950 grid place-items-center font-display font-bold">S</div>
+              <div>
+                <div className="font-display text-base font-bold leading-none">Stockanize</div>
+                <div className="text-[10px] uppercase tracking-widest text-zinc-400 mt-0.5 font-mono">
+                  Super Admin
+                </div>
               </div>
             </div>
-          </div>
+          )}
         </div>
 
         <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto" data-testid="sidebar-nav">
@@ -199,8 +217,14 @@ export default function DashboardLayout() {
                   <button
                     type="button"
                     onClick={() => setMastersOpen((prev) => !prev)}
-                    className={`w-full flex items-center justify-between px-3 py-2 rounded-md text-sm font-medium transition-colors ${
-                      hasActiveChild ? 'text-white bg-zinc-900/80' : 'text-zinc-300 hover:bg-zinc-800/70 hover:text-white'
+                    className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
+                      isWarehouseAdmin
+                        ? hasActiveChild
+                          ? 'text-blue-900 bg-blue-50 font-semibold'
+                          : 'text-slate-600 hover:bg-blue-50/70 hover:text-blue-900'
+                        : hasActiveChild
+                        ? 'text-white bg-zinc-900/80'
+                        : 'text-zinc-300 hover:bg-zinc-800/70 hover:text-white'
                     }`}
                   >
                     <div className="flex items-center gap-3">
@@ -208,22 +232,36 @@ export default function DashboardLayout() {
                       <span>{it.label}</span>
                     </div>
                     <ChevronRight
-                      className={`w-3.5 h-3.5 transition-transform duration-200 text-zinc-400 ${
-                        mastersOpen ? 'rotate-90 text-white' : ''
+                      className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                        mastersOpen
+                          ? isWarehouseAdmin
+                            ? 'rotate-90 text-blue-700'
+                            : 'rotate-90 text-white'
+                          : isWarehouseAdmin
+                          ? 'text-slate-400'
+                          : 'text-zinc-400'
                       }`}
                     />
                   </button>
 
                   {mastersOpen && (
-                    <div className="pl-4 pr-1 py-1 space-y-0.5 ml-2 border-l border-zinc-800">
+                    <div
+                      className={`pl-4 pr-1 py-1 space-y-0.5 ml-2 border-l ${
+                        isWarehouseAdmin ? 'border-blue-100' : 'border-zinc-800'
+                      }`}
+                    >
                       {it.children.map((child) => (
                         <NavLink
                           key={child.to}
                           to={child.to}
                           data-testid={`nav-${child.label.toLowerCase().replace(/\s+/g, '-')}`}
                           className={({ isActive }) =>
-                            `flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-colors ${
-                              isActive
+                            `flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-xs transition-colors ${
+                              isWarehouseAdmin
+                                ? isActive
+                                  ? 'bg-[#1d4ed8] text-white font-semibold shadow-sm'
+                                  : 'text-slate-600 hover:bg-blue-50/70 hover:text-blue-900'
+                                : isActive
                                 ? 'bg-white text-zinc-950 font-semibold shadow-sm'
                                 : 'text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-100'
                             }`
@@ -246,8 +284,14 @@ export default function DashboardLayout() {
                 end={it.end}
                 data-testid={`nav-${it.label.toLowerCase().replace(/\s+/g, '-')}`}
                 className={({ isActive }) =>
-                  `flex items-center gap-3 px-3 py-2 rounded-md text-sm transition-colors ${
-                    isActive ? 'bg-white text-zinc-950 font-medium' : 'text-zinc-300 hover:bg-zinc-800/70 hover:text-white'
+                  `flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors ${
+                    isWarehouseAdmin
+                      ? isActive
+                        ? 'bg-[#1d4ed8] text-white font-semibold shadow-sm shadow-blue-600/20'
+                        : 'text-slate-600 hover:bg-blue-50/80 hover:text-blue-900'
+                      : isActive
+                      ? 'bg-white text-zinc-950 font-medium'
+                      : 'text-zinc-300 hover:bg-zinc-800/70 hover:text-white'
                   }`
                 }
               >
@@ -258,9 +302,17 @@ export default function DashboardLayout() {
           })}
         </nav>
 
-        <div className="p-4 border-t border-zinc-800/70">
-          <div className="flex items-center gap-1 opacity-70 text-[10px] uppercase tracking-widest font-mono">
-            <div className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+        <div
+          className={`p-4 border-t ${
+            isWarehouseAdmin ? 'border-blue-100 bg-blue-50/40' : 'border-zinc-800/70'
+          }`}
+        >
+          <div
+            className={`flex items-center gap-1.5 text-[10px] uppercase tracking-widest font-mono ${
+              isWarehouseAdmin ? 'text-blue-800 font-semibold' : 'opacity-70'
+            }`}
+          >
+            <div className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
             SYSTEM ONLINE
           </div>
         </div>
@@ -268,7 +320,11 @@ export default function DashboardLayout() {
 
       {/* Main */}
       <div className="ml-64 min-h-screen flex flex-col">
-        <header className="h-16 border-b border-zinc-200 bg-white flex items-center justify-between px-8 sticky top-0 z-20">
+        <header
+          className={`h-16 border-b bg-white flex items-center justify-between px-8 sticky top-0 z-20 ${
+            isWarehouseAdmin ? 'border-blue-100 shadow-[0_1px_2px_rgba(37,99,235,0.04)]' : 'border-zinc-200'
+          }`}
+        >
           <div className="flex items-center gap-3">
             {isWarehouseAdmin && (location.pathname.split('/').filter(Boolean).length > 2 || Boolean(location.search)) && (
               <BackButton
@@ -282,7 +338,11 @@ export default function DashboardLayout() {
                 testId="header-back-button"
               />
             )}
-            <div className="text-sm text-zinc-500 font-mono uppercase tracking-widest">
+            <div
+              className={`text-sm font-mono uppercase tracking-widest ${
+                isWarehouseAdmin ? 'text-blue-800/80 font-semibold' : 'text-zinc-500'
+              }`}
+            >
               {user?.role === 'SUPER_ADMIN' ? 'Platform control' : user?.warehouseId ? 'Warehouse operations' : 'Warehouse'}
             </div>
           </div>
@@ -291,11 +351,11 @@ export default function DashboardLayout() {
             {isWarehouseAdmin && (
               <DropdownMenu>
                 <DropdownMenuTrigger
-                  className="relative w-9 h-9 rounded-full border border-zinc-200 bg-white hover:bg-zinc-50 grid place-items-center transition-colors"
+                  className="relative w-9 h-9 rounded-full border border-blue-200 bg-blue-50/50 hover:bg-blue-100/70 grid place-items-center transition-colors"
                   aria-label="Customer activity notifications"
                   data-testid="warehouse-notifications-bell"
                 >
-                  <Bell className="w-4 h-4 text-zinc-700" strokeWidth={1.75} />
+                  <Bell className="w-4 h-4 text-[#08205c]" strokeWidth={1.75} />
                   {unreadCount > 0 && (
                     <span
                       className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold font-mono flex items-center justify-center leading-none shadow-sm"
@@ -382,7 +442,11 @@ export default function DashboardLayout() {
 
             <DropdownMenu>
               <DropdownMenuTrigger className="flex items-center gap-2.5 px-2 py-1.5 rounded-md hover:bg-zinc-50 transition-colors" data-testid="user-menu-trigger">
-                <div className="w-8 h-8 rounded-full bg-zinc-950 text-white grid place-items-center text-xs font-bold font-display">
+                <div
+                  className={`w-8 h-8 rounded-full text-white grid place-items-center text-xs font-bold font-display ${
+                    isWarehouseAdmin ? 'bg-[#1d4ed8]' : 'bg-zinc-950'
+                  }`}
+                >
                   {(user?.fullName || user?.email || '?').slice(0, 1).toUpperCase()}
                 </div>
                 <div className="text-left hidden md:block">

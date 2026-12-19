@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { Loader2, LogIn, Mail, Lock, ArrowRight, RefreshCcw, ArrowLeft, Info } from 'lucide-react';
 import client, { apiErrorMessage } from '@/lib/api';
 import { useAuth, dashboardPathForRole, hasStoredSession } from '@/context/AuthContext';
+import { StockanizeBrand } from '@/components/StockanizeLogo';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -33,6 +34,7 @@ const ROLE_CONFIG = {
 
 export default function LoginPage({ role }) {
   const cfg = ROLE_CONFIG[role];
+  const isBlueTheme = role !== 'SUPER_ADMIN';
   const navigate = useNavigate();
   const { login, verifySession } = useAuth();
 
@@ -177,12 +179,18 @@ export default function LoginPage({ role }) {
     <div className="min-h-screen w-full bg-white flex" data-testid="login-page-root">
       {/* Left form */}
       <div className="w-full lg:w-[46%] xl:w-[42%] flex flex-col p-8 md:p-14">
-        <div className="flex items-center gap-2 mb-16">
-          <div className="w-9 h-9 rounded-md bg-zinc-950 text-white grid place-items-center font-display font-bold">S</div>
-          <div>
-            <div className="font-display text-lg font-bold leading-none">Stockanize</div>
-            <div className="text-[10px] uppercase tracking-widest text-zinc-500 mt-0.5">Warehouse OS</div>
-          </div>
+        <div className="mb-16">
+          {isBlueTheme ? (
+            <StockanizeBrand subtitle="Warehouse OS" size="lg" />
+          ) : (
+            <div className="flex items-center gap-2">
+              <div className="w-9 h-9 rounded-md bg-zinc-950 text-white grid place-items-center font-display font-bold">S</div>
+              <div>
+                <div className="font-display text-lg font-bold leading-none">Stockanize</div>
+                <div className="text-[10px] uppercase tracking-widest text-zinc-500 mt-0.5">Warehouse OS</div>
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="flex-1 flex items-center">
@@ -261,14 +269,22 @@ export default function LoginPage({ role }) {
                     <Button
                       type="submit"
                       disabled={loading}
-                      className="w-full h-11 bg-zinc-950 hover:bg-zinc-800 text-white font-medium"
+                      className={`w-full h-11 text-white font-medium ${
+                        isBlueTheme
+                          ? 'bg-[#1d4ed8] hover:bg-[#1e40af] shadow-sm shadow-blue-600/20'
+                          : 'bg-zinc-950 hover:bg-zinc-800'
+                      }`}
                       data-testid="login-submit-button"
                     >
                       {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <>Continue <ArrowRight className="w-4 h-4 ml-1.5" /></>}
                     </Button>
                     <div className="text-center text-xs text-zinc-500 pt-2">
                       Not a {cfg.title}?{' '}
-                      <Link to={cfg.otherRolePath} className="text-zinc-950 font-medium hover:underline" data-testid="login-switch-role-link">
+                      <Link
+                        to={cfg.otherRolePath}
+                        className={`font-medium hover:underline ${isBlueTheme ? 'text-[#1d4ed8]' : 'text-zinc-950'}`}
+                        data-testid="login-switch-role-link"
+                      >
                         {cfg.otherRoleName} sign in
                       </Link>
                     </div>
@@ -318,7 +334,11 @@ export default function LoginPage({ role }) {
                     <Button
                       type="submit"
                       disabled={loading || otp.length !== 6}
-                      className="w-full h-11 bg-zinc-950 hover:bg-zinc-800 text-white font-medium"
+                      className={`w-full h-11 text-white font-medium ${
+                        isBlueTheme
+                          ? 'bg-[#1d4ed8] hover:bg-[#1e40af] shadow-sm shadow-blue-600/20'
+                          : 'bg-zinc-950 hover:bg-zinc-800'
+                      }`}
                       data-testid="otp-verify-button"
                     >
                       {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <>Verify & sign in <LogIn className="w-4 h-4 ml-1.5" /></>}
@@ -363,36 +383,59 @@ export default function LoginPage({ role }) {
       </div>
 
       {/* Right art */}
-      <div className="hidden lg:block relative flex-1 bg-zinc-950 grid-pattern overflow-hidden">
-        <div className="absolute inset-0 bg-gradient-to-br from-zinc-900/40 to-transparent" />
+      <div
+        className={`hidden lg:block relative flex-1 grid-pattern overflow-hidden ${
+          isBlueTheme
+            ? 'bg-gradient-to-br from-[#08205c] via-[#123693] to-[#1d4ed8]'
+            : 'bg-zinc-950'
+        }`}
+      >
+        <div
+          className={`absolute inset-0 ${
+            isBlueTheme
+              ? 'bg-[radial-gradient(circle_at_top_right,rgba(147,197,253,0.18),transparent_55%)]'
+              : 'bg-gradient-to-br from-zinc-900/40 to-transparent'
+          }`}
+        />
         <div className="absolute inset-0 p-14 flex flex-col justify-between text-white">
-          <div className="flex items-center gap-2 opacity-70">
+          <div className="flex items-center gap-2 opacity-90">
             <div className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
             <div className="text-[10px] uppercase tracking-[0.3em] font-mono">SYSTEM ONLINE</div>
           </div>
 
           <div className="max-w-md">
-            <div className="text-[10px] uppercase tracking-[0.3em] font-mono text-zinc-400 mb-3">// Purpose-built for warehouses</div>
+            <div
+              className={`text-[10px] uppercase tracking-[0.3em] font-mono mb-3 ${
+                isBlueTheme ? 'text-blue-200' : 'text-zinc-400'
+              }`}
+            >
+              // Purpose-built for warehouses
+            </div>
             <h2 className="font-display text-5xl xl:text-6xl font-bold leading-[1.05] mb-6">
-              Precision inventory, <span className="text-emerald-400">precise billing.</span>
+              Precision inventory,{' '}
+              <span className={isBlueTheme ? 'text-sky-300' : 'text-emerald-400'}>precise billing.</span>
             </h2>
-            <p className="text-zinc-300 text-lg leading-relaxed max-w-sm">
+            <p className={`text-lg leading-relaxed max-w-sm ${isBlueTheme ? 'text-blue-100/90' : 'text-zinc-300'}`}>
               Approve dispatches, generate GST-compliant invoices, and reconcile per-carton-per-week charges — all in one operator dashboard.
             </p>
           </div>
 
-          <div className="grid grid-cols-3 gap-8 font-mono text-xs pt-6 border-t border-white/10">
+          <div
+            className={`grid grid-cols-3 gap-8 font-mono text-xs pt-6 border-t ${
+              isBlueTheme ? 'border-blue-300/20' : 'border-white/10'
+            }`}
+          >
             <div>
               <div className="text-2xl font-display font-bold text-white">99.9%</div>
-              <div className="text-zinc-400 mt-1">API uptime</div>
+              <div className={isBlueTheme ? 'text-blue-200 mt-1' : 'text-zinc-400 mt-1'}>API uptime</div>
             </div>
             <div>
               <div className="text-2xl font-display font-bold text-white">2FA</div>
-              <div className="text-zinc-400 mt-1">Email OTP</div>
+              <div className={isBlueTheme ? 'text-blue-200 mt-1' : 'text-zinc-400 mt-1'}>Email OTP</div>
             </div>
             <div>
               <div className="text-2xl font-display font-bold text-white">GST</div>
-              <div className="text-zinc-400 mt-1">Auto-invoice</div>
+              <div className={isBlueTheme ? 'text-blue-200 mt-1' : 'text-zinc-400 mt-1'}>Auto-invoice</div>
             </div>
           </div>
         </div>
@@ -443,6 +486,7 @@ function ForgotPasswordBlock({ role, onBack }) {
   const [devUrl, setDevUrl] = useState('');
 
   const portalLabel = role === 'SUPER_ADMIN' ? 'Super Admin' : 'Warehouse Admin';
+  const isBlueTheme = role !== 'SUPER_ADMIN';
 
   async function submit(e) {
     e.preventDefault();
@@ -495,7 +539,16 @@ function ForgotPasswordBlock({ role, onBack }) {
             <Label htmlFor="fp-email" className="text-xs uppercase tracking-wider text-zinc-600">Email</Label>
             <Input id="fp-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" className="h-11 border-zinc-200 focus-visible:ring-zinc-950" data-testid="forgot-email-input" />
           </div>
-          <Button type="submit" disabled={loading} className="w-full h-11 bg-zinc-950 hover:bg-zinc-800 text-white font-medium" data-testid="forgot-submit-button">
+          <Button
+            type="submit"
+            disabled={loading}
+            className={`w-full h-11 text-white font-medium ${
+              isBlueTheme
+                ? 'bg-[#1d4ed8] hover:bg-[#1e40af] shadow-sm shadow-blue-600/20'
+                : 'bg-zinc-950 hover:bg-zinc-800'
+            }`}
+            data-testid="forgot-submit-button"
+          >
             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Send reset link'}
           </Button>
         </form>

@@ -6,6 +6,7 @@ import client, { apiErrorMessage } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { StockanizeBrand } from '@/components/StockanizeLogo';
 
 function detectPortal(portalParam, pathname, token) {
   if (portalParam === 'admin' || pathname.startsWith('/admin')) return 'SUPER_ADMIN';
@@ -39,6 +40,7 @@ export default function ResetPasswordPage() {
 
   const loginPath = portalRole === 'SUPER_ADMIN' ? '/admin/login' : '/warehouse/login';
   const loginLabel = portalRole === 'SUPER_ADMIN' ? 'Super Admin login' : 'Warehouse Admin login';
+  const isBlueTheme = portalRole !== 'SUPER_ADMIN';
 
   async function submit(e) {
     e.preventDefault();
@@ -75,14 +77,20 @@ export default function ResetPasswordPage() {
   }
 
   return (
-    <div className="min-h-screen grid place-items-center bg-white p-6" data-testid="reset-password-page">
-      <div className="w-full max-w-md">
-        <div className="flex items-center gap-2 mb-10">
-          <div className="w-9 h-9 rounded-md bg-zinc-950 text-white grid place-items-center font-display font-bold">S</div>
-          <div>
-            <div className="font-display text-lg font-bold leading-none">Stockanize</div>
-            <div className="text-[10px] uppercase tracking-widest text-zinc-500 mt-0.5">Warehouse OS</div>
-          </div>
+    <div className={`min-h-screen grid place-items-center p-6 ${isBlueTheme ? 'bg-[#f4f7fc]' : 'bg-white'}`} data-testid="reset-password-page">
+      <div className={`w-full max-w-md ${isBlueTheme ? 'bg-white border border-blue-100 rounded-2xl p-8 shadow-sm' : ''}`}>
+        <div className="mb-10">
+          {isBlueTheme ? (
+            <StockanizeBrand subtitle="Warehouse OS" size="lg" />
+          ) : (
+            <div className="flex items-center gap-2">
+              <div className="w-9 h-9 rounded-md bg-zinc-950 text-white grid place-items-center font-display font-bold">S</div>
+              <div>
+                <div className="font-display text-lg font-bold leading-none">Stockanize</div>
+                <div className="text-[10px] uppercase tracking-widest text-zinc-500 mt-0.5">Warehouse OS</div>
+              </div>
+            </div>
+          )}
         </div>
         <div className="text-xs uppercase tracking-[0.2em] text-zinc-500 mb-3">Set a new password</div>
         <h1 className="font-display text-4xl font-bold text-zinc-950 mb-8 leading-tight">
@@ -101,7 +109,7 @@ export default function ResetPasswordPage() {
               </p>
               {portalRole !== 'CUSTOMER' && (
                 <div className="mt-4">
-                  <Button asChild className="bg-zinc-950 hover:bg-zinc-800 text-white">
+                  <Button asChild className={isBlueTheme ? 'bg-[#1d4ed8] hover:bg-[#1e40af] text-white' : 'bg-zinc-950 hover:bg-zinc-800 text-white'}>
                     <Link to={loginPath}>{loginLabel}</Link>
                   </Button>
                 </div>
@@ -144,7 +152,7 @@ export default function ResetPasswordPage() {
             <Button
               type="submit"
               disabled={loading}
-              className="w-full h-11 bg-zinc-950 hover:bg-zinc-800 text-white"
+              className={`w-full h-11 text-white ${isBlueTheme ? 'bg-[#1d4ed8] hover:bg-[#1e40af] shadow-sm shadow-blue-600/20' : 'bg-zinc-950 hover:bg-zinc-800'}`}
               data-testid="reset-submit-button"
             >
               {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Update password'}

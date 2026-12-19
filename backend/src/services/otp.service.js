@@ -3,7 +3,7 @@ const crypto = require('crypto');
 const prisma = require('../config/prisma');
 const config = require('../config');
 const ApiError = require('../utils/ApiError');
-const { sendEmail } = require('./mailer.service');
+const { sendEmail, templates } = require('./mailer.service');
 
 const OTP_LENGTH = 6;
 const OTP_TTL_SECONDS = 5 * 60;        // 5 minutes
@@ -16,19 +16,69 @@ function generateOtpCode() {
   return String(n).padStart(OTP_LENGTH, '0');
 }
 
-function otpEmailTemplate({ fullName, code, ttlSeconds }) {
+async function resolveOtpIdentity(user) {
+  let detailed = null;
+  if (user?.id && typeof prisma.user?.findFirst === 'function') {
+    try {
+      detailed = await prisma.user.findFirst({
+        where: { id: user.id, isDeleted: false },
+        select: {
+          fullName: true,
+          role: { select: { name: true } },
+          warehouse: { select: { name: true } },
+          customer: {
+            select: {
+              businessName: true,
+              contactPerson: true,
+              warehouse: { select: { name: true } },
+            },
+          },
+        },
+      });
+    } catch {
+      detailed = null;
+    }
+  }
+
+  const roleName = detailed?.role?.name || user?.roleName || null;
+  const accountType =
+    roleName === 'SUPER_ADMIN'
+      ? 'Super Admin'
+      : roleName === 'CUSTOMER'
+      ? 'Customer'
+      : 'Warehouse';
+  const warehouseName =
+    detailed?.customer?.warehouse?.name ||
+    detailed?.warehouse?.name ||
+    user?.warehouseName ||
+    null;
+  const customerName = detailed?.customer?.businessName || user?.customerName || null;
+  const recipientName =
+    (roleName === 'CUSTOMER'
+      ? detailed?.customer?.contactPerson || detailed?.customer?.businessName || detailed?.fullName
+      : detailed?.fullName) ||
+    user?.fullName ||
+    warehouseName ||
+    'User';
+
+  return { recipientName, accountType, warehouseName, customerName };
+}
+
+function otpEmailTemplate({ recipientName, accountType, warehouseName, customerName, code, ttlSeconds }) {
+  if (templates && typeof templates.loginOtpTemplate === 'function') {
+    return templates.loginOtpTemplate({
+      recipientName,
+      accountType,
+      warehouseName,
+      customerName,
+      code,
+      ttlSeconds,
+    });
+  }
   const minutes = Math.floor(ttlSeconds / 60);
   const subject = `Your Stockanize login code: ${code}`;
-  const html = `
-    <div style="font-family:Arial,sans-serif;max-width:520px;margin:0 auto;color:#0f172a">
-      <p>Hi ${fullName || ''},</p>
-      <p>Your one-time login code is:</p>
-      <div style="font-size:28px;font-weight:700;letter-spacing:6px;padding:14px 20px;background:#f1f5f9;border-radius:8px;display:inline-block;font-family:'Courier New',monospace">${code}</div>
-      <p>This code expires in <strong>${minutes} minute(s)</strong>. Do not share it with anyone.</p>
-      <p>If you did not attempt to log in, you can safely ignore this email.</p>
-      <hr/><small>Stockanize WMS · automated message.</small>
-    </div>`;
-  const text = `Your Stockanize one-time login code is ${code}. It expires in ${minutes} minute(s). Do not share it.`;
+  const html = `<p>Hi ${recipientName || ''}${warehouseName ? ` (${warehouseName})` : ''}, OTP: <b>${code}</b> (expires in ${minutes}m)</p>`;
+  const text = `Hi ${recipientName || ''}, your Stockanize OTP is ${code}. Expires in ${minutes} minute(s).`;
   return { subject, html, text };
 }
 
@@ -62,7 +112,8 @@ async function createChallenge({ user, ip, userAgent }) {
   });
 
   // Send OTP email (mock-safe when SMTP is not configured)
-  const tpl = otpEmailTemplate({ fullName: user.fullName, code, ttlSeconds: OTP_TTL_SECONDS });
+  const identity = await resolveOtpIdentity(user);
+  const tpl = otpEmailTemplate({ ...identity, code, ttlSeconds: OTP_TTL_SECONDS });
   await sendEmail({ to: user.email, ...tpl });
 
   const payload = {
