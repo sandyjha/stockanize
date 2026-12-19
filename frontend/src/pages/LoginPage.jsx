@@ -430,9 +430,8 @@ export default function LoginPage({ role }) {
           </div>
         </div>
 
-        <div className="text-xs text-slate-400 mt-8 pt-4 border-t border-slate-100 flex items-center justify-between max-w-md w-full mx-auto lg:mx-0">
+        <div className="text-xs text-slate-400 mt-8 pt-4 border-t border-slate-100 max-w-md w-full mx-auto lg:mx-0">
           <span>© {new Date().getFullYear()} Stockanize WMS.</span>
-          <span className="font-mono text-[#1d4ed8]">{cfg.loginPath}</span>
         </div>
       </div>
 

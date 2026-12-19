@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import client, { auth as authStore } from '@/lib/api';
 
 const AuthContext = createContext(null);
@@ -14,21 +15,30 @@ export function hasStoredSession() {
 }
 
 export function AuthProvider({ children }) {
+  const queryClient = useQueryClient();
   const [user, setUser] = useState(() => (hasStoredSession() ? authStore.getUser() : null));
 
   useEffect(() => {
-    const onChange = () => setUser(hasStoredSession() ? authStore.getUser() : null);
+    const onChange = () => {
+      const hasSession = hasStoredSession();
+      if (!hasSession) {
+        queryClient.clear();
+      }
+      setUser(hasSession ? authStore.getUser() : null);
+    };
     window.addEventListener('wms:auth-changed', onChange);
     return () => window.removeEventListener('wms:auth-changed', onChange);
-  }, []);
+  }, [queryClient]);
 
   const login = useCallback(({ accessToken, refreshToken, user }) => {
+    queryClient.clear();
     authStore.set({ accessToken, refreshToken, user });
-  }, []);
+  }, [queryClient]);
 
   const logout = useCallback(() => {
+    queryClient.clear();
     authStore.clear();
-  }, []);
+  }, [queryClient]);
 
   const verifySession = useCallback(async () => {
     if (!hasStoredSession()) {
@@ -40,6 +50,9 @@ export function AuthProvider({ children }) {
       const freshUser = res?.data?.data;
       if (!freshUser) return null;
       const current = authStore.getUser() || {};
+      if (current.id && freshUser.id && current.id !== freshUser.id) {
+        queryClient.clear();
+      }
       const merged = { ...current, ...freshUser };
       authStore.set({ user: merged });
       return merged;
@@ -49,7 +62,7 @@ export function AuthProvider({ children }) {
       }
       return null;
     }
-  }, []);
+  }, [queryClient]);
 
   const value = { user, login, logout, verifySession, isAuthenticated: !!user };
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

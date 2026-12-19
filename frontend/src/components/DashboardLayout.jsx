@@ -164,6 +164,8 @@ export default function DashboardLayout() {
   const [mastersOpen, setMastersOpen] = useState(isMasterActive);
 
   async function handleLogout() {
+    const currentRole = user?.role;
+    seenNotifIdsRef.current = null;
     try {
       const rToken = authStore.getRefreshToken();
       if (rToken) await client.post('/auth/logout', { refreshToken: rToken });
@@ -172,7 +174,7 @@ export default function DashboardLayout() {
     }
     logout();
     toast.success('Signed out');
-    navigate(user?.role === 'SUPER_ADMIN' ? '/admin/login' : '/warehouse/login', { replace: true });
+    navigate(currentRole === 'SUPER_ADMIN' ? '/admin/login' : '/warehouse/login', { replace: true });
   }
 
   return (

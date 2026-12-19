@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import client, { apiErrorMessage, auth as authStore } from '@/lib/api';
+import { useAuth } from '@/context/AuthContext';
 import PageHeader from '@/components/PageHeader';
 import { CardSkeleton } from '@/components/Skeletons';
 import { Button } from '@/components/ui/button';
@@ -89,36 +90,36 @@ function hasAnyBizValue(biz) {
 export default function ProfilePage() {
   const qc = useQueryClient();
   const navigate = useNavigate();
+  const { user: authUser, logout } = useAuth();
   const fileInputRef = useRef(null);
+  const sessionUserId = authUser?.id || 'anon';
 
   const q = useQuery({
-    queryKey: ['me'],
+    queryKey: ['me', sessionUserId],
     queryFn: () => client.get('/auth/me').then((r) => r.data.data || r.data),
+    staleTime: 0,
   });
 
   const [form, setForm] = useState({ fullName: '', mobile: '' });
   const [saving, setSaving] = useState(false);
 
-  const storedUser = authStore.getUser() || {};
+  const storedUser = authUser || authStore.getUser() || {};
   const role = String(q.data?.role || storedUser?.role || '').toUpperCase();
-  const warehouseId =
-    q.data?.warehouseId ||
-    q.data?.warehouse_id ||
-    q.data?.warehouse?.id ||
-    storedUser?.warehouseId ||
-    storedUser?.warehouse_id ||
-    '';
+  const isWarehouseAdmin = role === 'WAREHOUSE_ADMIN';
+  const warehouseId = isWarehouseAdmin
+    ? q.data?.warehouseId ||
+      q.data?.warehouse_id ||
+      q.data?.warehouse?.id ||
+      storedUser?.warehouseId ||
+      storedUser?.warehouse_id ||
+      ''
+    : '';
 
-  const hasWarehouseContext = Boolean(
-    warehouseId ||
-      role.includes('WAREHOUSE') ||
-      q.data?.warehouse ||
-      storedUser?.warehouse
-  );
-  const canEditBusiness = ['WAREHOUSE_ADMIN', 'SUPER_ADMIN', 'ADMIN'].includes(role);
+  const hasWarehouseContext = isWarehouseAdmin;
+  const canEditBusiness = isWarehouseAdmin;
 
   const warehouseQ = useQuery({
-    queryKey: ['warehouse-profile-me', warehouseId],
+    queryKey: ['warehouse-profile-me', sessionUserId, warehouseId],
     queryFn: async () => {
       const candidates = [
         '/warehouses/me',
@@ -138,7 +139,8 @@ export default function ProfilePage() {
       }
       return normalizeWarehouse({});
     },
-    enabled: q.isSuccess && (hasWarehouseContext || role !== 'CUSTOMER'),
+    enabled: q.isSuccess && isWarehouseAdmin,
+    staleTime: 0,
   });
 
   const [bizForm, setBizForm] = useState({
@@ -165,6 +167,24 @@ export default function ProfilePage() {
   }, [q.data]);
 
   useEffect(() => {
+    if (!isWarehouseAdmin) {
+      setBizForm({
+        id: '',
+        name: '',
+        companyName: '',
+        logoUrl: '',
+        address: '',
+        city: '',
+        state: '',
+        pincode: '',
+        gstNumber: '',
+        panNumber: '',
+      });
+      setLogoPreview('');
+      setLogoFile(null);
+      return;
+    }
+
     const authBiz = normalizeWarehouse(q.data);
     const cachedBiz = normalizeWarehouse(storedUser);
     const whBiz = warehouseQ.data || {};
@@ -182,12 +202,10 @@ export default function ProfilePage() {
       panNumber: whBiz.panNumber || authBiz.panNumber || cachedBiz.panNumber || '',
     };
 
-    if (hasAnyBizValue(merged) || hasWarehouseContext) {
-      setBizForm(merged);
-      setLogoPreview(merged.logoUrl || '');
-      setLogoFile(null);
-    }
-  }, [q.data, warehouseQ.data, warehouseId, hasWarehouseContext]);
+    setBizForm(merged);
+    setLogoPreview(merged.logoUrl || '');
+    setLogoFile(null);
+  }, [isWarehouseAdmin, q.data, warehouseQ.data, warehouseId, sessionUserId]);
 
   async function saveProfile(e) {
     e.preventDefault();
@@ -363,8 +381,9 @@ export default function ProfilePage() {
         newPassword: cp.next,
       });
       toast.success('Password changed. Please sign in again.');
-      authStore.clear();
-      navigate('/admin/login', { replace: true });
+      const targetLogin = role === 'SUPER_ADMIN' ? '/admin/login' : '/warehouse/login';
+      logout();
+      navigate(targetLogin, { replace: true });
     } catch (err) {
       toast.error(apiErrorMessage(err));
     } finally {
@@ -374,7 +393,7 @@ export default function ProfilePage() {
 
   const fullAddress =
     [bizForm.address, bizForm.city, bizForm.state, bizForm.pincode].filter(Boolean).join(', ') || '—';
-  const showBusinessSection = hasWarehouseContext || hasAnyBizValue(bizForm);
+  const showBusinessSection = isWarehouseAdmin;
   const isBizBusy = savingBiz || uploadingLogo;
   const subscription = warehouseQ.data?.subscription || null;
   const planStart =
@@ -395,7 +414,11 @@ export default function ProfilePage() {
     <div data-testid="profile-page" className="space-y-6 pb-10">
       <PageHeader
         title="Profile & security"
-        description="Update your name, contact, password, and warehouse business details."
+        description={
+          isWarehouseAdmin
+            ? 'Update your name, contact, password, and warehouse business details.'
+            : 'Update your name, contact, and account security settings.'
+        }
       />
 
       {q.isLoading ? (
